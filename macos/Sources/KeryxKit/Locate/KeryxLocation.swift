@@ -14,7 +14,7 @@ public struct KeryxLocation: Sendable, Equatable {
     public var prefixArguments: [String]
     /// Already passed through `Sanitise.environment`.
     public var environment: [String: String]
-    /// The checkout (the CLI's `storage_refusal` looks at the cwd), else `/`.
+    /// The checkout, else `/`: the CLI reads nothing from its working directory.
     public var workingDirectory: String
     public var source: Source
 
