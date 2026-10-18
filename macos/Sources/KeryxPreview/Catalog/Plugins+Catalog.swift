@@ -12,14 +12,14 @@ extension ScreenCatalog {
         let screen = CGSize(width: 720, height: 1900)
         return [
             Entry("plugins-populated", size: screen) {
-                PluginsView().environment(AppModel.preview())
+                ToolsView().environment(AppModel.preview())
             },
             Entry("plugins-all-on", size: screen) {
-                PluginsView().environment(AppModel.preview(client: PreviewClient(
+                ToolsView().environment(AppModel.preview(client: PreviewClient(
                     integrations: .success(everyAccount), plugins: .success(allOn))))
             },
             Entry("plugins-failure", size: CGSize(width: 720, height: 520)) {
-                PluginsView(failures: ["send_to_slack": StreamFailure(
+                ToolsView(failures: ["send_to_slack": StreamFailure(
                     "Slack wasn't turned on.", detail: "send_to_slack was not turned on: channel_id is empty (or name "
                         + "an mcp_server whose config has one)")])
                     .environment(AppModel.preview(client: PreviewClient(plugins: .success(slackOff))))
@@ -31,7 +31,7 @@ extension ScreenCatalog {
                 ownTools(AppModel.preview(client: PreviewClient(tools: .success(onlyPlugins))))
             },
             Entry("plugins-error", size: CGSize(width: 720, height: 420)) {
-                PluginsView().environment(AppModel.preview(client: PreviewClient(
+                ToolsView().environment(AppModel.preview(client: PreviewClient(
                     plugins: .failure(.timedOut(command: "keryx plugins list --json")))))
             },
             Entry("window-plugins", size: windowSize) {

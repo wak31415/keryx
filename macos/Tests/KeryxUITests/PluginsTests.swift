@@ -57,6 +57,21 @@ import KeryxPreview
         #expect(PluginsWording.missingAccounts(plugin("check_billing"), integrations: one).isEmpty)
     }
 
+    /// An add-on's account, once connected: named with a tick, as the way to its card.
+    @Test func aConnectedAccountIsNamedWithATick() {
+        let integrations = PreviewData.integrations
+        #expect(PluginsWording.connectedAccount(plugin("send_to_slack"), integrations: integrations) == "Slack ✓")
+        #expect(PluginsWording.connectedAccount(plugin("check_email"), integrations: integrations) == nil)
+        #expect(PluginsWording.connectedAccount(plugin("cluster_stats"), integrations: integrations) == nil)
+    }
+
+    /// The built-in web search's model is edited on Tools, its one home.
+    @Test func toolsShowsEverySettingOfItsOwn() {
+        let owned = PreviewData.config.filter { $0.screen == SidebarItem.tools.rawValue }.map(\.key)
+        #expect(owned == ["OPENAI_WEB_SEARCH_MODEL"])
+        #expect(Set(owned).subtracting(ToolsView.keys).sorted() == [])
+    }
+
     @Test func fieldsAreParsedAsTheirTypes() {
         #expect(PluginsWording.parse(" 60 ", as: .float) == .success("60"))
         #expect(PluginsWording.parse("12.5", as: .float) == .success("12.5"))

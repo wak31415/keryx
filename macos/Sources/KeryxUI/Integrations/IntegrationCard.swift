@@ -19,12 +19,22 @@ struct IntegrationCard: View {
         Section {
             header(config)
             detail(config)
-            if IntegrationsWording.showsUsedBy(integration, plugins: model.plugins.value),
-               let usedBy = IntegrationsWording.usedBy(integration.usedBy, plugins: model.plugins.value) {
+            let tools = IntegrationsWording.tools(integration, plugins: model.plugins.value)
+            if !tools.isEmpty {
                 LabeledContent("Used by") {
-                    Button(usedBy) { model.selection = .tools }
-                        .buttonStyle(.link)
-                        .help("Show in Tools")
+                    HStack(spacing: 10) {
+                        ForEach(tools, id: \.name) { tool in
+                            Button(tool.title) { model.request(.plugin(name: tool.name)) }
+                                .buttonStyle(.link)
+                                .help("Show in Tools")
+                        }
+                    }
+                }
+            }
+            let advanced = AgentsView.rows(config ?? [], IntegrationsWording.advancedKeys(integration.id))
+            if !advanced.isEmpty {
+                DisclosureGroup("Advanced") {
+                    ConfigRows(rows: advanced, titles: Wording.titles(config), focus: nil, separated: true)
                 }
             }
             if let failure {

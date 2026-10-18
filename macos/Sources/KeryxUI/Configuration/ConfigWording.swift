@@ -178,22 +178,15 @@ enum ConfigWording {
         }
     }
 
-    /// A secret Integrations owns (an admin key, Slack's token, Google's client secret):
-    /// set, changed and removed on its account's card there, not here.
-    static func managedInIntegrations(_ row: ConfigRow) -> Bool {
-        row.secret && row.screen == SidebarItem.integrations.rawValue
-    }
-
     /// Twilio's auth token: changed in the account sheet, which checks it with its SID.
     static func isTwilioToken(_ row: ConfigRow) -> Bool {
         row.key == "TWILIO_AUTH_TOKEN"
     }
 
     /// Whether the row offers any write at all — a control, Add…/Change…/Remove, or Reset
-    /// to Default. Not the environment's rows, never the PIN, and not a secret managed in
-    /// Integrations, whose card is its one door.
+    /// to Default. Not the environment's rows, and never the PIN.
     static func offersWrites(_ row: ConfigRow) -> Bool {
-        !readOnly(row) && !isPIN(row) && !managedInIntegrations(row)
+        !readOnly(row) && !isPIN(row)
     }
 
     /// Under the PIN's button: where the PIN is (`keryx pin`), else the row's own word.

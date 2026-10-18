@@ -63,7 +63,7 @@ public struct RootView: View {
             switch model.selection {
             case .overview: OverviewView()
             case .sessions: SessionsView()
-            case .tools: PluginsView()
+            case .tools: ToolsView()
             case .integrations: IntegrationsView()
             case .settings: SettingsView()
             }

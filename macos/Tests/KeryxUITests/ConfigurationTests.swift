@@ -175,9 +175,8 @@ import KeryxPreview
         #expect(!ConfigWording.offersWrites(pin), "no Reset to Default: the PIN sheet is its one write")
         #expect(ConfigWording.offersWrites(row("OPENAI_API_KEY", source: "secrets.toml", secret: true)))
         #expect(!ConfigWording.offersWrites(row("PUBLIC_HOST", source: "environment")))
-        let slack = PreviewData.config.first { $0.key == "SLACK_BOT_TOKEN" }
-        #expect(slack.map(ConfigWording.managedInIntegrations) == true)
-        #expect(slack.map(ConfigWording.offersWrites) == false, "no Reset to Default: its card is its one door")
+        let clientSecret = PreviewData.config.first { $0.key == "GOOGLE_OAUTH_CLIENT_SECRET" }
+        #expect(clientSecret.map(ConfigWording.offersWrites) == true, "edited on the Google card's Advanced")
         #expect(ConfigWording.filter([pin, row("DATA_DIR")], by: "pin").map(\.key) == ["KERYX_PIN"])
         #expect(PreviewData.config.contains { ConfigWording.isPIN($0) && $0.secret && $0.set })
     }

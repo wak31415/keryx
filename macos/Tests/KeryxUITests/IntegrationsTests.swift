@@ -79,13 +79,24 @@ import KeryxPreview
 
     // MARK: - Words
 
-    @Test func usedByNamesThePluginsByTheirTitles() {
-        let plugins = PreviewData.plugins
-        #expect(IntegrationsWording.usedBy([], plugins: plugins) == nil)
-        #expect(IntegrationsWording.usedBy(["check_email"], plugins: plugins) == "The Email answers plugin")
-        #expect(IntegrationsWording.usedBy(["check_email", "check_billing"], plugins: plugins)
-            == "The Email answers and Billing plugins")
-        #expect(IntegrationsWording.usedBy(["check_email"], plugins: nil) == "The check_email plugin")
+    /// Every setting Integrations owns is edited on one of its cards: a card's secret or
+    /// switch, or its Advanced rows.
+    @Test func integrationsShowsEverySettingOfItsOwn() {
+        let owned = PreviewData.config.filter { $0.screen == SidebarItem.integrations.rawValue }.map(\.key)
+        #expect(!owned.isEmpty)
+        #expect(Set(owned).subtracting(IntegrationsView.keys).sorted() == [])
+        let secrets = PreviewData.integrations.integrations.flatMap(\.secrets).map(\.key)
+        #expect(Set(secrets).isSubset(of: IntegrationsView.keys))
+        #expect(IntegrationsWording.advancedKeys("google").contains("GOOGLE_OAUTH_CLIENT_SECRET"))
+        #expect(IntegrationsWording.advancedKeys("github") == ["ISSUE_REPO"])
+        #expect(IntegrationsWording.advancedKeys("slack").isEmpty)
+    }
+
+    /// "Used by" is on every card a tool reads, one link per tool.
+    @Test func usedByIsEachToolThatReadsTheCard() {
+        let gmail = IntegrationsWording.tools(card("gmail"), plugins: PreviewData.plugins)
+        #expect(gmail.map(\.name) == ["check_email"] && gmail.map(\.title) == ["Email answers"])
+        #expect(IntegrationsWording.tools(card("github"), plugins: PreviewData.plugins).isEmpty)
     }
 
     @Test func disconnectSaysWhatGoesAndWhatStops() {
@@ -133,8 +144,6 @@ import KeryxPreview
         #expect(!IntegrationsWording.needsClientFile(gmail))
         #expect(IntegrationsWording.addSecret(IntegrationSecret(key: "OPENAI_ADMIN_KEY", title: "OpenAI admin key",
                                                                 set: false)) == "Add Key…")
-        #expect(!IntegrationsWording.showsUsedBy(card("gmail"), plugins: PreviewData.plugins),
-                "its description names Email answers already")
     }
 
     @Test func turningOnIssueReportsSaysTheyArePublic() {

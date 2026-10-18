@@ -139,10 +139,20 @@ enum IntegrationsWording {
         integration.signInProvider != nil && integration.clientSaved == false && !integration.connected
     }
 
-    /// "Used by" beside a card, unless its description already names the plugins.
-    static func showsUsedBy(_ integration: Integration, plugins: PluginsReport?) -> Bool {
-        let titles = integration.usedBy.map { plugins?.plugin($0)?.title ?? $0 }
-        return !titles.isEmpty && !titles.allSatisfy { integration.description.localizedCaseInsensitiveContains($0) }
+    /// The tools that read a card, each by its name and title: "Used by"'s links to Tools.
+    static func tools(_ integration: Integration, plugins: PluginsReport?) -> [(name: String, title: String)] {
+        integration.usedBy.map { ($0, plugins?.plugin($0)?.title ?? $0) }
+    }
+
+    /// The settings a card keeps under its Advanced disclosure: Google's OAuth client and
+    /// its workspace server, GitHub's repository.
+    static func advancedKeys(_ id: String) -> [String] {
+        switch id {
+        case "google": ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRETS_FILE",
+                        "USER_GOOGLE_EMAIL", "GOOGLE_WORKSPACE_MCP"]
+        case "github": [issueRepoKey]
+        default: []
+        }
     }
 
     /// Green when connected; orange when something of it is stored and it still does not
@@ -150,14 +160,6 @@ enum IntegrationsWording {
     static func tone(_ integration: Integration, config: [ConfigRow]?) -> StatusDot.Tone {
         if integration.connected { return .ok }
         return notReady(integration, config: config) ? .warning : .inactive
-    }
-
-    /// "The Slack plugin", "The Email answers and Billing plugins"; `nil` with none.
-    static func usedBy(_ names: [String], plugins: PluginsReport?) -> String? {
-        let titles = names.map { plugins?.plugin($0)?.title ?? $0 }
-        guard let last = titles.last else { return nil }
-        if titles.count == 1 { return "The \(last) plugin" }
-        return "The \(titles.dropLast().joined(separator: ", ")) and \(last) plugins"
     }
 
     // MARK: Questions
