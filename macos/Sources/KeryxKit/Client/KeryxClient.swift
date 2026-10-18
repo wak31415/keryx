@@ -125,9 +125,6 @@ public protocol KeryxClient: Sendable {
     /// Installs Keryx and its tunnel as services (never a model server's unit: those are
     /// `startModelServer`'s and `voiceHere`'s).
     func installService() async throws -> ServiceResult
-    /// Stops and removes Keryx and its tunnel (never a model server's unit: that is
-    /// `stopModelServer`'s).
-    func uninstallService() async throws -> ServiceResult
     /// Stops Keryx and its tunnel, and keeps them from starting at login, without removing
     /// either (`keryx service stop`); with `all`, every unit Keryx installs, the model
     /// servers included. Idempotent. Throws when the reply says `ok: false` — a unit did

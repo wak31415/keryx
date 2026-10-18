@@ -103,7 +103,6 @@ import KeryxPreview
         .of("phone tunnel --json", PhoneTunnel.self, ["phone-tunnel.json", "phone-tunnel-unset.json"]),
         .of("service --json", ServiceReport.self, ["service.json"]),
         .of("service install --json", ServiceResult.self, ["fixture:service-install.json"]),
-        .of("service uninstall --json", ServiceResult.self, ["fixture:service-uninstall.json"]),
         .of("service uninstall --voice-llm --json", ServiceResult.self, ["fixture:service-uninstall-voice-llm.json"]),
         .of("service stop --json", ServiceControlResult.self, ["fixture:service-stop.json"]),
         .of("service stop --all --json", ServiceControlResult.self, ["fixture:service-stop-all.json"]),

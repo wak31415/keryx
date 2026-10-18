@@ -13,7 +13,8 @@ import Foundation
 ///    environment — or, while there is none, the copy of it last read (`memory`). Quitting
 ///    the app removes the plist with the unit, and the next launch must still find the
 ///    Keryx that installs it again, with the environment it ran with.
-/// 3. The login shell: its environment, and `command -v keryx`; then `~/.local/bin/keryx`.
+/// 3. The login shell: its environment, and the first `keryx` on its `PATH`; then
+///    `~/.local/bin/keryx`.
 ///
 /// A checkout is optional: a `keryx` installed on its own runs with no prefix, from `/` (as
 /// launchd runs it) — never from `HOME`, where an unrelated `.env` would make the CLI refuse.
@@ -209,7 +210,7 @@ public struct KeryxLocator: Locating {
         let environment = await shell.environment(runner: runner, base: processEnvironment)
             ?? processEnvironment
 
-        if let path = await commandV(), path.hasPrefix("/"), fileSystem.isExecutableFile(atPath: path) {
+        if let path = onPath(environment) {
             // A checkout's own venv — when the folder above it is one; any other project's
             // venv is only a `keryx` installed there.
             let checkout = dirname(dirname(dirname(path)))
@@ -239,24 +240,13 @@ public struct KeryxLocator: Locating {
             workingDirectory: KeryxLocation.noCheckoutDirectory, source: .loginShell)
     }
 
-    /// `command -v keryx` in the login shell: the last line it printed, since an
-    /// interactive profile may print a greeting first. Inheriting, the app's own `PATH`.
-    private func commandV() async -> String? {
-        if inherits {
-            return (inheritedEnvironment["PATH"] ?? "")
-                .split(separator: ":")
-                .map { $0 + "/keryx" }
-                .first { $0.hasPrefix("/") && fileSystem.isExecutableFile(atPath: $0) }
-        }
-        let request = CommandRequest(
-            executable: "/bin/zsh", arguments: ["-lic", "command -v keryx"],
-            environment: processEnvironment, workingDirectory: home, stdin: Data(),
-            timeout: .seconds(5))
-        guard let result = try? await runner.run(request), result.exitCode == 0 else { return nil }
-        return result.stdoutText
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .last { !$0.isEmpty }
+    /// The first `keryx` on `environment`'s `PATH`: the login shell's, or, inheriting, the
+    /// app's own. Read from the environment already fetched, never a second shell.
+    private func onPath(_ environment: [String: String]) -> String? {
+        (environment["PATH"] ?? "")
+            .split(separator: ":")
+            .map { $0 + "/keryx" }
+            .first { $0.hasPrefix("/") && fileSystem.isExecutableFile(atPath: $0) }
     }
 
     // MARK: - A checkout
