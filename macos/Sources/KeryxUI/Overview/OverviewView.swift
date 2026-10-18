@@ -2,8 +2,7 @@ import AppKit
 import KeryxKit
 import SwiftUI
 
-/// The first section of the window: whether Keryx is running, what its setup still needs,
-/// the approval calls, and where the assistant's memory is.
+/// The first section of the window: whether Keryx is running, and what its setup still needs.
 public struct OverviewView: View {
     @Environment(AppModel.self) private var model
 
@@ -14,16 +13,12 @@ public struct OverviewView: View {
             Form {
                 ServiceSection(status: status)
                 SetupSection()
-                ApprovalCallsSection(status: status)
-                MemorySection(status: status)
             }
             .formStyle(.grouped)
         }
         .task {
             // The status and the doctor are already polled; these are read here — the
             // settings for the titles doctor's details are said in.
-            await model.refresh(.approvals)
-            await model.refresh(.memory)
             await model.refresh(.service)
             if model.config.value == nil { await model.refresh(.config) }
             // What the checks' buttons say: a PIN to set or change, a tunnel to install, a
@@ -116,28 +111,6 @@ private struct ServiceSection: View {
                 }
             }
 
-            if let running = status.version.running {
-                LabeledContent("Version") {
-                    if status.health.reachable {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(OverviewWording.version(running))
-                                .help(running)
-                            if let pending = pendingVersion {
-                                Text(pending)
-                                    .font(.callout)
-                                    .problemStyle(.warning)
-                                    .help(status.version.checkout ?? "")
-                            }
-                        }
-                    } else {
-                        // The stamp the last start wrote: it says nothing about now.
-                        Text("Last ran \(OverviewWording.version(running))")
-                            .foregroundStyle(.secondary)
-                            .help(running)
-                    }
-                }
-            }
-
             if status.restart.state == "failed" {
                 LabeledContent("Last restart") {
                     VStack(alignment: .trailing, spacing: 2) {
@@ -162,9 +135,6 @@ private struct ServiceSection: View {
                     Text("Restarting…").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Reveal Logs") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: status.paths.logs)])
-                }
                 Button("Restart…") { confirmingRestart = true }
                     .disabled(restarting || model.serviceChange != nil || !status.service.installed)
             }
@@ -229,13 +199,6 @@ private struct ServiceSection: View {
         if tasks.running > 0 { parts.append("\(tasks.running) running") }
         if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet told") }
         return parts.joined(separator: " · ")
-    }
-
-    /// Only while Keryx answers: otherwise the running stamp may be from a start long ago.
-    private var pendingVersion: String? {
-        guard status.health.reachable, let running = status.version.running, let checkout = status.version.checkout,
-              running != checkout else { return nil }
-        return "Restart to load \(OverviewWording.version(checkout))"
     }
 
     private var liveCallsTitle: String {
@@ -411,80 +374,6 @@ enum ChecklistWording {
     }
 }
 
-// MARK: - Approval calls
-
-private struct ApprovalCallsSection: View {
-    let status: StatusReport
-
-    @Environment(AppModel.self) private var model
-    @State private var pending: Bool?
-    @State private var confirmingOff = false
-    @State private var failure: KeryxError?
-    @State private var showingAll = false
-
-    var body: some View {
-        Section("Approval Calls") {
-            Toggle(isOn: enabled) {
-                Text("Call me about approvals")
-                if let caption { Text(caption) }
-            }
-            .disabled(pending != nil)
-            if let failure {
-                Text(failure.message)
-                    .font(.caption)
-                    .problemStyle()
-                    .textSelection(.enabled)
-            }
-            if let report = model.approvals.value, !report.entries.isEmpty {
-                ForEach(ApprovalWording.requests(report.entries).filter { !$0.standalone }.prefix(5)) {
-                    ApprovalRow(request: $0)
-                }
-                HStack {
-                    Spacer()
-                    Button("Show All…") { showingAll = true }
-                }
-            }
-        }
-        .confirmationDialog("Turn Off Approval Calls?", isPresented: $confirmingOff) {
-            Button("Turn Off") { write(false) }
-        } message: {
-            Text(ApprovalCallsWording.offWarning)
-        }
-        .sheet(isPresented: $showingAll) {
-            ApprovalsSheet()
-        }
-    }
-
-    private var actual: Bool {
-        model.approvals.value?.escalationEnabled ?? status.approvals.escalationEnabled
-    }
-
-    private var enabled: Binding<Bool> {
-        Binding {
-            pending ?? actual
-        } set: { on in
-            if on { write(true) } else { confirmingOff = true }
-        }
-    }
-
-    /// "After 5 minutes · at most 4 an hour", once the approvals have loaded.
-    private var caption: String? {
-        guard let report = model.approvals.value else { return nil }
-        let minutes = Int((report.escalateAfterS / 60).rounded())
-        let wait = minutes == 1 ? "1 minute" : "\(minutes) minutes"
-        return "When a Claude Code prompt has waited \(wait) · at most \(report.maxPerHour) an hour"
-    }
-
-    private func write(_ on: Bool) {
-        pending = on
-        failure = nil
-        Task {
-            failure = await model.setEscalation(enabled: on)
-            pending = nil
-        }
-    }
-}
-
 /// What turning the approval calls off is said to mean, in the Overview and the menu alike.
 enum ApprovalCallsWording {
     static let offWarning = "Keryx won't ring you about Claude Code prompts until you turn this back on."
@@ -608,32 +497,3 @@ enum ApprovalWording {
     }
 }
 
-// MARK: - Memory
-
-private struct MemorySection: View {
-    let status: StatusReport
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Section("Memory") {
-            LabeledContent("What \(status.assistant.name) remembers") {
-                if let memory = model.memory.value, memory.exists {
-                    HStack(spacing: 10) {
-                        Text((memory.path as NSString).lastPathComponent)
-                            .foregroundStyle(.secondary)
-                        Button("Reveal in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: memory.path)])
-                        }
-                    }
-                } else if model.memory.value != nil {
-                    Text("Nothing yet — \(status.assistant.name) starts it after the first call")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text((status.paths.memory as NSString).lastPathComponent)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-}

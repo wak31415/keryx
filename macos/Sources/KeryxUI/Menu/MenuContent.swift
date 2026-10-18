@@ -193,9 +193,9 @@ public struct MenuContent: View {
     static func confirmPause() -> Bool {
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Turn Off Approval Calls?"
+        alert.messageText = "Pause Approval Calls?"
         alert.informativeText = ApprovalCallsWording.offWarning
-        alert.addButton(withTitle: "Turn Off")
+        alert.addButton(withTitle: "Pause")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }

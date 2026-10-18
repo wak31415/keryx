@@ -35,6 +35,8 @@ public struct AgentsView: View {
     /// What was asked to be shown (`AppModel.modelsSpotlight`): a model marked a moment.
     @State private var marked: String?
     @State private var switching = false
+    /// The project briefing sheet (the setup's project context).
+    @State private var briefing = false
     @State private var failure: KeryxError?
 
     public init() {
@@ -107,6 +109,12 @@ public struct AgentsView: View {
                     }
                     Section("Projects") {
                         ConfigRows(rows: Self.rows(rows, ["PROJECTS", "PROJECTS_ROOT"]), titles: titles, focus: nil)
+                        HStack {
+                            Spacer()
+                            Button("Brief \(Wording.assistant(model.status.value) ?? "the Assistant") on Your Projects…") {
+                                briefing = true
+                            }
+                        }
                     }
                     ScreenAdvancedSection(tab: .agents, except: Self.inlineAdvanced)
                 }
@@ -132,6 +140,7 @@ public struct AgentsView: View {
             if model.doctor.value == nil { await model.refresh(.doctor) }
         }
         .errorAlert($failure)
+        .sheet(isPresented: $briefing) { ProjectContextSheet() }
     }
 
     // MARK: - Cloud

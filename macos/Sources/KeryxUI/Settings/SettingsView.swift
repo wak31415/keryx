@@ -189,8 +189,10 @@ public struct SettingsView: View {
     }
 }
 
-/// One tab drawn from `config list`'s rows: its key settings by group, then the rest under
-/// one Advanced disclosure, its groups as headings inside it.
+/// One tab drawn from `config list`'s rows: its key settings by group, the tab's own
+/// sections (General's memory, Approvals' calls), then the rest under one Advanced
+/// disclosure, its groups as headings inside it; then General's app settings, or
+/// Advanced's version and logs.
 struct ConfigTabForm: View {
     let tab: ConfigWording.Tab?
     let titles: [String: String]
@@ -216,6 +218,11 @@ struct ConfigTabForm: View {
                             }
                         }
                     }
+                    switch tab.id {
+                    case SettingsTab.general.rawValue: MemorySection()
+                    case SettingsTab.approvals.rawValue: ApprovalCallsSection()
+                    default: EmptyView()
+                    }
                     if !tab.advanced.isEmpty {
                         Section {
                             DisclosureGroup(isExpanded: advancedBinding(tab.id)) {
@@ -239,8 +246,10 @@ struct ConfigTabForm: View {
                         }
                     }
                 }
-                if tab?.id == SettingsTab.general.rawValue {
-                    AppPreferencesSections()
+                switch tab?.id {
+                case SettingsTab.general.rawValue?: AppPreferencesSections()
+                case SettingsTab.advanced.rawValue?: AboutSection()
+                default: EmptyView()
                 }
             }
             .formStyle(.grouped)
