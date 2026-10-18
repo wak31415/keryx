@@ -169,15 +169,7 @@ package struct PinSheet: View {
                 }
             }
             if let failure {
-                Label {
-                    Text(failure)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                }
+                ErrorText(StreamFailure(failure)).font(.callout)
             }
         }
     }

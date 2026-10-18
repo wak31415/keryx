@@ -84,3 +84,12 @@ import Testing
         #expect(Formatting.relative(now.addingTimeInterval(-86_400 * 3), now: now, locale: en) == "3 days ago")
     }
 }
+
+@Suite struct WordingListTests {
+    @Test func aListJoinsWithAndAndACommaOnlyWhenAsked() {
+        #expect(Wording.list([]) == "")
+        #expect(Wording.list(["Voice"]) == "Voice")
+        #expect(Wording.list(["Voice", "Coding Agents", "Phone"]) == "Voice, Coding Agents and Phone")
+        #expect(Wording.list(["it stops", "it starts again"], comma: true) == "it stops, and it starts again")
+    }
+}

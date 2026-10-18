@@ -85,10 +85,4 @@ struct SetupContext: Sendable {
         guard case let .string(name)? = row("AGENT_BACKEND")?.value, !name.isEmpty else { return nil }
         return name
     }
-
-    /// The number the owner rings (`TWILIO_NUMBER`), when one is saved.
-    var twilioNumber: String? {
-        guard case let .string(number)? = row("TWILIO_NUMBER")?.value, !number.isEmpty else { return nil }
-        return number
-    }
 }

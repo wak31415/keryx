@@ -13,8 +13,6 @@ enum PhoneWording {
 
     // MARK: - The account
 
-    /// The keys the Phone section shows as settings rows, and whose change is read again.
-    static let accountKeys = ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"]
     static let callerKeys = ["ALLOWED_CALLERS", "OWNER_NUMBER", "KERYX_PIN", "BRIEFING_BEFORE_PIN"]
 
     /// The account: connected, with its name under the row's title once Twilio has
