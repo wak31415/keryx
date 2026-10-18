@@ -24,15 +24,15 @@ public struct RootView: View {
                 Divider()
             }
             NavigationSplitView {
-                List(SidebarItem.allCases, selection: $model.selection) { item in
-                    Label {
-                        Text(item.title)
-                    } icon: {
-                        IconTile(symbol: item.systemImage, tint: Self.tint(item), size: 22)
+                List(Self.top, selection: $model.selection) { sidebarRow($0) }
+                    .safeAreaInset(edge: .top, spacing: 0) { SidebarBrand() }
+                    // Settings sits at the foot, as in the apps that keep it in the sidebar:
+                    // a one-row list of its own, sharing the selection, so it draws as a row.
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        List([SidebarItem.settings], selection: $model.selection) { sidebarRow($0) }
+                            .scrollDisabled(true)
+                            .frame(height: 44)
                     }
-                    .tag(item)
-                }
-                .safeAreaInset(edge: .top, spacing: 0) { SidebarBrand() }
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
             } detail: {
                 detail
@@ -63,6 +63,18 @@ public struct RootView: View {
             case .settings: SettingsView()
             }
         }
+    }
+
+    /// The sections above the sidebar's foot: every one but Settings.
+    static let top = SidebarItem.allCases.filter { $0 != .settings }
+
+    private func sidebarRow(_ item: SidebarItem) -> some View {
+        Label {
+            Text(item.title)
+        } icon: {
+            IconTile(symbol: item.systemImage, tint: Self.tint(item), size: 22)
+        }
+        .tag(item)
     }
 
     /// Each section's tile: the mark's three colours for the three sections that are
