@@ -461,9 +461,10 @@ def here(
         if not save({"VOICE_SERVER_VOICE": voice, "VOICE_SERVER_PORT": port}):
             return FAILED
     endpoint = Endpoint.parse(f"http://{HOST}:{port}")
-    # A voice here before this answered once: on failure its settings and unit are put back,
-    # never left removed with the settings still pointing at it.
-    previous = settings if mode(settings) == HERE else None
+    # A voice here answering before this: on failure its settings and unit are put back,
+    # never left removed with the settings still pointing at it. One not answering is not.
+    previous = settings if mode(settings) == HERE and probes.realtime_problem(
+        Endpoint.parse(settings.voice_here_url)) is None else None
     before = {key: getattr(settings, name) if name in settings.model_fields_set else None
               for key, name in (("VOICE_SERVER_VOICE", "voice_server_voice"),
                                 ("VOICE_SERVER_PORT", "voice_server_port"))}
