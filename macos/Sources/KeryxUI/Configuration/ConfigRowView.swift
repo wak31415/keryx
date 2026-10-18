@@ -155,9 +155,8 @@ struct ConfigRowView: View {
                 .labelsHidden()
                 .fixedSize()
             case "int", "float":
-                field(width: 100)
-                    .monospacedDigit()
-                    .multilineTextAlignment(.trailing)
+                saving(NumberInput(title: row.shownTitle, text: $draft, whole: row.type == "int",
+                                   focus: $focused) { commit() })
             default:
                 field(width: 240)
                     .multilineTextAlignment(.leading)
@@ -248,11 +247,16 @@ struct ConfigRowView: View {
     }
 
     private func field(width: CGFloat) -> some View {
-        TextField(row.shownTitle, text: $draft, prompt: Text("Not set"))
+        saving(TextField(row.shownTitle, text: $draft, prompt: Text("Not set"))
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .frame(width: width)
-            .focused($focused)
+            .focused($focused))
+    }
+
+    /// The field saved when Return is pressed, it is left, or the row goes.
+    private func saving(_ field: some View) -> some View {
+        field
             .onSubmit { commit() }
             .onChange(of: focused) { if !focused { commit() } }
             // A Configuration tab switch, a sidebar section, or a programmatic `selection`

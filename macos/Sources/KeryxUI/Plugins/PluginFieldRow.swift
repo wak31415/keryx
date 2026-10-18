@@ -42,8 +42,8 @@ struct PluginFieldRow: View {
                 }
             }
         case .string, .int, .float, .map, nil:
-            CommittingField(title: field.title, value: value, numeric: field.kind == .int || field.kind == .float,
-                            commit: commit)
+            CommittingField(title: field.title, value: value,
+                            whole: field.kind == .int ? true : field.kind == .float ? false : nil, commit: commit)
         }
     }
 }
@@ -54,7 +54,8 @@ struct PluginFieldRow: View {
 private struct CommittingField: View {
     let title: String
     let value: String
-    let numeric: Bool
+    /// A number's field when set (whole or decimal), else a text field.
+    let whole: Bool?
     let commit: (String, Bool) -> Void
 
     @State private var text: String
@@ -65,18 +66,16 @@ private struct CommittingField: View {
     @State private var sent: String?
     @FocusState private var focused: Bool
 
-    init(title: String, value: String, numeric: Bool, commit: @escaping (String, Bool) -> Void) {
+    init(title: String, value: String, whole: Bool?, commit: @escaping (String, Bool) -> Void) {
         self.title = title
         self.value = value
-        self.numeric = numeric
+        self.whole = whole
         self.commit = commit
         _text = State(initialValue: value)
     }
 
     var body: some View {
-        TextField(title, text: $text, prompt: Text(numeric ? "0" : "Not set"))
-            .multilineTextAlignment(numeric ? .trailing : .leading)
-            .focused($focused)
+        input
             .onSubmit { send(onDisappear: false) }
             .onChange(of: focused) { _, now in
                 if !now { send(onDisappear: false) }
@@ -86,6 +85,19 @@ private struct CommittingField: View {
                 sent = nil
                 if !focused { text = now }
             }
+    }
+
+    @ViewBuilder private var input: some View {
+        if let whole {
+            LabeledContent(title) {
+                NumberInput(title: title, text: $text, whole: whole, focus: $focused, prompt: "0") {
+                    send(onDisappear: false)
+                }
+            }
+        } else {
+            TextField(title, text: $text, prompt: Text("Not set"))
+                .focused($focused)
+        }
     }
 
     private func send(onDisappear: Bool) {

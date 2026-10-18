@@ -4,6 +4,26 @@ import Testing
 @testable import KeryxKit
 @testable import KeryxUI
 
+@Suite struct NumberInputTests {
+    @Test func refusesWhatCannotBePartOfANumber() {
+        #expect(NumberInput.filtered("8a0b8", whole: true) == "808")
+        #expect(NumberInput.filtered("-12", whole: true) == "-12")
+        #expect(NumberInput.filtered("1-2", whole: true) == "12")
+        #expect(NumberInput.filtered("1.5", whole: true) == "15")
+        #expect(NumberInput.filtered("1.5.2", whole: false) == "1.52")
+        #expect(NumberInput.filtered("", whole: false) == "")
+        #expect(NumberInput.filtered("٣", whole: true) == "")
+    }
+
+    @Test func stepsFromTheValueOrFromZero() {
+        #expect(NumberInput.stepped("8080", by: 1, whole: true) == "8081")
+        #expect(NumberInput.stepped("", by: -1, whole: true) == "-1")
+        #expect(NumberInput.stepped(" 3 ", by: -1, whole: true) == "2")
+        #expect(NumberInput.stepped("1800", by: 1, whole: false) == "1801")
+        #expect(NumberInput.stepped("0.5", by: 1, whole: false) == "1.5")
+    }
+}
+
 @Suite struct MarkGeometryTests {
     @Test func idleBarsAreTheSVGsBars() {
         // docs/assets/keryx-mark.svg: M 20 24 V 40 (a), M 44 24 V 40 (c), M 32 16 V 48 (b).
