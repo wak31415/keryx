@@ -25,9 +25,14 @@ public struct RootView: View {
             }
             NavigationSplitView {
                 List(SidebarItem.allCases, selection: $model.selection) { item in
-                    Label(item.title, systemImage: item.systemImage)
-                        .tag(item)
+                    Label {
+                        Text(item.title)
+                    } icon: {
+                        IconTile(symbol: item.systemImage, tint: Self.tint(item), size: 22)
+                    }
+                    .tag(item)
                 }
+                .safeAreaInset(edge: .top, spacing: 0) { SidebarBrand() }
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
             } detail: {
                 detail
@@ -70,6 +75,18 @@ public struct RootView: View {
         }
     }
 
+    /// Each section's tile: the mark's three colours for the three sections that are
+    /// Keryx's own work, the system's for the two every Mac app has.
+    static func tint(_ item: SidebarItem) -> Color {
+        switch item {
+        case .overview: Color(hex: KeryxMark.hex(.b, dark: false))
+        case .sessions: Color(hex: KeryxMark.hex(.c, dark: false))
+        case .tools: Color(hex: KeryxMark.hex(.a, dark: false))
+        case .integrations: .blue
+        case .settings: .gray
+        }
+    }
+
     /// Keryx is not found, or must move its files first: one screen stands in for every
     /// section.
     private var onboarding: Bool {
@@ -80,6 +97,26 @@ public struct RootView: View {
     private var subtitle: String {
         let parts = [Wording.assistant(model.status.value), Wording.shortStatus(model.menuState)]
         return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// The mark and the name at the top of the sidebar, on every screen; the mark moves while a
+/// session runs, as the Overview's does.
+struct SidebarBrand: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 4) {
+            KeryxMark(mode: (model.status.value?.tasks.running ?? 0) > 0 ? .working : .idle)
+                .frame(width: 34, height: 34)
+            Text("Keryx")
+                .font(.title3.weight(.semibold))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
+        .accessibilityElement(children: .combine)
     }
 }
 

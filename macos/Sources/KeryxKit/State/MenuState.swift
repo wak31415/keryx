@@ -18,11 +18,11 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
 
     public var systemImage: String {
         switch self {
-        case .overview: "gauge.with.dots.needle.33percent"
-        case .sessions: "bubble.left.and.text.bubble.right"
-        case .tools: "wrench.and.screwdriver"
-        case .integrations: "link"
-        case .settings: "gearshape"
+        case .overview: "gauge.with.dots.needle.67percent"
+        case .sessions: "bubble.left.and.text.bubble.right.fill"
+        case .tools: "wrench.and.screwdriver.fill"
+        case .integrations: "app.connected.to.app.below.fill"
+        case .settings: "gearshape.fill"
         }
     }
 }

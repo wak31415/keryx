@@ -106,8 +106,8 @@ import KeryxPreview
         #expect(SidebarItem.allCases == [.overview, .sessions, .tools, .integrations, .settings])
         #expect(SidebarItem.allCases.map(\.title) == ["Overview", "Sessions", "Tools", "Integrations", "Settings"])
         #expect(SidebarItem.allCases.map(\.systemImage) == [
-            "gauge.with.dots.needle.33percent", "bubble.left.and.text.bubble.right", "wrench.and.screwdriver",
-            "link", "gearshape",
+            "gauge.with.dots.needle.67percent", "bubble.left.and.text.bubble.right.fill",
+            "wrench.and.screwdriver.fill", "app.connected.to.app.below.fill", "gearshape.fill",
         ])
         #expect(SidebarItem.sessions.id == "sessions")
     }

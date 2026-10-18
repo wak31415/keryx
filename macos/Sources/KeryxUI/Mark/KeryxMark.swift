@@ -5,7 +5,8 @@ import SwiftUI
 /// The geometry is `docs/assets/keryx-mark.svg`'s, in its own 64 × 64 box: strokes 6 wide
 /// with round caps at x 20 and 44 (y 24…40) and x 32 (y 16…48), scaled to fit whatever frame
 /// the mark is given and centred in it. The three colours are the SVG's, switched on the
-/// colour scheme; they appear on the mark and the app icon only, never elsewhere in the app.
+/// colour scheme; beyond the mark and the app icon, only the sidebar's tiles take them
+/// (`RootView.tint`), so Keryx's own colours mark Keryx's own sections.
 public struct KeryxMark: View {
     public enum Mode: Sendable {
         case idle, working
