@@ -206,8 +206,8 @@ In the Mac app: the Integrations screen.
 | `GOOGLE_OAUTH_CLIENT_ID` | OAuth client ID | key |  | no | The Google OAuth client id. Blank: read from `GOOGLE_CLIENT_SECRETS_FILE`. |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret | key | (secret) | never | The Google OAuth client secret, with the id above. |
 | `GOOGLE_CLIENT_SECRETS_FILE` | OAuth client file | advanced |  | no | The OAuth client JSON the Google Cloud console downloads (desktop or web shape). Blank: `KERYX_HOME/google_client_secret.json`, where `keryx setup` puts it. |
-| `USER_GOOGLE_EMAIL` | Google account | key |  | no | The Google account agents act as; `keryx setup` fills it in from the sign-in. |
-| `GOOGLE_WORKSPACE_MCP` | Workspace MCP server | key | `false` | no | Give every subagent the workspace-mcp server (send mail, manage the calendar). Needed for Codex, which has no claude.ai connectors; Claude already has them. |
+| `USER_GOOGLE_EMAIL` | Google account | key |  | no | The Google account signed in, whose token Email answers and agents read; `keryx auth login google` fills it in. |
+| `GOOGLE_WORKSPACE_MCP` | Google for agents | key | `false` | no | Give every subagent the workspace-mcp server (send mail, manage the calendar), signed in with the Google sign-in, which does not turn this on. Needed for Codex, which has no claude.ai connectors; Claude already has them. |
 
 ## Accounts for the add-ons
 

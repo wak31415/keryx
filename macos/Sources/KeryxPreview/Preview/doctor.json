@@ -329,13 +329,13 @@
     {
       "name": "check_email",
       "ok": false,
-      "detail": "on, but not signed in to Gmail",
+      "detail": "on, but not signed in to Google",
       "severity": "soft",
       "section": "plugins",
       "unset": false,
       "unknown": false,
-      "hint": "refused: not signed in to Gmail: `keryx auth login gmail`",
-      "fix": "signin:gmail",
+      "hint": "refused: not signed in to Google: `keryx auth login google`",
+      "fix": "signin:google",
       "state": "failed",
       "title": "Email answers"
     },

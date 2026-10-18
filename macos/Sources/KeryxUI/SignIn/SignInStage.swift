@@ -10,8 +10,7 @@ enum SignInStage: Equatable {
     case busyElsewhere(SignInProvider?)
     /// Started, with nothing to open yet.
     case starting(String)
-    /// The page is open, and the sign-in waits for the browser (Claude before its code,
-    /// Google for agents until it is approved).
+    /// The page is open, and the sign-in waits for the browser (Claude before its code).
     case browser(StreamRun<SignedIn>.Link)
     /// Codex's page is open, with its code to type there.
     case deviceCode(StreamRun<SignedIn>.Link)
@@ -47,12 +46,10 @@ enum SignInStage: Equatable {
             case .claude:
                 if activity.wantsCode { return .wantsCode(link) }
                 return sent ? .checking : .browser(link)
-            case .gmail:
+            case .google:
                 return sent ? .checking : .wantsAddress(link)
             case .codex:
                 return .deviceCode(link)
-            case .googleWorkspace:
-                return .browser(link)
             }
         }
     }
@@ -81,17 +78,13 @@ public enum SignInWording {
         switch provider {
         case .claude: "Claude"
         case .codex: "Codex"
-        case .gmail: "Gmail"
-        case .googleWorkspace: "Google for agents"
+        case .google: "Google"
         }
     }
 
     /// The sheet's title.
     static func title(_ provider: SignInProvider) -> String {
-        switch provider {
-        case .googleWorkspace: "Sign In to Google for Agents"
-        default: "Sign In to \(name(provider))"
-        }
+        "Sign In to \(name(provider))"
     }
 
     /// What signing in does, and what the owner will be asked to do.
@@ -103,12 +96,10 @@ public enum SignInWording {
         case .codex:
             "Codex's tasks run on your ChatGPT plan. Your browser opens OpenAI's sign-in page, where you type the "
                 + "code shown here."
-        case .gmail:
-            "Email answers gets a read-only look at your mailbox. Your browser opens Google's consent page; when "
-                + "it's done, it lands on a page that doesn't load. Copy that page's address and paste it here."
-        case .googleWorkspace:
-            "Every agent's tasks get Gmail and Calendar through Google's workspace server. Your browser opens "
-                + "Google's consent page, and the sign-in finishes on its own once you approve."
+        case .google:
+            "Gmail and Calendar, for Email answers and agents' tasks. Your browser opens Google's consent page; "
+                + "allow everything it asks. It then lands on a page that doesn't load. Copy that page's address "
+                + "and paste it here."
         }
     }
 
@@ -156,7 +147,7 @@ public enum SignInWording {
         link.flatMap { try? TrustedLink.url($0.url) }
     }
 
-    /// The address Google's consent page sends the browser to, as the one line Gmail's
+    /// The address Google's consent page sends the browser to, as the one line Google's
     /// sign-in reads: http on this Mac (localhost, 127.0.0.1 or [::1]) with a `code` or an
     /// `error` in its query. `nil` for anything else — stdin closes after one line, so a
     /// wrong paste would end the sign-in.
@@ -179,13 +170,7 @@ public enum SignInWording {
 
     /// What quitting during the sign-in to `provider` loses.
     public static func quitDetail(_ provider: SignInProvider) -> String {
-        switch provider {
-        case .googleWorkspace:
-            "The sign-in stops. Google for agents stays turned on without a sign-in until you sign in again or "
-                + "disconnect it."
-        case .claude, .codex, .gmail:
-            "The sign-in stops, and nothing is saved. You can start it again later."
-        }
+        "The sign-in stops, and nothing is saved. You can start it again later."
     }
 
     /// What was pasted, as the one line the CLI reads: trimmed, and empty when it holds a

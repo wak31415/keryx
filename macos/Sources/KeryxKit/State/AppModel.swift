@@ -1444,7 +1444,7 @@ public final class AppModel {
 
     /// Signs in to `provider` in `signInRun`, one sign-in at a time: false when one is
     /// already going. Its `open` is the page to open (through `TrustedLink`), its `send`
-    /// takes the one line Claude's and Gmail's ask for; the others' stdin is closed at once.
+    /// takes the one line Claude's and Google's ask for; the others' stdin is closed at once.
     /// Once it has worked the accounts are read again; a token stored as a setting
     /// (Claude's) is loaded by the next restart.
     @discardableResult
@@ -1462,7 +1462,7 @@ public final class AppModel {
         return started
     }
 
-    /// Signs out of Gmail or Google for agents, then reads the accounts again.
+    /// Signs out of Google, then reads the accounts again.
     public func signOut(_ provider: SignInProvider) async -> Result<SignOutResult, KeryxError> {
         let answer = await answer(writing: .signOut) { try await $0.signOut(provider) }
         if case .success = answer { await refresh(.integrations, .plugins, .tools, .setupPlan) }

@@ -34,7 +34,7 @@ enum RequestAnswer: Equatable {
         case let .signIn(provider):
             switch provider {
             case .claude, .codex: .settings(tab: .agents, sheet: .signIn(provider))
-            case .gmail, .googleWorkspace: .integrations(.signIn(provider))
+            case .google: .integrations(.signIn(provider))
             }
         case let .connect(id): .integrations(.connect(id))
         case .setUpVoiceHere: .voiceHere
@@ -66,7 +66,7 @@ enum SettingsSheet: Equatable {
 
 /// What Integrations does for a request.
 enum IntegrationsRequest: Equatable {
-    /// Gmail's or Google for agents' sign-in sheet.
+    /// Google's sign-in sheet.
     case signIn(SignInProvider)
     /// The Connect of the card with this id (`google`, `github`, …).
     case connect(String)

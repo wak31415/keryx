@@ -86,10 +86,6 @@ def _turn_off(ctx: SetupContext, name: str) -> None:
         return
     plugins.remove(ctx.settings, name)
     ui.success(f"{name} is off from the next call; its settings are kept for next time")
-    if name == "check_email" and token_path(ctx.settings).exists():
-        if ui.confirm("Also delete the Gmail sign-in?", default=False):
-            token_path(ctx.settings).unlink(missing_ok=True)
-            ui.success("the Gmail sign-in is deleted")
 
 
 def _finish(ctx: SetupContext, name: str, values: dict[str, Any]) -> bool:
@@ -156,15 +152,15 @@ def run_slack(ctx: SetupContext) -> None:
 
 def run_email(ctx: SetupContext) -> None:
     ui = ctx.ui
-    if not google._ensure_client(ctx, calendar=False):
+    if not google._ensure_client(ctx):
         return
-    if token_path(ctx.settings).is_file() and not ctx.review:
-        ui.success("Gmail: signed in")
+    if token_path(ctx.settings) is not None and not ctx.review:
+        ui.success("Google: signed in")
     else:
-        google._sign_in_email(ctx)
-    if not token_path(ctx.settings).is_file():
+        google.sign_in(ctx)
+    if token_path(ctx.settings) is None:
         ui.note("Not signed in, so it is left off: `keryx setup` again, or "
-                "`keryx auth login gmail` and then `keryx plugins install check_email`.")
+                "`keryx auth login google` and then `keryx plugins install check_email`.")
         return
     _finish(ctx, "check_email", {})
 

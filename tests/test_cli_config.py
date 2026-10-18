@@ -1,6 +1,7 @@
 """`keryx config`, `keryx auth`, `keryx setup` and `keryx doctor --json`: the command line
 a coding agent sets Keryx up with. The store is the test's own `KERYX_HOME`."""
 
+import base64
 import json
 import os
 import shlex
@@ -399,11 +400,9 @@ def test_auth_status_json_lists_every_sign_in(home):
     result = run("auth", "status", "--json")
 
     report = json.loads(result.output)
-    assert set(report) == {
-        "openai", "claude", "codex", "local", "gmail", "google-workspace", "twilio"
-    }
+    assert set(report) == {"openai", "claude", "codex", "local", "google", "twilio"}
     assert report["openai"]["state"] == "missing"
-    assert report["gmail"]["state"] == "missing"
+    assert report["google"]["state"] == "missing"
     assert report["codex"]["enabled"] is False
 
 
@@ -411,36 +410,39 @@ def test_auth_login_knows_only_what_it_can_sign_in_to(home):
     assert run("auth", "login", "twitter").exit_code == 2
 
 
-def test_auth_login_gmail_prints_a_link_then_finishes_with_the_callback(
+def test_auth_login_google_prints_a_link_then_finishes_with_the_callback(
     home, tmp_path, monkeypatch
 ):
     client = tmp_path / "client.json"
     client.write_text('{"installed": {"client_id": "cid", "client_secret": "cs"}}')
 
-    first = run("auth", "login", "gmail", "--client-file", str(client))
+    first = run("auth", "login", "google", "--client-file", str(client))
 
     assert first.exit_code == 0, first.output
     assert "accounts.google.com" in first.output and "--callback-url" in first.output
     assert home.stored()["GOOGLE_CLIENT_SECRETS_FILE"].endswith("google_client_secret.json")
 
     state = first.output.split("state=")[1].split("&")[0]
+    claims = base64.urlsafe_b64encode(b'{"email": "ada@example.com"}').decode().rstrip("=")
+    body = {"refresh_token": "r", "id_token": f"h.{claims}.s"}
 
     def post(url, data, timeout):
-        return type("R", (), {"status_code": 200, "json": lambda self: {"refresh_token": "r"}})()
+        return type("R", (), {"status_code": 200, "json": lambda self: body})()
 
     monkeypatch.setattr("keryx.setup.google.httpx.post", post)
-    second = run(
-        "auth", "login", "gmail", "--callback-url",
-        f"http://localhost:1/?state={state}&code=c&scope=https://www.googleapis.com/auth/gmail.readonly",
-    )
+    second = run("auth", "login", "google", "--callback-url",
+                 f"http://localhost:1/?state={state}&code=c")
 
     assert second.exit_code == 0, second.output
-    assert "signed in" in second.output
-    assert (tmp_path / "keryx" / "gmail_token.json").is_file()
+    assert "signed in as ada@example.com" in second.output
+    assert (tmp_path / "keryx" / "google" / "ada@example.com.json").is_file()
+    assert home.stored()["USER_GOOGLE_EMAIL"] == "ada@example.com"
+    assert run("auth", "status", "--json").exit_code == 0
+    assert json.loads(run("auth", "status", "--json").output)["google"]["state"] == "ok"
 
 
-def test_auth_login_gmail_without_a_client_says_how_to_get_one(home):
-    result = run("auth", "login", "gmail")
+def test_auth_login_google_without_a_client_says_how_to_get_one(home):
+    result = run("auth", "login", "google")
 
     assert result.exit_code == 1
     assert "--client-file" in result.output

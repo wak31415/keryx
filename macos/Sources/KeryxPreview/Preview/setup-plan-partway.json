@@ -209,12 +209,12 @@
       "title": "Plugins",
       "required": false,
       "state": "failed",
-      "why": "Email answers: on, but not signed in to Gmail.",
+      "why": "Email answers: on, but not signed in to Google.",
       "blocked_by": [],
       "walked": false,
       "deferrable": false,
       "deferred": false,
-      "fix": "signin:gmail",
+      "fix": "signin:google",
       "checks": [
         {
           "title": "Slack",
@@ -225,8 +225,8 @@
         {
           "title": "Email answers",
           "state": "failed",
-          "detail": "on, but not signed in to Gmail",
-          "fix": "signin:gmail"
+          "detail": "on, but not signed in to Google",
+          "fix": "signin:google"
         },
         {
           "title": "Billing",

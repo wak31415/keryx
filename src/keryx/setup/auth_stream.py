@@ -1,4 +1,4 @@
-"""`keryx auth login NAME --json`: the four sign-ins as JSON lines, for the Mac app.
+"""`keryx auth login NAME --json`: the three sign-ins as JSON lines, for the Mac app.
 
 Each is one stream with exactly one ending (`done`, `error` or `cancelled`) on every path
 (`EventLines`): `open` hands the app a link to open (and, for Codex, the code to type
@@ -29,10 +29,9 @@ there), `code` asks it for the one line Keryx then reads from stdin. The termina
 
 Every login child gets `child_env.login_env`: Keryx's environment with no secret of
 Keryx's in it, whatever the case of the variable's name.
-- **gmail** is the two-step sign-in as one stream: the consent link, then the address the
-  browser landed on, as one line on stdin.
-- **google-workspace** is `run_google_setup`, whose consent link is passed on as `open`
-  when the server prints it, and whose wait for new credentials is the wait.
+- **google** is the two-step sign-in as one stream: the consent link, then the address the
+  browser landed on, as one line on stdin. `gmail` and `google-workspace` are read as it for
+  one release (`auth.ALIASES`); the stream names `google` whichever was asked for.
 """
 
 import codecs
@@ -54,7 +53,14 @@ from keryx.config.permissions import OWNER
 from keryx.config.store import ConfigError, ConfigStore
 from keryx.localmodels.pull import EventLines
 from keryx.setup import agents, google
-from keryx.setup.auth import LOGINS, AuthError, agent_cli, use_client_file
+from keryx.setup.auth import (
+    LOGINS,
+    AuthError,
+    agent_cli,
+    canonical,
+    finish_google,
+    use_client_file,
+)
 from keryx.setup.terminal import STOP_AFTER_S, Child, PtyChild, visible
 
 #: Where the Claude token goes: the headless subscription tier (`agents/auth.py`).
@@ -113,7 +119,6 @@ _DEVICE_CODE = re.compile(
     r"one-time\s+code(?:\s+\([^)\n]*\))?\s*\n\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})*)\s"
 )
 _DEVICE_FAILED = re.compile(r"Error\s+logging\s+in\s+with\s+device\s+code")
-_GOOGLE_CONSENT = re.compile(r"https://accounts\.google\.com/[^\s\"'<>)\]]+")
 
 
 class SignInFailed(RuntimeError):
@@ -190,15 +195,15 @@ def stream(
     client_file: Path | None = None,
     spawn: Spawn | None = None,
     post: Callable[..., Any] | None = None,
-    workspace: Callable[..., Any] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> int:
     """Run the sign-in `name`, told to `events`; the exit code (0, 1, or 2 for no such name).
 
     A Cancel is a `KeyboardInterrupt`, and goes on as one once the child is stopped:
-    `EventLines.guard` tells it. `spawn`, `post` and `workspace` are looked up when called,
-    so a patched module attribute is what runs.
+    `EventLines.guard` tells it. `spawn` and `post` are looked up when called, so a patched
+    module attribute is what runs.
     """
+    name = canonical(name)
     if name not in LOGINS:
         events.error(f"sign in to one of: {', '.join(LOGINS)}")
         return 2
@@ -210,13 +215,7 @@ def stream(
         else:
             if client_file is not None:
                 settings = use_client_file(settings, store, client_file)
-            if name == "gmail":
-                _gmail(settings, events, lines, post)
-            else:
-                _workspace(settings, store, events, workspace or google.run_google_setup)
-    except google.WorkspaceRefused as error:
-        events.error(WORKSPACE_REFUSED, detail=google.redacted(str(error), settings))
-        return 1
+            _google(settings, store, events, lines, post)
     except google.GoogleSetupError as error:  # its own sentence, a path or Google's word in it
         events.error(google.redacted(str(error), settings))
         return 1
@@ -224,12 +223,6 @@ def stream(
         events.error(str(error))
         return error.code if isinstance(error, SignInFailed) else 1
     return 0
-
-
-#: What `auth login google-workspace --json` says when the workspace-mcp server refused or
-#: failed the sign-in; what the server said, redacted, is the detail.
-WORKSPACE_REFUSED = "Google's workspace server did not finish the sign-in."
-
 
 
 def _https_url(url: str, hosts: frozenset[str] | set[str]) -> str | None:
@@ -422,29 +415,14 @@ def _device_auth(child: Child, events: LoginEvents, clock: Callable[[], float]) 
 # --- google -------------------------------------------------------------------------------
 
 
-def _gmail(settings: Settings, events: LoginEvents, lines: Lines,
-           post: Callable[..., Any] | None) -> None:
+def _google(settings: Settings, store: ConfigStore, events: LoginEvents, lines: Lines,
+            post: Callable[..., Any] | None) -> None:
     events.open(google.start_signin(settings))
     try:
-        address = lines.get(LOGIN_TIMEOUT_S)
+        landed = lines.get(LOGIN_TIMEOUT_S)
     except TimeoutError:
         raise SignInFailed(TIMED_OUT) from None
-    if not (address or "").strip():
+    if not (landed or "").strip():
         raise SignInFailed(NO_ADDRESS)
-    google.finish_signin(settings, address, post=post)
-    events.done("gmail", "Signed in to Gmail, read-only.")
-
-
-def _workspace(settings: Settings, store: ConfigStore, events: LoginEvents,
-               workspace: Callable[..., Any]) -> None:
-    store.set({"GOOGLE_WORKSPACE_MCP": True}, actor=OWNER)
-    opened = False
-
-    def echo(text: str) -> None:
-        nonlocal opened
-        if not opened and (found := _GOOGLE_CONSENT.search(text)):
-            events.open(found.group(0))
-            opened = True
-
-    workspace(settings, echo=echo, timeout_s=LOGIN_TIMEOUT_S)
-    events.done("google-workspace", "Google for agents is signed in: Gmail and Calendar.")
+    _, address = finish_google(settings, store, landed, post)
+    events.done("google", f"Signed in to Google as {address}.")

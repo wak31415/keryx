@@ -177,12 +177,12 @@ def parity_notes(settings: Settings, enabled: Sequence[str]) -> list[str]:
     if "codex" in enabled and not settings.google_workspace_mcp:
         notes.append(
             "Codex has no claude.ai connectors, so its tasks have no Gmail or Calendar until "
-            "you connect Google for agents (the Google section below)."
+            "you sign in to Google and give agents its server (the Google section below)."
         )
     if "local" in enabled and not settings.google_workspace_mcp:
         notes.append(
-            "The local model has no claude.ai connectors either: connect Google for agents "
-            "(the Google section below) for Gmail and Calendar in its tasks."
+            "The local model has no claude.ai connectors either: sign in to Google and give "
+            "agents its server (the Google section below) for Gmail and Calendar in its tasks."
         )
     if "codex" in enabled:
         notes.append(

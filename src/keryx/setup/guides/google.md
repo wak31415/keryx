@@ -22,4 +22,7 @@ in about five minutes, and every Google sign-in after that uses it.
    `~/.config/keryx/google_client_secret.json` readable by you alone, and uses it from then
    on; you may delete the download.
 
-From the command line instead: `keryx auth login gmail --client-file <that file>`.
+From the command line instead: `keryx auth login google --client-file <that file>`.
+
+One sign-in then serves Email answers on a call and, once `GOOGLE_WORKSPACE_MCP` is on,
+every agent's Gmail and Calendar: approve every box Google shows.

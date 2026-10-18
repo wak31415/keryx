@@ -43,7 +43,7 @@ public enum AppRequest: Equatable, Sendable {
         case let .signIn(provider):
             switch provider {
             case .claude, .codex: .settings
-            case .gmail, .googleWorkspace: .integrations
+            case .google: .integrations
             }
         case .connect: .integrations
         case .plugin: .tools

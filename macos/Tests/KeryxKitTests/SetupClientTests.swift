@@ -266,13 +266,13 @@ import KeryxPreview
 
     @Test func googlesClientFileIsOneWordSoAPathLikeAnOptionIsStillAPath() async throws {
         let fake = FakeRunner()
-        fake.lineResponder = { _ in PreviewData.signInLines(.googleWorkspace) }
+        fake.lineResponder = { _ in PreviewData.signInLines(.google) }
         let client = CLIClient(location: .fixture, runner: fake)
-        for try await _ in client.signIn(.googleWorkspace, clientFile: "-/Downloads/client.json") {}
-        #expect(Self.words(fake.requests.last) == ["auth", "login", "google-workspace",
+        for try await _ in client.signIn(.google, clientFile: "-/Downloads/client.json") {}
+        #expect(Self.words(fake.requests.last) == ["auth", "login", "google",
                                                    "--client-file=-/Downloads/client.json", "--json"])
-        for try await _ in client.signIn(.gmail, clientFile: nil) {}
-        #expect(Self.words(fake.requests.last) == ["auth", "login", "gmail", "--json"])
+        for try await _ in client.signIn(.google, clientFile: nil) {}
+        #expect(Self.words(fake.requests.last) == ["auth", "login", "google", "--json"])
     }
 
     @Test func stoppingASignInStopsItsChild() async throws {
@@ -293,12 +293,12 @@ import KeryxPreview
         let report = try await client.integrations()
         #expect(Self.words(fake.requests.last) == ["integrations", "--json"])
         #expect(report.integration("slack")?.connected == true)
-        #expect(report.integration("gmail")?.signInProvider == .gmail)
+        #expect(report.integration("google")?.signInProvider == .google)
         #expect(report.integration("github")?.signInProvider == nil, "gh signs itself in")
 
-        let (signer, signs) = Self.client(try Self.data("fixture:auth-logout-gmail.json"))
-        let out = try await signer.signOut(.gmail)
-        #expect(Self.words(signs.last) == ["auth", "logout", "gmail", "--json"])
+        let (signer, signs) = Self.client(try Self.data("fixture:auth-logout-google.json"))
+        let out = try await signer.signOut(.google)
+        #expect(Self.words(signs.last) == ["auth", "logout", "google", "--json"])
         #expect(!out.signedIn)
     }
 
@@ -353,10 +353,10 @@ import KeryxPreview
 
     @Test func aPluginStillRefusedIsTheCLIsSentence() async throws {
         let fake = FakeRunner { _ in
-            Self.refused("check_email is installed but refused: not signed in to Gmail", exit: 1)
+            Self.refused("check_email is installed but refused: not signed in to Google", exit: 1)
         }
         await #expect(throws: KeryxError.failed(command: "keryx plugins install", exitCode: 1,
-                                                 message: "check_email is installed but refused: not signed in to Gmail")) {
+                                                 message: "check_email is installed but refused: not signed in to Google")) {
             _ = try await CLIClient(location: .fixture, runner: fake).installPlugin("check_email", values: .init())
         }
     }

@@ -164,11 +164,11 @@ public protocol KeryxClient: Sendable {
     // MARK: Accounts
 
     /// Signs in to `provider`, as a stream that takes input: `open` (open its link),
-    /// Claude's `code` (send the code the owner was shown), Gmail's address (send the
+    /// Claude's `code` (send the code the owner was shown), Google's address (send the
     /// address the browser landed on, after `open`). `clientFile`: Google's OAuth client
-    /// JSON, the first time (`gmail`, `google-workspace`). Stops as `pull` does.
+    /// JSON, the first time (`google`). Stops as `pull` does.
     func signIn(_ provider: SignInProvider, clientFile: String?) -> SignInStream
-    /// Signs out of `gmail` or `google-workspace`: their stored tokens go.
+    /// Signs out of `google`: its stored token goes.
     func signOut(_ provider: SignInProvider) async throws -> SignOutResult
     /// The accounts Keryx connects to, and whether each is.
     func integrations() async throws -> IntegrationsReport

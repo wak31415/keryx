@@ -260,7 +260,7 @@ What changes for a local task:
 - **How well it goes is the model's.** The agents' system prompts are large (about 18,000
   tokens before any work), and a small model may not follow the `SPOKEN_SUMMARY:` line or
   call tools reliably. `keryx setup`'s smoke test is the quick check.
-- **Gmail and Calendar** need Google for agents (`GOOGLE_WORKSPACE_MCP`), as for Codex: the
+- **Gmail and Calendar** need the Google sign-in and `GOOGLE_WORKSPACE_MCP`, as for Codex: the
   claude.ai connectors belong to the Anthropic account.
 
 The memory update runs on the default agent, so with `AGENT_BACKEND=local` it stays on your

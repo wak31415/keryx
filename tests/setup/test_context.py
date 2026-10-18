@@ -52,13 +52,11 @@ def test_the_default_probes_reach_the_real_implementations(monkeypatch, settings
     monkeypatch.setattr("keryx.setup.agents.run_task", fake)
     monkeypatch.setattr("keryx.setup.agents.is_headless", lambda: True)
     monkeypatch.setattr("keryx.setup.google.gmail_address", address)
-    monkeypatch.setattr("keryx.setup.google.run_google_setup", lambda settings, echo: True)
     probes = Probes()
 
     assert asyncio.run(probes.smoke(settings, "claude")).ok
     assert asyncio.run(probes.run_task(settings, "claude", "hi")).ok
     assert asyncio.run(probes.gmail_address(settings)) == "a@b.c"
-    assert probes.workspace_signin(settings, print) is True
     assert probes.headless() is True
 
 

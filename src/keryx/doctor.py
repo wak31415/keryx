@@ -58,7 +58,7 @@ from keryx.config.settings import LEGACY_ENV_FILE, env_var_names, is_secret
 from keryx.config.store import ConfigStore
 from keryx.continuity.memory import memory_path, read_memory
 from keryx.endpoints import Endpoint, Probe, probe, warnings
-from keryx.integrations.gmail import token_path
+from keryx.integrations.gmail import legacy_token, token_path
 from keryx.issues import GH_INSTALL_URL, SKILL, gh_status
 from keryx.localmodels import catalog, runtimes, servers
 from keryx.localmodels import voice as local_voice
@@ -1000,7 +1000,7 @@ def private_paths(settings: Settings, store: ConfigStore) -> list[tuple[Path, in
         (settings.state_dir / "logs", DATA_DIR_MODE),
         (settings.cache_dir, DATA_DIR_MODE),
         (pin_file(settings.config_dir), DATA_FILE_MODE),
-        (token_path(settings), DATA_FILE_MODE),
+        (legacy_token(settings), DATA_FILE_MODE),
         (settings.data_dir / "report_secret", DATA_FILE_MODE),
     ]
     if (client := settings.google_client_file()) is not None:
@@ -1198,9 +1198,8 @@ def google_check(settings: Settings) -> Check:
             hint="`keryx setup` saves one",
             fix=fixes.integration("google"),
         )
-    credentials_dir = settings.data_dir / "google"
-    stored = sorted(credentials_dir.glob("*")) if credentials_dir.is_dir() else []
-    if not stored:
+    token = token_path(settings)
+    if token is None:
         return Check(
             "Google for agents",
             False,
@@ -1208,11 +1207,11 @@ def google_check(settings: Settings) -> Check:
             severity="soft",
             section="google",
             unset=True,
-            hint=f"nothing in {credentials_dir} — `keryx auth login google-workspace`",
-            fix=fixes.signin("google-workspace"),
+            hint="`keryx auth login google`",
+            fix=fixes.signin("google"),
         )
     return Check("Google for agents", True, "signed in", severity="soft", section="google",
-                 hint=str(credentials_dir))
+                 hint=str(token))
 
 
 def _memory_check(settings: Settings) -> Check:
@@ -1281,8 +1280,8 @@ def _secret_without_plugin(settings: Settings, name: str) -> str | None:
         for field in ("openai_admin_key", "anthropic_admin_key"):
             if getattr(settings, field):
                 return env_var_name(field)
-    if name == "check_email" and token_path(settings).is_file():
-        return "a Gmail sign-in"
+    if name == "check_email" and token_path(settings) is not None:
+        return "a Google sign-in"
     return None
 
 

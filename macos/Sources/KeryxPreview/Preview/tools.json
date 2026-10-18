@@ -33,7 +33,7 @@
     },
     {
       "file": "check_email.py",
-      "reason": "not signed in to Gmail: `keryx auth login gmail`"
+      "reason": "not signed in to Google: `keryx auth login google`"
     }
   ]
 }

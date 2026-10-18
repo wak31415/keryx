@@ -316,9 +316,9 @@ import KeryxPreview
         let model = await makeModel(client: client)
         defer { model.stop() }
         let mark = client.calls.count
-        _ = await model.signOut(.googleWorkspace)
+        _ = await model.signOut(.google)
         let asked = calls(client, after: mark)
-        #expect(asked.first == "auth logout google-workspace")
+        #expect(asked.first == "auth logout google")
         #expect(Set(asked.dropFirst()) == ["integrations", "plugins list", "tools", "setup plan"])
     }
 
@@ -352,7 +352,7 @@ import KeryxPreview
 
     @Test func eachSignInTakesTheInputItReads() async {
         let runs = [SignInProvider.claude: ManualRun<SignedIn>(), .codex: ManualRun<SignedIn>(),
-                    .gmail: ManualRun<SignedIn>(), .googleWorkspace: ManualRun<SignedIn>()]
+                    .google: ManualRun<SignedIn>()]
         let client = StubClient { $0.signIn = { provider, _ in runs[provider]!.stream() } }
         let model = await makeModel(client: client)
         defer { model.stop() }
@@ -375,9 +375,9 @@ import KeryxPreview
         let client = StubClient()
         let model = await makeModel(client: client)
         defer { model.stop() }
-        model.signIn(.gmail, clientFile: "/Users/you/Downloads/client.json")
+        model.signIn(.google, clientFile: "/Users/you/Downloads/client.json")
         await model.signInRun.settled()
-        #expect(client.calls.contains("auth login gmail --client-file"))
+        #expect(client.calls.contains("auth login google --client-file"))
     }
 
     @Test func startingTheModelServerReadsTheModelsOnceItServes() async {

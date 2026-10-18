@@ -14,18 +14,20 @@ prints JSON or exits with a code; nothing needs a terminal UI. Settings live in
    it to you. If `doctor` fails its `storage` check, files from before the XDG layout are
    still about: ask the person to run `keryx migrate`, which stops the service for it.
 3. **Sign-ins.** `keryx auth status --json` lists each one. For a coding agent,
-   `keryx auth login claude|codex` runs its own login on the terminal. For Gmail,
-   `keryx auth login gmail --client-file PATH` prints a link: relay it; the person
+   `keryx auth login claude|codex` runs its own login on the terminal. Google is one
+   sign-in for Gmail and Calendar, for email answers and for agents alike:
+   `keryx auth login google --client-file PATH` prints a link: relay it; the person
    approves it on any device and gives you the address their browser lands on
    (`http://localhost:1/?…`); finish with
-   `keryx auth login gmail --callback-url 'THAT ADDRESS'`. The person has to make the
-   Google Cloud client first (the steps: `{google_guide}`).
+   `keryx auth login google --callback-url 'THAT ADDRESS'`. The person has to make the
+   Google Cloud client first (the steps: `{google_guide}`). Signing in does not give
+   agents the Google server; that is `GOOGLE_WORKSPACE_MCP`, the person's to choose.
 4. **Plugins, if they want them.** `keryx plugins --json` lists the four optional voice
    tools — Slack, email, billing, cluster stats — each on or off, and why one is refused.
    `keryx plugins install NAME [--set KEY=VALUE …]` turns one on (`cluster_stats` takes
    `--cluster HOST=PARTITION`, for a host `keryx plugins hosts --json` shows with a
    ControlMaster); its secret is never a `--set`, but `keryx config set KEY --stdin` or
-   `keryx auth login gmail`. Settings from before plugins: `keryx plugins install
+   `keryx auth login google`. Settings from before plugins: `keryx plugins install
    --from-settings`.
    Filing bug reports and feature requests about Keryx as GitHub issues is not yours to
    turn on: it is theirs, in `keryx setup` (Issue reports), and you never set

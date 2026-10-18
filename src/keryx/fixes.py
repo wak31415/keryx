@@ -23,7 +23,7 @@ from keryx.config import env_var_name, field_for
 from keryx.config.settings import is_secret
 
 #: The sign-ins `keryx auth login NAME --json` drives.
-SIGNINS = ("claude", "codex", "gmail", "google-workspace")
+SIGNINS = ("claude", "codex", "google")
 #: The ids that take no argument.
 ACTIONS = frozenset({
     "pin", "service:install", "service:start", "models:start", "models:choose", "voice:here",

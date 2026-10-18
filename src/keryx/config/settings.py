@@ -887,7 +887,8 @@ class Settings(BaseSettings):
     )
     user_google_email: str | None = setting(
         None,
-        "The Google account agents act as; `keryx setup` fills it in from the sign-in.",
+        "The Google account signed in, whose token Email answers and agents read; "
+        "`keryx auth login google` fills it in.",
         title="Google account",
         group="google", advanced=False,
     )
@@ -895,9 +896,10 @@ class Settings(BaseSettings):
     #: Gmail/Calendar/Drive connectors, so this only added a second path to trip over.
     google_workspace_mcp: bool = setting(
         False,
-        "Give every subagent the workspace-mcp server (send mail, manage the calendar). "
-        "Needed for Codex, which has no claude.ai connectors; Claude already has them.",
-        title="Workspace MCP server",
+        "Give every subagent the workspace-mcp server (send mail, manage the calendar), "
+        "signed in with the Google sign-in, which does not turn this on. Needed for Codex, "
+        "which has no claude.ai connectors; Claude already has them.",
+        title="Google for agents",
         group="google", advanced=False,
     )
 

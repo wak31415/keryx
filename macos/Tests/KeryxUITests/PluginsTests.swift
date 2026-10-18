@@ -33,15 +33,15 @@ import KeryxPreview
         #expect(PluginsWording.status(plugin("check_billing")) == (.warning, "Not ready"))
         #expect(PluginsWording.status(plugin("cluster_stats")) == (.inactive, "Off"))
         #expect(PluginsWording.detail(plugin("send_to_slack"), assistant: "Lyra") == "Lyra can use it from the next call.")
-        #expect(PluginsWording.detail(plugin("check_email"), assistant: "Lyra") == "Connect Gmail in Integrations first.")
+        #expect(PluginsWording.detail(plugin("check_email"), assistant: "Lyra") == "Connect Google in Integrations first.")
         #expect(PluginsWording.detail(plugin("cluster_stats"), assistant: nil) == "Needs a cluster host.")
     }
 
     @Test func aMissingAccountIsNamedUntilOneIsConnected() {
         let integrations = PreviewData.integrations
         let email = PluginsWording.missingAccounts(plugin("check_email"), integrations: integrations)
-        #expect(email.map(\.id) == ["gmail"])
-        #expect(PluginsWording.connectFirst(email) == "Connect Gmail…")
+        #expect(email.map(\.id) == ["google"])
+        #expect(PluginsWording.connectFirst(email) == "Connect Google…")
         let billing = PluginsWording.missingAccounts(plugin("check_billing"), integrations: integrations)
         #expect(billing.map(\.id) == ["openai-admin", "anthropic-admin"])
         #expect(PluginsWording.connectFirst(billing) == "Open Integrations")
@@ -141,7 +141,7 @@ import KeryxPreview
             == "Opens the garage door.")
         #expect(PluginsWording.firstSentence("No full stop here") == "No full stop here")
         #expect(PluginsWording.firstSentence("v1.2 works. Then more.") == "v1.2 works.")
-        #expect(PluginsWording.refusal("not signed in to Gmail: `keryx auth login gmail`") == "Not signed in to Gmail.")
+        #expect(PluginsWording.refusal("not signed in to Google: `keryx auth login google`") == "Not signed in to Google.")
         #expect(PluginsWording.refusal("ModuleNotFoundError: No module named 'x'") == "Couldn't load.")
     }
 

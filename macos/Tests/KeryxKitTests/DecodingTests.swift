@@ -70,12 +70,12 @@ import KeryxPreview
 
     @Test func integrationsSayWhatConnectsEach() {
         let report = PreviewData.integrations
-        #expect(report.integrations.map(\.id) == ["google", "gmail", "slack", "github", "openai-admin",
+        #expect(report.integrations.map(\.id) == ["google", "slack", "github", "openai-admin",
                                                    "anthropic-admin"])
         #expect(report.integration("slack")?.secrets.first == IntegrationSecret(key: "SLACK_BOT_TOKEN",
                                                                               title: "Slack bot token", set: true))
-        #expect(report.integration("google")?.signInProvider == .googleWorkspace)
-        #expect(SignInProvider.allCases.filter(\.canSignOut) == [.gmail, .googleWorkspace])
+        #expect(report.integration("google")?.signInProvider == .google)
+        #expect(SignInProvider.allCases.filter(\.canSignOut) == [.google])
     }
 
     @Test func tasksFixtureDecodes() throws {

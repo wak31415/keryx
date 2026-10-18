@@ -25,7 +25,7 @@ FIELDS = {
     "cluster_stats": {"clusters": ("map", None), "guard": ("string", None),
                       "timeout_s": ("float", None)},
 }
-NOTHING = {"slack": False, "gmail": False, "openai-admin": False, "anthropic-admin": False}
+NOTHING = {"slack": False, "google": False, "openai-admin": False, "anthropic-admin": False}
 
 
 def described(settings, name, connected=NOTHING):
@@ -73,7 +73,7 @@ def test_a_field_shows_the_value_in_its_file(settings):
 
 def test_what_each_needs_is_an_integration(settings):
     assert {name: described(settings, name)["needs"] for name in plugins.PLUGINS} == {
-        "send_to_slack": ["slack"], "check_email": ["gmail"],
+        "send_to_slack": ["slack"], "check_email": ["google"],
         "check_billing": ["openai-admin", "anthropic-admin"], "cluster_stats": [],
     }
 
@@ -99,7 +99,7 @@ def test_a_connected_plugin_with_a_setting_missing_says_which(settings):
 def test_settings_that_do_not_load_say_so(settings):
     plugins.config_path(settings, "check_email").write_text('effort = "max"\n')
 
-    found = described(settings, "check_email", NOTHING | {"gmail": True})
+    found = described(settings, "check_email", NOTHING | {"google": True})
 
     assert found["ready"] is False
     assert found["why"].startswith("Its settings file does not load:")
@@ -139,7 +139,7 @@ def test_a_described_plugin_carries_no_secret(settings):
 
 @pytest.mark.parametrize(
     ("text", "sentence"),
-    [("not signed in to Gmail: `keryx auth login gmail`", "Not signed in to Gmail."),
+    [("not signed in to Google: `keryx auth login google`", "Not signed in to Google."),
      ("the claude CLI is not installed: `uv sync --extra claude`",
       "The claude CLI is not installed."),
      ("no bot token and channel: `keryx config set SLACK_BOT_TOKEN --stdin`, and channel_id "

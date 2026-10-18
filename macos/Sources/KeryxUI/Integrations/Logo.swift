@@ -16,7 +16,6 @@ enum Logo {
     static func url(_ id: String) -> URL? {
         let address: String? = switch id {
         case "google": "https://www.gstatic.com/images/branding/product/2x/googleg_48dp.png"
-        case "gmail": "https://www.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png"
         case "slack": "https://slack.com/favicon.ico"
         case "openai-admin": "https://www.google.com/s2/favicons?domain=openai.com&sz=128"
         case "anthropic-admin": "https://www.anthropic.com/favicon.ico"

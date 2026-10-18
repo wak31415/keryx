@@ -3,15 +3,15 @@ import KeryxKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Signs in to Claude, Codex, Gmail or Google for agents without a terminal: `keryx auth
-/// login NAME --json`, run in `AppModel.signInRun`.
+/// Signs in to Claude, Codex or Google without a terminal: `keryx auth login NAME --json`,
+/// run in `AppModel.signInRun`.
 ///
 /// The page the CLI hands over is opened in the browser once, when it arrives (an https
 /// page only). Claude's code appears to be pasted only after the CLI asks for it, and
-/// Gmail's landing address once the page is open; either goes to the CLI's stdin as one
+/// Google's landing address once the page is open; either goes to the CLI's stdin as one
 /// line and is cleared from the field as it goes. Codex's code is shown to type in the
-/// browser. Google's two sign-ins ask for the downloaded OAuth client file first when none
-/// is saved (`--client-file`).
+/// browser. Google's sign-in asks for the downloaded OAuth client file first when none is
+/// saved (`--client-file`).
 ///
 /// One sign-in runs at a time whichever it is; Cancel stops it, and closing the sheet any
 /// other way stops it too, since nothing else could finish it.
@@ -51,7 +51,7 @@ public struct SignInSheet: View {
                        startedHere: startedHere, sent: sent)
     }
 
-    private var isGoogle: Bool { kind == .gmail || kind == .googleWorkspace }
+    private var isGoogle: Bool { kind == .google }
 
     public var body: some View {
         let stage = stage
@@ -315,11 +315,11 @@ public struct SignInSheet: View {
         if model.signIn(kind, clientFile: isGoogle ? clientFile : nil) { startedHere = true }
     }
 
-    /// What would be sent now: Claude's code as typed, Gmail's address only once it is the
+    /// What would be sent now: Claude's code as typed, Google's address only once it is the
     /// address Google sent the browser to (stdin closes after one line, so a wrong one would
     /// end the sign-in).
     private var lineToSend: String? {
-        if kind == .gmail { return SignInWording.landingAddress(typed) }
+        if kind == .google { return SignInWording.landingAddress(typed) }
         let line = SignInWording.line(typed)
         return line.isEmpty ? nil : line
     }
@@ -360,16 +360,14 @@ public struct SignInSheet: View {
         switch provider {
         case .claude: "sparkle"
         case .codex: "chevron.left.forwardslash.chevron.right"
-        case .gmail: IntegrationsWording.symbol("gmail")
-        case .googleWorkspace: IntegrationsWording.symbol("google")
+        case .google: IntegrationsWording.symbol("google")
         }
     }
 
-    /// The integration whose mark the sheet wears: Google's two; the agents keep their symbol.
+    /// The integration whose mark the sheet wears: Google's; the agents keep their symbol.
     static func service(_ provider: SignInProvider) -> String {
         switch provider {
-        case .gmail: "gmail"
-        case .googleWorkspace: "google"
+        case .google: "google"
         case .claude, .codex: ""
         }
     }
@@ -378,8 +376,7 @@ public struct SignInSheet: View {
         switch provider {
         case .claude: .orange
         case .codex: .indigo
-        case .gmail: IntegrationsWording.tint("gmail")
-        case .googleWorkspace: IntegrationsWording.tint("google")
+        case .google: IntegrationsWording.tint("google")
         }
     }
 }

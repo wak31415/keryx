@@ -28,10 +28,13 @@ settings, no MCP servers, low effort — with their question, and comes back as 
 sentences. On the owner's inbox a busy day was 4.5–6 s end to end (measured 2026-09-27,
 Opus 5.5 at low effort; Sonnet 5 was as fast).
 
-Read-only by construction: the token is `gmail.readonly`, and `GmailApi` has only `get`.
-The credential never leaves this module: it is read from `data_dir/gmail_token.json` (0600,
-written by `keryx auth login gmail`), sent only to Google, and never logged; failures come back
-as an `EmailError` with a sentence to say. Mail content is never logged either — counts only.
+Read-only in what this client does, not in what the token on disk could do: the one Google
+sign-in (`keryx auth login google`) writes one token, which also carries the send, modify
+and Calendar scopes the agents' `workspace-mcp` server needs. This client asks Google for an
+access token narrowed to `gmail.readonly` on every refresh, and `GmailApi` has only `get`.
+The token file is `data_dir/google/<address>.json` (0600, `token_path`); the credential is
+sent only to Google and never logged; failures come back as an `EmailError` with a sentence
+to say. Mail content is never logged either — counts only.
 """
 
 import asyncio
@@ -48,6 +51,7 @@ from datetime import datetime, timedelta
 from email.utils import getaddresses
 from pathlib import Path
 from typing import Any, Literal, Protocol
+from urllib.parse import quote, unquote
 
 import httpx
 
@@ -58,8 +62,15 @@ log = logging.getLogger("keryx.integrations.gmail")
 
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+#: What this client asks for on every refresh: the shared token narrowed to reading mail.
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
-TOKEN_FILE = "gmail_token.json"
+#: The one Google sign-in's directory in `DATA_DIR`, which workspace-mcp reads as its own.
+TOKEN_DIR = "google"
+#: The read-only Gmail sign-in from before there was one Google sign-in: no longer read.
+LEGACY_TOKEN_FILE = "gmail_token.json"
+#: How long to wait before reading the token file again when it did not parse: workspace-mcp
+#: rewrites it in place (`O_TRUNC`), so a read can land half way through.
+REREAD_S = 0.2
 
 #: What never needs reading for "what do I have to do": Gmail's own automated tabs.
 SMART_FILTER = "-category:promotions -category:social -category:forums"
@@ -93,8 +104,8 @@ ErrorCode = Literal["not_configured", "signed_out", "gmail_failed", "model_faile
 MESSAGES: dict[ErrorCode, str] = {
     "not_configured": "Email isn't set up on this machine yet. Say that in one sentence.",
     "signed_out": (
-        "You have been signed out of Gmail, so you can't read the email. Say that in one "
-        "sentence; it needs `keryx auth login gmail` at the keyboard."
+        "You have been signed out of Google, so you can't read the email. Say that in one "
+        "sentence; it needs `keryx auth login google` at the keyboard."
     ),
     "gmail_failed": "Gmail didn't answer just now. Say so in one sentence; trying again may work.",
     "model_failed": (
@@ -156,17 +167,44 @@ class GmailApi(Protocol):
     async def get(self, path: str, params: Mapping[str, Any] | None = None) -> dict: ...
 
 
-def token_path(settings: Settings) -> Path:
-    return settings.data_dir / TOKEN_FILE
+def token_dir(settings: Settings) -> Path:
+    return settings.data_dir / TOKEN_DIR
+
+
+def token_for(settings: Settings, address: str) -> Path:
+    """Where `address`'s token is: workspace-mcp's own name for it (its
+    `LocalDirectoryCredentialStore`), so the server and this client read one file."""
+    return token_dir(settings) / f"{quote(address, safe='@._-')}.json"
+
+
+def token_path(settings: Settings) -> Path | None:
+    """The Google sign-in's token file, None when there is none: `USER_GOOGLE_EMAIL`'s, else
+    the one workspace-mcp's `--single-user` would pick — the first address in the directory —
+    so a sign-in the server already made is used with no new consent."""
+    if settings.user_google_email:
+        path = token_for(settings, settings.user_google_email)
+        return path if path.is_file() else None
+    folder = token_dir(settings)
+    if not folder.is_dir():
+        return None
+    found = sorted((unquote(path.stem), path) for path in folder.glob("*.json")
+                   if "@" in unquote(path.stem) and path.is_file())
+    return found[0][1] if found else None
+
+
+def legacy_token(settings: Settings) -> Path:
+    return settings.data_dir / LEGACY_TOKEN_FILE
 
 
 class HttpGmail(GmailApi):
     """Gmail over HTTPS with a refresh token; the access token is kept and reused.
 
-    The token file is the one `keryx auth login gmail` writes (the same keys a
-    `google.oauth2.credentials.Credentials.to_json()` has, so either kind works). A refresh
-    Google refuses (`invalid_grant`: revoked, or a Testing-mode app past its seven days) is
-    `signed_out`, which the voice turns into "run keryx auth login gmail".
+    The token file is the one `keryx auth login google` writes, in workspace-mcp's shape (a
+    `google.oauth2.credentials.Credentials`' keys). Every refresh asks for `gmail.readonly`
+    alone, so the access token this client holds cannot send or change anything, whatever
+    else the refresh token carries. A refresh Google refuses (`invalid_grant`: revoked, or a
+    Testing-mode app past its seven days) is `signed_out`, which the voice turns into "run
+    keryx auth login google".
     """
 
     def __init__(
@@ -193,16 +231,18 @@ class HttpGmail(GmailApi):
             if self._access and not force and self._clock() < self._expires_at:
                 return self._access
             try:
-                creds = json.loads(self._path.read_text(encoding="utf-8"))
+                creds = await self._read()
                 data = {
                     "client_id": creds["client_id"],
                     "client_secret": creds["client_secret"],
                     "refresh_token": creds["refresh_token"],
                     "grant_type": "refresh_token",
+                    "scope": SCOPE,
                 }
                 token_url = creds.get("token_uri") or TOKEN_URL
-            except (OSError, ValueError, KeyError) as exc:
-                raise EmailError("not_configured", f"unreadable {self._path.name}") from exc
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                # Not its name in the log: the name is an address.
+                raise EmailError("not_configured", "unreadable token file") from exc
             try:
                 response = await self._http().post(token_url, data=data)
             except httpx.HTTPError as exc:
@@ -219,6 +259,15 @@ class HttpGmail(GmailApi):
             lifetime = float(body.get("expires_in", 3600))
             self._expires_at = self._clock() + lifetime - EXPIRY_MARGIN_S
             return self._access
+
+    async def _read(self) -> dict:
+        """The token file, read again once when it does not parse: the server may be
+        rewriting it in place at that moment."""
+        try:
+            return json.loads(self._path.read_text(encoding="utf-8"))
+        except ValueError:
+            await asyncio.sleep(REREAD_S)
+            return json.loads(self._path.read_text(encoding="utf-8"))
 
     async def get(self, path: str, params: Mapping[str, Any] | None = None) -> dict:
         for attempt in range(2):
@@ -634,8 +683,11 @@ class EmailReader:
 
 def email_problem(settings: Settings) -> str | None:
     """Why no reader can be built on this machine, in a sentence; None when one can."""
-    if not token_path(settings).is_file():
-        return "not signed in to Gmail: `keryx auth login gmail`"
+    if token_path(settings) is None:
+        if legacy_token(settings).is_file():
+            return ("the old Gmail sign-in is no longer read; sign in to Google again: "
+                    "`keryx auth login google`")
+        return "not signed in to Google: `keryx auth login google`"
     from keryx.agents.registry import BACKENDS, install_command, installed
 
     if not installed("claude") or BACKENDS["claude"].find_cli() is None:
@@ -646,13 +698,13 @@ def email_problem(settings: Settings) -> str | None:
 def build_email_reader(settings: Settings, *, model: str, effort: str) -> EmailReader:
     """The production reader, answering with `model` at `effort` (the plugin's settings).
 
-    It needs a Gmail sign-in and the `claude` CLI; ask `email_problem` first.
+    It needs a Google sign-in and the `claude` CLI; ask `email_problem` first.
     """
     from keryx.agents.registry import BACKENDS
 
     path = token_path(settings)
     cli = BACKENDS["claude"].find_cli()
-    assert cli is not None, "email_problem says so first"
+    assert path is not None and cli is not None, "email_problem says so first"
     secure_file(path)
     summariser = ClaudeCliSummariser(cli, settings, model=model, effort=effort)
     return EmailReader(HttpGmail(path), summariser)

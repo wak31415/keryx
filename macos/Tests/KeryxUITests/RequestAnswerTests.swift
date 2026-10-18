@@ -60,15 +60,15 @@ import KeryxPreview
 
     @Test func googleSignInsAndConnectsAreIntegrations() throws {
         let cards = PreviewData.integrations.integrations
-        #expect(IntegrationsWording.answer(.signIn(.gmail), cards: nil) == .open(.signIn(.gmail)),
+        #expect(IntegrationsWording.answer(.signIn(.google), cards: nil) == .open(.signIn(.google)),
                 "a sheet needs no cards")
-        #expect(IntegrationsWording.answer(.signIn(.googleWorkspace), cards: cards)
-            == .open(.signIn(.googleWorkspace)))
+        #expect(IntegrationsWording.answer(.signIn(.google), cards: cards)
+            == .open(.signIn(.google)))
         #expect(IntegrationsWording.answer(.connect(integration: "google"), cards: nil) == .wait)
         let google = try #require(cards.first { $0.id == "google" })
         #expect(IntegrationsWording.answer(.connect(integration: "google"), cards: cards) == .connect(google))
         // Its own Connect: Google's is the sign-in, GitHub's the question about issue reports.
-        #expect(IntegrationsWording.connect(google) == .signIn(.googleWorkspace))
+        #expect(IntegrationsWording.connect(google) == .signIn(.google))
         let github = try #require(cards.first { $0.id == "github" })
         #expect(IntegrationsWording.connect(github) == .issueReports)
         #expect(IntegrationsWording.answer(.connect(integration: "nothing"), cards: cards) == .unknown)

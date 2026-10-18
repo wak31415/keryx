@@ -67,7 +67,7 @@ enum PluginsWording {
         plugin.needs.compactMap { integrations?.integration($0) }.first(where: \.connected).map { "\($0.title) ✓" }
     }
 
-    /// "Connect Gmail First"; with a choice of accounts, Integrations itself.
+    /// "Connect Google…"; with a choice of accounts, Integrations itself.
     static func connectFirst(_ missing: [Integration]) -> String? {
         guard let first = missing.first else { return nil }
         return missing.count == 1 ? "Connect \(Wording.titleCase(first.title))…" : "Open Integrations"
@@ -205,7 +205,7 @@ enum PluginsWording {
     static func service(_ name: String) -> String {
         switch name {
         case "send_to_slack": "slack"
-        case "check_email": "gmail"
+        case "check_email": "google"
         default: ""
         }
     }
@@ -213,7 +213,7 @@ enum PluginsWording {
     static func tint(_ name: String) -> Color {
         switch name {
         case "send_to_slack": .purple
-        case "check_email": .red
+        case "check_email": .blue
         case "check_billing": .green
         case "cluster_stats": .indigo
         default: .gray

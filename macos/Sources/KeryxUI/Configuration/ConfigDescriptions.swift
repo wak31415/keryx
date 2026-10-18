@@ -52,7 +52,10 @@ enum ConfigDescriptions {
         "GOOGLE_CLIENT_SECRETS_FILE":
             "The OAuth client file the Google Cloud console downloads. Blank uses the one saved when you "
             + "connected Google.",
-        "USER_GOOGLE_EMAIL": "The Google account agents act as, filled in when you sign in.",
+        "USER_GOOGLE_EMAIL": "The Google account you signed in with, filled in when you sign in.",
+        "GOOGLE_WORKSPACE_MCP":
+            "Gives every agent's tasks Gmail and Calendar through your Google sign-in. Claude has its own "
+            + "connectors; Codex and a local model need this.",
         "ISSUE_REPORTING":
             "Whether a bug or a feature request for Keryx, said on a call, may be filed as a GitHub issue by a "
             + "subagent. Only you can turn it on.",

@@ -20,7 +20,7 @@ from keryx.setup.context import run_command
 
 @auth_app.command("login")
 def auth_login(
-    name: Annotated[str, typer.Argument(help="claude, codex, gmail or google-workspace.")],
+    name: Annotated[str, typer.Argument(help="claude, codex or google.")],
     headless: Annotated[
         bool | None,
         typer.Option(
@@ -34,7 +34,7 @@ def auth_login(
     ] = None,
     callback_url: Annotated[
         str | None,
-        typer.Option("--callback-url", help="gmail: the address you landed on, in quotes."),
+        typer.Option("--callback-url", help="google: the address you landed on, in quotes."),
     ] = None,
     as_json: Annotated[
         bool,
@@ -42,13 +42,15 @@ def auth_login(
                      "it ended. A code or address is read as one line on stdin."),
     ] = False,
 ) -> None:
-    """Sign in to one thing: a coding agent, Gmail (read-only), or Google for agents.
+    """Sign in to one thing: a coding agent, or Google (Gmail and Calendar).
 
-    gmail is two steps: once for a link to open on any device, then again with
+    google is two steps: once for a link to open on any device, then again with
     --callback-url and the address the browser landed on. With --json it is one, and so is
     every other: Claude's is `claude setup-token`, its token stored as
-    CLAUDE_CODE_OAUTH_TOKEN; Codex's is its device code.
+    CLAUDE_CODE_OAUTH_TOKEN; Codex's is its device code. gmail and google-workspace still
+    mean google, for one release.
     """
+    name = auth_flow.canonical(name)
     if as_json:
         raise typer.Exit(_auth_login_stream(name, client_file, callback_url))
     if name not in auth_flow.LOGINS:
@@ -140,14 +142,15 @@ def auth_smoke(
 
 @auth_app.command("logout")
 def auth_logout(
-    name: Annotated[str, typer.Argument(help="gmail or google-workspace.")],
+    name: Annotated[str, typer.Argument(help="google.")],
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON and nothing else.")] = False,
 ) -> None:
-    """Sign out of Gmail or Google for agents: the tokens that sign-in stored go.
+    """Sign out of Google: the token that sign-in stored goes.
 
-    The OAuth client file stays (it is configuration, and the two share it), and so does
-    the other sign-in. The settings that turn them on are `keryx config unset`'s.
+    The OAuth client file stays (it is configuration). The settings that use the sign-in
+    are `keryx config unset`'s.
     """
+    name = auth_flow.canonical(name)
     _owner_only("sign out")
     if name not in auth_flow.LOGOUTS:
         typer.echo(f"sign out of one of: {', '.join(auth_flow.LOGOUTS)}", err=True)

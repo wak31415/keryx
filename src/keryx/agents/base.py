@@ -52,8 +52,11 @@ MAX_SUMMARY_CHARS = 400
 MAX_RESTART_REASON_CHARS = 120
 NO_SUMMARY = "The task finished, but no summary was produced."
 
+#: Pinned exactly: `keryx auth login google` asks for the scopes this version's
+#: `--tools gmail calendar` requires (`setup.google.SCOPES`), and writes the token in the
+#: shape and at the name its credential store reads. A new version is a check of both.
 GOOGLE_MCP_ARGS = [
-    "workspace-mcp",
+    "workspace-mcp==1.25.0",
     "--tools",
     "gmail",
     "calendar",
@@ -306,9 +309,8 @@ def _issues_section(task: Task, issues: IssueReporting | None) -> str:
 def google_mcp_server_config(settings: Settings) -> dict[str, Any]:
     """The `workspace-mcp` stdio server config for Gmail + Calendar.
 
-    Public because `keryx auth login google-workspace` runs the very same server once, by
-    hand, to walk through the browser OAuth flow that leaves credentials behind for later
-    tasks.
+    Its credentials are the one Google sign-in's (`keryx auth login google`), which writes
+    them into `GOOGLE_MCP_CREDENTIALS_DIR` under `USER_GOOGLE_EMAIL`'s name.
     """
     client = settings.google_oauth_client()
     env = {

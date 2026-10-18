@@ -32,8 +32,8 @@ public enum CommandLog {
     static let modes: [String: Set<String>] = [
         "voice use": ["openai", "server", "here"],
         "voice llm": ["shared", "here", "remote"],
-        "auth login": ["claude", "codex", "gmail", "google-workspace"],
-        "auth logout": ["gmail", "google-workspace"],
+        "auth login": ["claude", "codex", "google"],
+        "auth logout": ["google"],
         "auth smoke": ["claude", "codex", "local"],
         "plugins install": plugins,
         "plugins remove": plugins,

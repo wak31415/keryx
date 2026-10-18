@@ -152,7 +152,7 @@ enum FixAction: Equatable, Sendable {
 
     /// The accounts' names before `integrations --json` has been read.
     static let integrationNames: [String: String] = [
-        "google": "Google", "gmail": "Gmail", "slack": "Slack", "github": "GitHub",
+        "google": "Google", "slack": "Slack", "github": "GitHub",
         "openai-admin": "OpenAI admin key", "anthropic-admin": "Anthropic admin key",
     ]
 

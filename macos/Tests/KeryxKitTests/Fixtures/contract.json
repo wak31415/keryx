@@ -368,14 +368,7 @@
     "detail": "string|null"
    }
   },
-  "auth logout gmail --json": {
-   "": {
-    "name": "string",
-    "signed_in": "boolean",
-    "message": "string"
-   }
-  },
-  "auth logout google-workspace --json": {
+  "auth logout google --json": {
    "": {
     "name": "string",
     "signed_in": "boolean",
@@ -929,33 +922,7 @@
     "cancelled": 130
    }
   },
-  "auth login gmail --json": {
-   "events": {
-    "open": {
-     "url": "string"
-    },
-    "done": {
-     "name": "string",
-     "message": "string"
-    },
-    "error": {
-     "message": "string",
-     "detail": "string|null"
-    },
-    "cancelled": {}
-   },
-   "terminal": [
-    "done",
-    "error",
-    "cancelled"
-   ],
-   "exit": {
-    "done": 0,
-    "error": 1,
-    "cancelled": 130
-   }
-  },
-  "auth login google-workspace --json": {
+  "auth login google --json": {
    "events": {
     "open": {
      "url": "string"
@@ -1326,8 +1293,7 @@
   "signins": [
    "claude",
    "codex",
-   "gmail",
-   "google-workspace"
+   "google"
   ],
   "prefixes": [
    "secret:",

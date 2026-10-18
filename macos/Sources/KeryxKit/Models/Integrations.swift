@@ -7,7 +7,7 @@ public struct IntegrationsReport: Codable, Sendable, Equatable {
     public func integration(_ id: String) -> Integration? { integrations.first { $0.id == id } }
 }
 
-/// One account: `google`, `gmail`, `slack`, `github`, `openai-admin`, `anthropic-admin`.
+/// One account: `google`, `slack`, `github`, `openai-admin`, `anthropic-admin`.
 public struct Integration: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var title: String
@@ -20,13 +20,13 @@ public struct Integration: Codable, Sendable, Equatable, Identifiable {
     public var secrets: [IntegrationSecret]
     /// The plain settings that turn it on (unset to disconnect).
     public var settings: [String]
-    /// How it is connected when not by a secret: `gmail` or `google-workspace` (a sign-in,
-    /// see `SignInProvider`), `gh` (GitHub's own CLI); `nil` for a secret alone.
+    /// How it is connected when not by a secret: `google` (a sign-in, see
+    /// `SignInProvider`), `gh` (GitHub's own CLI); `nil` for a secret alone.
     public var signin: String?
     /// The plugins that read it.
     public var usedBy: [String]
-    /// For the two Google cards, whether the OAuth client they share is saved; `nil` for
-    /// the others, and from a CLI older than the field.
+    /// For Google's card, whether its OAuth client is saved; `nil` for the others, and from
+    /// a CLI older than the field.
     public var clientSaved: Bool?
 
     /// The sign-in that connects it, when the app can run one.
@@ -43,20 +43,20 @@ public struct IntegrationSecret: Codable, Sendable, Equatable, Identifiable {
 
 /// What `keryx auth login NAME --json` signs in to.
 public enum SignInProvider: String, Sendable, CaseIterable, Identifiable {
-    case claude, codex, gmail
-    case googleWorkspace = "google-workspace"
+    /// Google is one sign-in, for Gmail and Calendar alike.
+    case claude, codex, google
 
     public var id: String { rawValue }
 
-    /// The two that `keryx auth logout` can sign out of.
-    public var canSignOut: Bool { self == .gmail || self == .googleWorkspace }
+    /// The one that `keryx auth logout` can sign out of.
+    public var canSignOut: Bool { self == .google }
 
-    /// It reads one line on stdin while it runs: Claude's code, Gmail's landing address.
-    /// Codex's and Google for agents' read none.
-    public var readsALine: Bool { self == .claude || self == .gmail }
+    /// It reads one line on stdin while it runs: Claude's code, Google's landing address.
+    /// Codex's reads none.
+    public var readsALine: Bool { self == .claude || self == .google }
 }
 
-/// `keryx auth logout gmail|google-workspace --json`. `signedIn` is always false: a sign-in
+/// `keryx auth logout google --json`. `signedIn` is always false: a sign-in
 /// that was not there is said in `message`, not refused.
 public struct SignOutResult: Codable, Sendable, Equatable {
     public var name: String

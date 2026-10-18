@@ -61,7 +61,7 @@ final class StubClient: KeryxClient, @unchecked Sendable {
                                                                                      number: "+15550001111"))
         var phoneTunnel: Result<PhoneTunnel, KeryxError> = .success(PreviewData.phoneTunnel)
         var integrations: Result<IntegrationsReport, KeryxError> = .success(PreviewData.integrations)
-        var signOut: Result<SignOutResult, KeryxError> = .success(SignOutResult(name: "gmail", signedIn: false,
+        var signOut: Result<SignOutResult, KeryxError> = .success(SignOutResult(name: "google", signedIn: false,
                                                                                 message: "Signed out."))
         var plugins: Result<PluginsReport, KeryxError> = .success(PreviewData.plugins)
         var plugin: Result<PluginResult, KeryxError> = .success(PluginResult(name: "check_billing", on: true,

@@ -1,9 +1,13 @@
 """`keryx auth`'s two halves, called directly: every sign-in's state, and one sign-in."""
 
 import asyncio
+import base64
 import dataclasses
+import json
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+from google_token import signed_in as signed_in_to_google
 
 from keryx.agents import registry
 from keryx.agents.base import RunResult
@@ -81,17 +85,39 @@ def test_an_agent_with_no_cli_says_how_to_install_it(settings, every_agent_insta
         login("codex", settings)
 
 
-def test_google_workspace_turns_the_mcp_on_and_runs_its_sign_in(settings, monkeypatch, tmp_path):
-    ran = []
-    monkeypatch.setattr(google, "run_google_setup", lambda s, echo: ran.append(s) or True)
+def granting(address="ada@example.com"):
+    """Google's token endpoint, answering the code with a refresh token for `address`."""
+    claims = base64.urlsafe_b64encode(json.dumps({"email": address}).encode()).decode()
+    body = {"refresh_token": "rt", "id_token": f"h.{claims.rstrip('=')}.s"}
+    return lambda url, data, timeout: type("R", (), {"status_code": 200,
+                                                      "json": lambda self: body})()
+
+
+@pytest.mark.parametrize("name", ["google", "gmail", "google-workspace"])
+def test_the_google_sign_in_is_a_link_then_the_address_by_any_of_its_names(
+    settings, tmp_path, name
+):
+    """`gmail` and `google-workspace` are read as `google` for one release. Signing in
+    saves the account, and never turns the agents' server on."""
     client = tmp_path / "c.json"
     client.write_text('{"web": {"client_id": "i", "client_secret": "s"}}')
 
-    lines = login("google-workspace", settings, client_file=client)
+    lines = login(name, settings, client_file=client)
 
-    assert ConfigStore().stored()["GOOGLE_WORKSPACE_MCP"] is True
-    assert ran and ran[0].google_oauth_client() == ("i", "s")
     assert any("Google client saved" in line for line in lines)
+    [link] = [line for line in lines if line.startswith("https://accounts.google.com/")]
+    state = parse_qs(urlparse(link).query)["state"][0]
+    settings = settings.model_copy(update={"google_client_secrets_file": tmp_path / "c.json"})
+    finished = []
+    auth.login(name, settings, ConfigStore(), echo=finished.append, run_login=print,
+               options=LoginOptions(callback_url=f"http://localhost:1/?state={state}&code=c"),
+               post=granting())
+
+    assert "signed in as ada@example.com" in finished[0]
+    stored = ConfigStore().stored()
+    assert stored["USER_GOOGLE_EMAIL"] == "ada@example.com"
+    assert "GOOGLE_WORKSPACE_MCP" not in stored and "GMAIL" not in str(stored)
+    assert (settings.data_dir / "google" / "ada@example.com.json").is_file()
 
 
 def test_a_bad_client_file_is_an_auth_error(settings, tmp_path):
@@ -99,17 +125,12 @@ def test_a_bad_client_file_is_an_auth_error(settings, tmp_path):
     bad.write_text("{}")
 
     with pytest.raises(AuthError, match="not a Google OAuth client file"):
-        login("gmail", settings, client_file=bad)
+        login("google", settings, client_file=bad)
 
 
-def test_a_google_sign_in_that_fails_is_an_auth_error(settings, monkeypatch):
-    def refuse(settings, echo):
-        raise google.GoogleSetupError("the server refused")
-
-    monkeypatch.setattr(google, "run_google_setup", refuse)
-
-    with pytest.raises(AuthError, match="the server refused"):
-        login("google-workspace", settings)
+def test_a_google_sign_in_that_fails_is_an_auth_error(settings):
+    with pytest.raises(AuthError, match="no Google OAuth client"):
+        login("google", settings)
 
 
 def test_nothing_else_can_be_signed_in_to(settings):
@@ -127,8 +148,14 @@ def test_the_gmail_address_is_read_from_the_profile(settings, monkeypatch):
             return {"emailAddress": "ada@example.com"}
 
     monkeypatch.setattr(google, "HttpGmail", Gmail)
+    signed_in_to_google(settings)
 
     assert asyncio.run(google.gmail_address(settings)) == "ada@example.com"
+
+
+def test_no_google_sign_in_has_no_address_to_read(settings):
+    with pytest.raises(google.GoogleSetupError, match="not signed in"):
+        asyncio.run(google.gmail_address(settings))
 
 
 def test_a_gmail_that_will_not_answer_is_a_setup_error(settings, monkeypatch):
@@ -140,74 +167,59 @@ def test_a_gmail_that_will_not_answer_is_a_setup_error(settings, monkeypatch):
             raise RuntimeError("signed_out")
 
     monkeypatch.setattr(google, "HttpGmail", Gmail)
+    signed_in_to_google(settings)
 
     with pytest.raises(google.GoogleSetupError, match="would not answer"):
         asyncio.run(google.gmail_address(settings))
 
 
-# --- the two Google sign-ins: their state, and signing out ------------------------------
+# --- the Google sign-in: its state, and signing out ---------------------------------------
 
 
 def google_files(settings):
-    """Every Google file a machine signed in to both might hold, and one that is not."""
+    """Every Google file a signed-in machine might hold, and one that is not."""
     client = settings.config_dir / google.GOOGLE_CLIENT_FILE
-    token = google.token_path(settings)
+    legacy = settings.data_dir / "gmail_token.json"
     pending = settings.data_dir / google.PENDING_FILE
-    credentials = google.credentials_dir(settings)
-    stored = credentials / "ada@example.com.json"
     unrelated = settings.data_dir / "memory.md"
-    for path in (client, token, pending, stored, unrelated):
+    for path in (client, legacy, pending, unrelated):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{}")
-    return {"client": client, "token": token, "pending": pending, "stored": stored,
-            "unrelated": unrelated, "credentials": credentials}
+    stored = signed_in_to_google(settings)
+    return {"client": client, "legacy": legacy, "pending": pending, "stored": stored,
+            "unrelated": unrelated, "credentials": stored.parent}
 
 
-def test_gmail_is_signed_in_when_its_token_is_there(settings):
-    assert auth.status(settings, ConfigStore())["gmail"]["state"] == "missing"
+def test_google_is_signed_in_when_its_token_is_there(settings):
+    assert auth.status(settings, ConfigStore())["google"]["state"] == "missing"
+    assert "gmail" not in auth.status(settings, ConfigStore())
 
-    path = google.token_path(settings)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}")
+    signed_in_to_google(settings)
 
-    assert auth.sign_in("gmail", settings)["state"] == "ok"
-    assert auth.status(settings, ConfigStore())["gmail"]["state"] == "ok"
-
-
-def test_google_for_agents_is_the_doctor_check_auth_status_reads(settings):
-    on = settings.model_copy(update={"google_workspace_mcp": True})
-
-    assert auth.sign_in("google-workspace", on) == {
-        "state": "failed",
-        "detail": "GOOGLE_WORKSPACE_MCP is on but there is no OAuth client — `keryx setup` "
-        "saves one",
-    }
-    assert auth.status(on, ConfigStore())["google-workspace"] == auth.sign_in(
-        "google-workspace", on
-    )
+    assert auth.sign_in("google", settings)["state"] == "ok"
+    assert auth.sign_in("gmail", settings)["state"] == "ok"  # the old name, for one release
+    assert auth.status(settings, ConfigStore())["google"]["state"] == "ok"
 
 
-def test_signing_out_of_gmail_removes_its_token_and_nothing_else(settings):
-    files = google_files(settings)
+def test_the_old_gmail_token_alone_is_not_signed_in(settings):
+    google_files(settings)["stored"].unlink()
 
-    removed = auth.logout("gmail", settings)
+    entry = auth.sign_in("google", settings)
 
-    assert sorted(removed) == sorted([files["token"], files["pending"]])
-    assert not files["token"].exists() and not files["pending"].exists()
-    for kept in ("client", "stored", "unrelated"):
-        assert files[kept].exists(), kept
+    assert entry["state"] == "missing" and "old Gmail sign-in" in entry["detail"]
 
 
-def test_signing_out_of_google_for_agents_removes_its_credentials_and_nothing_else(settings):
+def test_signing_out_removes_every_google_token_and_nothing_else(settings):
     files = google_files(settings)
     (files["credentials"] / "nested").mkdir()
     (files["credentials"] / "nested" / "cache.json").write_text("{}")
 
-    removed = auth.logout("google-workspace", settings)
+    removed = auth.logout("google", settings)
 
-    assert files["stored"] in removed
-    assert not files["credentials"].exists()
-    for kept in ("client", "token", "pending", "unrelated"):
+    assert {files["stored"], files["legacy"], files["pending"]} <= set(removed)
+    for gone in ("credentials", "legacy", "pending"):
+        assert not files[gone].exists(), gone
+    for kept in ("client", "unrelated"):
         assert files[kept].exists(), kept
 
 
@@ -215,7 +227,7 @@ def test_a_credentials_directory_that_is_a_link_is_unlinked_never_followed(setti
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "keep.json").write_text("{}")
-    link = google.credentials_dir(settings)
+    link = settings.data_dir / "google"
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(elsewhere)
 
@@ -224,15 +236,14 @@ def test_a_credentials_directory_that_is_a_link_is_unlinked_never_followed(setti
 
 
 def test_signing_out_of_what_was_never_signed_in_removes_nothing(settings):
-    assert auth.logout("gmail", settings) == []
-    assert auth.logout("google-workspace", settings) == []
+    assert auth.logout("google", settings) == []
 
 
-def test_only_the_google_sign_ins_can_be_signed_out_of(settings):
-    with pytest.raises(AuthError, match="gmail, google-workspace"):
+def test_only_the_google_sign_in_can_be_signed_out_of(settings):
+    with pytest.raises(AuthError, match="one of: google"):
         auth.logout("claude", settings)
 
 
-def test_only_the_google_sign_ins_have_a_quick_state(settings):
+def test_only_the_google_sign_in_has_a_quick_state(settings):
     with pytest.raises(AuthError, match="not a Google sign-in"):
         auth.sign_in("claude", settings)

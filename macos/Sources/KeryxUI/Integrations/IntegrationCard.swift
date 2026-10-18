@@ -31,6 +31,10 @@ struct IntegrationCard: View {
                     }
                 }
             }
+            let shown = AgentsView.rows(config ?? [], IntegrationsWording.settingKeys(integration.id))
+            if !shown.isEmpty {
+                ConfigRows(rows: shown, titles: Wording.titles(config), focus: nil)
+            }
             let advanced = AgentsView.rows(config ?? [], IntegrationsWording.advancedKeys(integration.id))
             if !advanced.isEmpty {
                 DisclosureGroup("Advanced") {

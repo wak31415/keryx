@@ -2,28 +2,16 @@
   "integrations": [
     {
       "id": "google",
-      "title": "Google for agents",
-      "description": "Gmail and Calendar for every agent's tasks through Google's workspace server, which Codex needs and Claude has connectors of its own for.",
+      "title": "Google",
+      "description": "Gmail and Calendar for Email answers and for agents' tasks.",
       "connected": false,
-      "why": "Off: Claude's tasks use Claude's own Gmail and Calendar connectors.",
+      "why": "Not signed in. Needs a Google OAuth client file first.",
       "secrets": [],
       "settings": [
         "GOOGLE_WORKSPACE_MCP",
         "USER_GOOGLE_EMAIL"
       ],
-      "signin": "google-workspace",
-      "used_by": [],
-      "client_saved": false
-    },
-    {
-      "id": "gmail",
-      "title": "Gmail",
-      "description": "A read-only look at your mailbox, which Email answers reads on a call.",
-      "connected": false,
-      "why": "Not signed in. Needs a Google OAuth client file first.",
-      "secrets": [],
-      "settings": [],
-      "signin": "gmail",
+      "signin": "google",
       "used_by": [
         "check_email"
       ],
