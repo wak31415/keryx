@@ -42,19 +42,19 @@ import KeryxPreview
     }
 
     @Test func eachRowOffersOneThing() {
-        #expect(ModelRow.action(for: entry("gemma-4-12b"), phase: nil, inUse: false) == .download)
-        #expect(ModelRow.action(for: entry("gpt-oss-20b"), phase: nil, inUse: false) == .use)
-        #expect(ModelRow.action(for: entry("qwen3-coder-30b-a3b"), phase: nil, inUse: true) == .inUse)
-        #expect(ModelRow.action(for: entry("gpt-oss-120b"), phase: nil, inUse: false) == .tooBig)
+        #expect(ModelRow.action(for: entry("gemma-4-12b"), phase: nil) == .download)
+        #expect(ModelRow.action(for: entry("gpt-oss-20b"), phase: nil) == .downloaded)
+        #expect(ModelRow.action(for: entry("qwen3-coder-30b-a3b"), phase: nil) == .downloaded,
+                "which one the work uses is the Model picker's to say")
+        #expect(ModelRow.action(for: entry("gpt-oss-120b"), phase: nil) == .tooBig)
     }
 
     @Test func aDownloadOutranksTheCatalog() {
         let gemma = entry("gemma-4-12b")
-        #expect(ModelRow.action(for: gemma, phase: .running(done: 1, total: 2), inUse: false)
-            == .downloading(done: 1, total: 2))
-        #expect(ModelRow.action(for: gemma, phase: .failed("lost"), inUse: false) == .failed("lost"))
+        #expect(ModelRow.action(for: gemma, phase: .running(done: 1, total: 2)) == .downloading(done: 1, total: 2))
+        #expect(ModelRow.action(for: gemma, phase: .failed("lost")) == .failed("lost"))
         // Finished before the list is read again: it is downloaded.
-        #expect(ModelRow.action(for: gemma, phase: .finished, inUse: false) == .use)
+        #expect(ModelRow.action(for: gemma, phase: .finished) == .downloaded)
     }
 
     @Test func progressReadsInTheTotalsUnit() {
@@ -86,7 +86,7 @@ import KeryxPreview
         model.downloads.cancel("gemma-4-12b")
         // Stopping, until the download has stopped: a spinner nobody can press again.
         #expect(model.downloads.active["gemma-4-12b"] == .cancelling)
-        #expect(ModelRow.action(for: entry("gemma-4-12b"), phase: .cancelling, inUse: false) == .cancelling)
+        #expect(ModelRow.action(for: entry("gemma-4-12b"), phase: .cancelling) == .cancelling)
         for _ in 0..<50 where !model.downloads.active.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }

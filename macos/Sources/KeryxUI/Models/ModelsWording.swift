@@ -118,12 +118,12 @@ enum LocalRefusal: Equatable {
         ready ? "Downloaded" : "Not downloaded"
     }
 
-    static let speechModelsNote = "Set Up downloads them too, or download them now."
+    static let speechModelsNote = "Apply downloads them too, or download them now."
 
     static let serverFailed = "The model server didn't start"
     static let downloadFailed = "The speech models didn't download"
     static let chooseModelFirst = "Choose a model first"
-    static let chooseModelDetail = "Download one below and choose Use This Model; Start Model Server then runs it."
+    static let chooseModelDetail = "Download one below and choose it under Model, above."
 
     /// The question before Stop Model Server, while this Mac's voice takes its words from it.
     static func stopQuestion(assistant: String?) -> (title: String, message: String) {

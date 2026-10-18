@@ -123,7 +123,7 @@ public final class VoiceSetup {
         phase = nil
     }
 
-    /// Waits for the setup under way to end. For tests.
+    /// Waits for the setup under way to end.
     func settled() async {
         await task?.value
     }

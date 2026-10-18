@@ -1304,6 +1304,66 @@ public final class AppModel {
         }
     }
 
+    /// Settings › Voice › This Mac's Apply: each part only once the one before has worked —
+    /// `settings` (the speech models and the Kokoro voice, which the voice server reads at its
+    /// start) written, the voice LLM changed (`llm`, `keryx voice llm`), then the voice server
+    /// set up, or restarted onto them (`setUpThisMac`), when `setUp` or when a setting changed
+    /// and the voice LLM's change did not restart it already. A failure puts back the settings
+    /// written (`previous`), so what was in use stays so: false when a run failed (it says
+    /// why), a write's error when a write did.
+    public func applyVoiceHere(settings: [String: String], previous: [String: String], llm: VoiceLLMChoice?,
+                               setUp: Bool, startServer: Bool? = nil,
+                               runtime: String? = nil) async -> Result<Bool, KeryxError> {
+        var written: [String] = []
+        func undo() async -> Result<Bool, KeryxError> {
+            for key in written.reversed() {
+                if let old = previous[key] { _ = await set(key: key, to: old, restart: false) }
+            }
+            return .success(false)
+        }
+        for key in settings.keys.sorted() {
+            if let error = await set(key: key, to: settings[key]!, restart: false) {
+                _ = await undo()
+                return .failure(error)
+            }
+            written.append(key)
+        }
+        var restarted = false
+        if let llm {
+            voiceLLMRun.dismiss()
+            guard chooseVoiceLLM(llm) else { return await undo() }
+            await voiceLLMRun.settled()
+            while voiceLLMSettling { try? await Task.sleep(for: .milliseconds(20)) }
+            guard let done = voiceLLMRun.result else { return await undo() }
+            restarted = done.voiceRestarted
+        }
+        if setUp || (!settings.isEmpty && !restarted) {
+            setUpThisMac(startServer: startServer, runtime: runtime)
+            await modelServerRun.settled()
+            await voiceSetup.settled()
+            guard case .finished = voiceSetup.phase else { return await undo() }
+        }
+        await refresh(.voice, .config)
+        return .success(true)
+    }
+
+    /// Settings › Agents › Local on this Mac's Apply: each part only once the one before has
+    /// worked — `model` chosen (`models use`, which points the local agent at this Mac's model
+    /// server) when it is given, the model server started (`models start`) when `start`, then
+    /// the work given to the local agent (`useAgent`). False when the model server did not
+    /// start (its run says why) and the work stays where it was; a write's error when a write
+    /// failed.
+    public func useLocalAgentHere(model name: String?, start: Bool) async -> Result<Bool, KeryxError> {
+        if let name, let error = await use(model: name, defaultAgent: false) { return .failure(error) }
+        if start {
+            guard runModelServer() else { return .failure(.refused(Self.modelServerBusy)) }
+            await modelServerRun.settled()
+            guard modelServerRun.result != nil else { return .success(false) }
+        }
+        if let error = await useAgent("local") { return .failure(error) }
+        return .success(true)
+    }
+
     /// The voice on this Mac takes its words from the local agent's model (`VOICE_LLM`
     /// shared, or a CLI too old to say): only then does its setup wait on the agent's model
     /// server.
@@ -1366,7 +1426,7 @@ public final class AppModel {
     }
 
     /// Keeps what was typed for a voice LLM elsewhere, each field on its own; a blank one is
-    /// forgotten. Only Check and Use (`chooseVoiceLLM`) writes Keryx's settings.
+    /// forgotten. Only Apply (`chooseVoiceLLM`) writes Keryx's settings.
     public func keepVoiceLLMDraft(address: String, model: String) {
         preferences.voiceLLMDraftAddress = address
         preferences.voiceLLMDraftModel = model
@@ -1532,6 +1592,7 @@ public final class AppModel {
 
     static let serviceBusy = "Keryx is already starting or stopping. Wait for that to finish."
     static let modelServerStopping = "The model server is already stopping."
+    static let modelServerBusy = "The model server is busy. Try again when it's done."
     static let modelServerInUse =
         "The model server can't be stopped while it is starting or while the voice is being set up on it."
     /// Waits for a voice LLM run asked to stop to end — the CLI putting back what it was

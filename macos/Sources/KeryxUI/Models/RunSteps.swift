@@ -293,7 +293,7 @@ struct StreamRunView<Actions: View>: View {
     var failureTitle = "It didn't finish"
     /// Keryx's paths, so a log the failure names can be offered (`RunLog`).
     var paths: Paths?
-    /// The finished row's button, and what it does ("Set Up Again…").
+    /// The finished row's button, and what it does ("Dismiss").
     var again: (title: String, action: () -> Void)?
     /// The failure row's buttons (Dismiss, Try Again).
     @ViewBuilder var actions: () -> Actions

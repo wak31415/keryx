@@ -113,7 +113,7 @@ extension ScreenCatalog {
             },
             // The voice LLM's own server: running beside the agent's (the memory bar showing
             // all three, over what this Mac gives models), starting, refused for want of a
-            // model, a model of its own being chosen from Use This Model; and the sheet's
+            // model, a model of its own being chosen from the LLM's Apply; and the sheet's
             // question.
             Entry("voice-local-llm-running", size: whole) {
                 VoiceView(mode: .here).environment(AppModel.preview(client: PreviewClient(
@@ -145,6 +145,29 @@ extension ScreenCatalog {
                     model.chooseVoiceLLM(.here(model: "qwen3.5-4b"))
                     return model
                 }())
+            },
+            // The selection is the setting: Claude in use, as the tab opens; Local picked with
+            // its model server to start (the Apply bar), and Apply under way; and the local
+            // agent in use with another model picked, which restarts the server.
+            Entry("agents-cloud", size: screen) {
+                AgentsView().environment(AppModel.preview())
+            },
+            Entry("agents-local-pending", size: screen) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(
+                    models: .success(modelServerDown), options: serverDownOptions)))
+            },
+            Entry("agents-local-applying", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment({
+                    let model = AppModel.preview(client: PreviewClient(
+                        models: .success(modelServerDown), options: serverDownOptions,
+                        modelServer: .holding([.step(step: "start", message: "Loading the model into llama.cpp at "
+                            + "http://127.0.0.1:8090/v1")])))
+                    Task { _ = await model.useLocalAgentHere(model: nil, start: true) }
+                    return model
+                }())
+            },
+            Entry("agents-local-model-pending", size: screen) {
+                AgentsView(local: true, place: .thisMac, model: "gpt-oss-20b").environment(localInUse)
             },
             // The whole screen: Advanced is at its foot, under the catalog.
             Entry("agents-local-advanced", size: CGSize(width: 720, height: 1800)) {
@@ -285,6 +308,16 @@ extension ScreenCatalog {
         let model = AppModel.preview(client: PreviewClient(voiceDownload: script))
         model.downloadVoiceModels()
         return model
+    }
+
+    /// The local agent in use, on this Mac's model server.
+    @MainActor private static var localInUse: AppModel {
+        let rows = PreviewData.config.map { row in
+            var row = row
+            if row.key == "AGENT_BACKEND" { row.value = .string("local") }
+            return row
+        }
+        return AppModel.preview(client: PreviewClient(config: .success(rows)))
     }
 
     /// The whole window, on Local Models.

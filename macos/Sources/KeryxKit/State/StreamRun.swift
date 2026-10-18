@@ -215,7 +215,7 @@ public final class StreamRun<Done: StreamDone> {
         phase = nil
     }
 
-    /// Waits for the run under way to end. For tests.
+    /// Waits for the run under way to end.
     func settled() async {
         await task?.value
     }

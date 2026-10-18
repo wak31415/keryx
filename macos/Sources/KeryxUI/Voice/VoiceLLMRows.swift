@@ -1,14 +1,26 @@
 import KeryxKit
 import SwiftUI
 
+/// The voice LLM as picked, against the one in use: what This Mac's Apply asks for.
+struct VoiceLLMPending: Equatable {
+    /// Something other than what is in use is picked.
+    var changed = false
+    /// What Apply asks for; `nil` until what is picked is enough.
+    var choice: VoiceLLMChoice?
+    /// Why it can't be applied yet, when it can't.
+    var blocked: String?
+}
+
 /// This Mac's LLM: where the voice on this Mac takes its words from (`VOICE_LLM`) — the
 /// local agent's model, a model of its own on a server of its own here, or a server
-/// elsewhere — as rows of the This Mac section. Picking a source shows its rows; nothing is
-/// saved until its button (`keryx voice llm …`), which downloads, starts and checks what it
-/// needs first, and moves a voice server running here onto it.
+/// elsewhere — as rows of the This Mac section. What is picked is said in `pending`; the
+/// section's Apply (`keryx voice llm …`) downloads, starts and checks what it needs, and
+/// moves a voice server running here onto it. A change of `revision` puts back what is in use.
 struct VoiceLLMRows: View {
     let voice: VoiceStatus
     let report: ModelsReport?
+    @Binding var pending: VoiceLLMPending
+    var revision = 0
 
     @Environment(AppModel.self) private var model
     /// The source picked on screen; `nil` until one is, which shows the one in use.
@@ -18,18 +30,21 @@ struct VoiceLLMRows: View {
     @State private var hereModel: String?
     @State private var address: String
     @State private var remoteModel: String
-    /// The key typed in the sheet, until Check and Use sends it on stdin. Never shown.
+    /// The key typed in the sheet, until Apply sends it on stdin. Never shown.
     @State private var key: String?
-    /// Remove Key was chosen: Check and Use removes the stored key.
+    /// Remove Key was chosen: Apply removes the stored key.
     @State private var clearing = false
     @State private var editingKey = false
     /// The fields hold the drafts kept before (or the words in use): read once, from the
     /// app's own preferences, as the rows appear.
     @State private var draftsRead = false
 
-    init(voice: VoiceStatus, report: ModelsReport?, picked: VoiceLLMSource? = nil) {
+    init(voice: VoiceStatus, report: ModelsReport?, picked: VoiceLLMSource? = nil,
+         pending: Binding<VoiceLLMPending> = .constant(.init()), revision: Int = 0) {
         self.voice = voice
         self.report = report
+        _pending = pending
+        self.revision = revision
         _picked = State(initialValue: picked)
         let remote = voice.llmSource == .remote ? voice.llm : nil
         _address = State(initialValue: remote?.url ?? "")
@@ -50,12 +65,14 @@ struct VoiceLLMRows: View {
             .disabled(run.isBusy)
         } label: {
             Text("LLM")
-            Text(VoiceLLMWording.caption(chosen, inUse: voice.llmSource))
+            Text(VoiceLLMWording.caption)
         }
         // Leaving with a server elsewhere typed in keeps the drafts, as a field does on losing
         // focus; the drafts kept before are read back.
         .onDisappear { commitRemote() }
         .onAppear { readDrafts() }
+        .onChange(of: picking(chosen), initial: true) { _, now in pending = now }
+        .onChange(of: revision) { revert() }
         switch chosen {
         case .shared: sharedRows
         case .here: hereRows
@@ -64,8 +81,6 @@ struct VoiceLLMRows: View {
         Group {
             if let display = RunDisplay.of(run, finished: { VoiceLLMWording.finished($0, models: report?.models) }) {
                 progress(run, display: display)
-            } else {
-                primary(chosen)
             }
         }
         // Saved: secrets.toml has the key now, and nothing need be held here — nor a draft
@@ -221,28 +236,32 @@ struct VoiceLLMRows: View {
         model.config.value?.first { $0.key == "VOICE_LLM_API_KEY" }?.set ?? false
     }
 
-    // MARK: - Saving it
+    // MARK: - What Apply asks for
 
-    /// The row that saves the source picked — or nothing, when it is the one in use.
-    @ViewBuilder private func primary(_ chosen: VoiceLLMSource) -> some View {
-        if !inUse(chosen) {
-            let choice = choice(chosen)
-            HStack(spacing: 8) {
-                if let reason = VoiceLLMWording.cannot(chosen, report: report, voice: voice) {
-                    Text(reason)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                Button(VoiceLLMWording.primary(chosen)) { if let choice { start(choice) } }
-                    .disabled(choice == nil || !model.canChangeVoiceLLM
-                              || VoiceLLMWording.cannot(chosen, report: report, voice: voice) != nil)
-                    .help(model.voiceSetup.isBusy ? "Wait for the voice setup to finish" : "")
-            }
+    /// The source picked against the one in use: whether it is a change, what Apply asks for,
+    /// and why it can't be applied yet.
+    private func picking(_ chosen: VoiceLLMSource) -> VoiceLLMPending {
+        guard !inUse(chosen) else { return VoiceLLMPending() }
+        let choice = choice(chosen)
+        let blocked = VoiceLLMWording.cannot(chosen, report: report, voice: voice)
+            ?? (choice == nil ? VoiceLLMWording.enterRemote : nil)
+        return VoiceLLMPending(changed: true, choice: blocked == nil ? choice : nil, blocked: blocked)
+    }
+
+    /// Revert: the source and the model in use, and no key typed or removed. A server
+    /// elsewhere's address typed and kept stays as a draft unless one is in use.
+    private func revert() {
+        picked = nil
+        hereModel = nil
+        key = nil
+        clearing = false
+        if voice.llmSource == .remote, let llm = voice.llm {
+            address = llm.url ?? ""
+            remoteModel = llm.model ?? ""
         }
     }
 
-    /// What the button asks for, from what is on screen; `nil` until it is enough.
+    /// What Apply asks for, from what is on screen; `nil` until it is enough.
     private func choice(_ chosen: VoiceLLMSource) -> VoiceLLMChoice? {
         switch chosen {
         case .shared:
@@ -267,8 +286,8 @@ struct VoiceLLMRows: View {
     /// Return in a remote field, or leaving the screen with one typed in, when Remote or
     /// Cloud is picked: the typed drafts kept, as a field is on Return or on losing focus —
     /// in the app's own preferences, never Keryx's settings, so nothing is asked of a server,
-    /// no voice restarts, and nothing unchecked can ever be used. Check and Use stays a click,
-    /// and is the only thing that writes the settings.
+    /// no voice restarts, and nothing unchecked can ever be used. Apply stays a click, and is
+    /// the only thing that writes the settings.
     private func commitRemote() {
         guard (picked ?? voice.llmSource) == .remote else { return }
         model.keepVoiceLLMDraft(address: address, model: remoteModel)
@@ -283,29 +302,15 @@ struct VoiceLLMRows: View {
         if let kept = draft.model { remoteModel = kept }
     }
 
-    private func start(_ choice: VoiceLLMChoice) {
-        model.voiceLLMRun.dismiss()
-        model.chooseVoiceLLM(choice)
-    }
-
-    /// Try Again repeats the last choice, but not a remote one: its key, when one was typed,
-    /// is not kept, so Check and Use asks again.
-    private func again(_ choice: VoiceLLMChoice?) -> VoiceLLMChoice? {
-        if case .remote? = choice { return nil }
-        return choice
-    }
-
     // MARK: - Under way
 
+    /// The change's steps, and how it ended; trying again is the section's Apply.
     @ViewBuilder private func progress(_ run: StreamRun<VoiceLLMChosen>, display: RunDisplay) -> some View {
         let lastChoice = model.voiceLLMChoice
         if case let .failed(failure)? = run.phase, let refusal = LocalRefusal.of(failure) {
             RunGuidanceRow(title: VoiceLLMWording.guidanceTitle(refusal, assistant: assistant),
                            message: VoiceLLMWording.guidanceDetail(refusal)) {
                 Button("Dismiss") { run.dismiss() }
-                if let choice = again(lastChoice) {
-                    Button("Try Again") { start(choice) }
-                }
             }
         } else {
             let order = RunSteps.voiceLLM(lastChoice.map(VoiceLLMWording.source) ?? voice.llmSource,
@@ -316,9 +321,6 @@ struct VoiceLLMRows: View {
                           failureTitle: VoiceLLMWording.failed, paths: model.status.value?.paths,
                           again: ("Dismiss", { run.dismiss() })) {
                 Button("Dismiss") { run.dismiss() }
-                if let choice = again(lastChoice) {
-                    Button("Try Again") { start(choice) }
-                }
             }
         }
     }
@@ -342,28 +344,15 @@ struct VoiceLLMRows: View {
         }
     }
 
-    /// Under the LLM's title: what it is, and — for one picked but not saved — that the one
-    /// in use stays until its button is chosen.
-    static func caption(_ chosen: VoiceLLMSource, inUse: VoiceLLMSource) -> String {
-        let what = "The language model that writes the replies"
-        guard chosen != inUse else { return what }
-        return "\(title(inUse)) stays in use until you choose \(primary(chosen))"
-    }
+    /// Under the LLM's title.
+    static let caption = "The language model that writes the replies"
 
     static let sharedCaption = "The local agent's model, on its own server"
     static let noAgentModel = "The local agent has no model yet: choose one in Settings › Agents › Local"
     static let keyCaption = "Only if the server asks for one; OpenAI's own address uses your OpenAI key"
+    static let enterRemote = "Enter the language model's address and model first."
 
-    /// The button that saves a source.
-    static func primary(_ source: VoiceLLMSource) -> String {
-        switch source {
-        case .shared: "Use Local Agent's Model"
-        case .here: "Use This Model"
-        case .remote: "Check and Use"
-        }
-    }
-
-    /// Why the button can't be chosen yet; `nil` when it can.
+    /// Why a source can't be applied yet; `nil` when it can.
     static func cannot(_ source: VoiceLLMSource, report: ModelsReport?, voice: VoiceStatus) -> String? {
         switch source {
         case .shared:
@@ -412,7 +401,7 @@ struct VoiceLLMRows: View {
     }
 
     /// `choice` is what the voice uses now, working: the same source, the same model, its
-    /// own server serving it (else Use This Model is the way to download and start it), the
+    /// own server serving it (else Apply is the way to download and start it), the
     /// same address with the key kept. A typed or removed key is a change.
     static func inUse(_ choice: VoiceLLMChoice, voice: VoiceStatus) -> Bool {
         guard source(choice) == voice.llmSource else { return false }

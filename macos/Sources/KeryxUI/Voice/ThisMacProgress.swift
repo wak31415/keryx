@@ -1,17 +1,15 @@
 import KeryxKit
 import SwiftUI
 
-/// What This Mac's Set Up… is doing, as rows of its section: every step of the model
-/// server's start (when it began there) and of the voice setup, the one under way with its
-/// words and a bar while it downloads, Cancel; then how it ended — set up, or what went
-/// wrong, where a refusal that is a step to take first (a local model to choose, the model
-/// server to start) is said as guidance with the action that takes it.
+/// What This Mac's Apply is doing, as rows of its section: every step of the model server's
+/// start (when it began there) and of the voice setup, the one under way with its words and
+/// a bar while it downloads, Cancel; then how it ended — set up, or what went wrong, where a
+/// refusal that is a step to take first (a local model to choose, the model server to start)
+/// is said as guidance with the action that takes it.
 struct ThisMacProgress: View {
-    /// Runs Set Up… again: `startServer` true to start the model server first whatever the
+    /// Runs Apply again: `startServer` true to start the model server first whatever the
     /// models last said, with `runtime` (`ollama`) when it is not llama.cpp.
     let again: (_ startServer: Bool?, _ runtime: String?) -> Void
-    /// Set Up Again… once it has worked: the question Set Up… asks.
-    var setUpAgain: () -> Void = {}
 
     @Environment(AppModel.self) private var model
 
@@ -41,19 +39,15 @@ struct ThisMacProgress: View {
             } else {
                 StreamRunView(groups: state.groups, display: .failed(failure), failureTitle: VoiceWording.setupFailed,
                               paths: model.status.value?.paths) {
+                    // Trying again is the section's Apply, below.
                     Button("Dismiss") { model.dismissThisMacSetup() }
-                    Button("Try Again") {
-                        // The model server's part failed: start it again, as it was started.
-                        let server = model.voiceSetup.phase == nil && model.thisMacSetup?.startsServer == true
-                        again(server ? true : nil, server ? model.thisMacSetup?.runtime : nil)
-                    }
                 }
             }
         case let .finished(url):
             StreamRunView(groups: state.groups,
                           display: .finished(title: "Set up at \(VoiceWording.address(url))",
                                              subtitle: "Calls use it once Keryx restarts."),
-                          again: ("Set Up Again…", setUpAgain)) { EmptyView() }
+                          again: ("Dismiss", { model.dismissThisMacSetup() })) { EmptyView() }
         }
     }
 
