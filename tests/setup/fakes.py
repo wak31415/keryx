@@ -215,7 +215,7 @@ class FakeWorld:
     fetched: str | None = None
     #: How many calls the running Keryx has live (None: it is not answering).
     live: int | None = None
-    #: The model the voice LLM's own server says it serves, once started.
+    #: The model the model server, or the voice LLM's own, says it serves once started.
     serving: str | None = None
     calls: list[tuple] = field(default_factory=list)
 

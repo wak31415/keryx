@@ -1344,3 +1344,21 @@ def test_a_cancel_over_a_working_voice_puts_it_back_and_stays_a_cancel(settings,
     # The unit the new voice never answered on goes, and the old one's comes back.
     assert [argv for (argv,) in log.of("script")][-1] == [script, "--voice"]
     assert saved[-1] == {"VOICE_SERVER_VOICE": "af_heart", "VOICE_SERVER_PORT": 8765}
+
+
+def test_a_cancel_over_a_voice_here_that_was_not_answering_removes_the_unit(settings, root):
+    """`VOICE_MODE=here` with no server answering: nothing seen working is put back."""
+    log = Log()
+    saved: list[dict] = []
+    script = str(root / "scripts" / "install-launchd.sh")
+
+    with pytest.raises(KeyboardInterrupt):
+        voice.here(settings.model_copy(update=WORKING),
+                   FakeMachine(log, s2s="/b/s2s", server_problem=KeyboardInterrupt(),
+                               realtime="no answer"),
+                   Recorder(log), choose_voice=lambda: "bm_george",
+                   save=lambda values: saved.append(dict(values)) or True, root=root,
+                   platform="darwin")
+
+    assert [argv for (argv,) in log.of("script")][-1] == [script, "--voice", "--uninstall"]
+    assert saved == [{"VOICE_SERVER_VOICE": "bm_george", "VOICE_SERVER_PORT": 8765}]
