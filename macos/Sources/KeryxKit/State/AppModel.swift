@@ -382,10 +382,13 @@ public final class AppModel {
         }
     }
 
-    /// One poll: the stale-script sweep started, then what `parts(forPoll:)` says for this tick.
+    /// One poll: the stale-script sweep started, then what `parts(forPoll:)` says for this tick
+    /// — or, while no Keryx has been found, another look for one (installed since, or a login
+    /// shell or disk that was not ready at launch).
     private func pollTick() async {
         pollTicks += 1
         startSweep()
+        if client == nil { await locate(); return }
         for part in Self.parts(forPoll: pollTicks) { await refresh(part) }
         // The automatic start is tried again on every poll until it has been tried once: a
         // first status read that failed (a cold `uv run` at a login launch), or a plan read

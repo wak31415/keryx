@@ -291,6 +291,19 @@ import KeryxPreview
         #expect(client.calls.suffix(2) == ["models pull qwen", "models list"])
     }
 
+    /// A Keryx not found at launch (installed later in Terminal, a slow login shell, a disk
+    /// not yet mounted at login) is looked for again by the poll, not left "not found".
+    @Test func aKeryxNotFoundAtLaunchIsLookedForAgainByThePoll() async {
+        let locator = StubLocator(.failure(LocateFailure(lookedAt: ["Nothing yet."])))
+        let model = makeModel(locator: locator, timing: Self.fast)
+        await model.start()
+        defer { model.stop() }
+        #expect(model.client == nil)
+        locator.answer(.success(.fixture))
+        #expect(await eventually(timeout: .seconds(30)) { model.status.value == PreviewData.status })
+        #expect(model.client != nil)
+    }
+
     // MARK: - Relocating
 
     @Test func relocateUsesTheNewPreferenceAndForgetsTheOldKeryx() async {

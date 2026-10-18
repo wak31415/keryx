@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let preferences = Preferences()
         self.preferences = preferences
         model = AppModel(
-            locator: KeryxLocator(runner: LoggingRunner()),
+            locator: KeryxLocator(runner: LoggingRunner(), memory: preferences),
             makeClient: { location in
                 // Quit's detached stop is recorded as it is spawned, so the next launch can
                 // wait for it if it is still going (`AppModel.previousStopFinished`).
