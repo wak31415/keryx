@@ -53,21 +53,41 @@ struct ServiceTile: View {
     var size: CGFloat = 28
 
     @Environment(\.loadsRemoteLogos) private var loadsRemoteLogos
+    @State private var remote: NSImage?
 
     var body: some View {
         if id == "github" {
             LogoTile(image: Image(nsImage: Logo.github), size: size)
-        } else if loadsRemoteLogos, let url = Logo.url(id) {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image {
-                    LogoTile(image: image, size: size)
-                } else {
-                    IconTile(symbol: symbol, tint: tint, size: size)
-                }
-            }
+        } else if let remote {
+            LogoTile(image: Image(nsImage: remote), size: size)
         } else {
             IconTile(symbol: symbol, tint: tint, size: size)
+                .task(id: id) {
+                    guard loadsRemoteLogos, let url = Logo.url(id) else { return }
+                    remote = await LogoFetch.image(url)
+                }
         }
+    }
+}
+
+/// Reads a vendor's mark: no cookies kept or sent, and each kept in a disk cache of the
+/// app's own, so a vendor sees one request per mark rather than one per card shown.
+private enum LogoFetch {
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.requestCachePolicy = .returnCacheDataElseLoad
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        config.urlCache = URLCache(memoryCapacity: 1 << 20, diskCapacity: 4 << 20,
+                                   directory: caches?.appendingPathComponent("Logos"))
+        return URLSession(configuration: config)
+    }()
+
+    static func image(_ url: URL) async -> NSImage? {
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return NSImage(data: data)
     }
 }
 
