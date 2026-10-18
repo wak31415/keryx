@@ -11,42 +11,54 @@ import Foundation
 public enum AppRequest: Equatable, Sendable {
     /// Show a section; nothing more.
     case show(SidebarItem)
-    /// Configuration, on the tab with this id (`general`, `agents`, … as `config list`
-    /// names them).
-    case configure(tab: String)
+    /// Settings, on this tab.
+    case settings(SettingsTab)
+    /// Settings, on this tab's Local branch (Voice's or Agents'): the models on this Mac.
+    case local(SettingsTab)
     /// The sign-in sheet for `provider`.
     case signIn(SignInProvider)
     /// Connect the integration with this id in `keryx integrations` (`google`, `github`, …):
     /// its card's Connect.
     case connect(integration: String)
-    /// The PIN sheet: set the phone PIN.
+    /// The PIN sheet, on Settings › Phone: set the phone PIN.
     case setPin
-    /// The Voice section's setup on this Mac (`keryx voice use here`).
+    /// Settings › Voice's setup on this Mac (`keryx voice use here`), under Local.
     case setUpVoiceHere
-    /// Configuration, at the setting with this key (`config list`'s spelling): its tab, its
-    /// Advanced disclosure open when it is there, scrolled to it.
+    /// Settings, at the setting with this key (`config list`'s spelling): its tab, its
+    /// Advanced disclosure open when it is there, scrolled to it. A setting Tools or
+    /// Integrations owns shows that screen instead.
     case setting(key: String)
-    /// The plugin with this name on Plugins, scrolled to.
+    /// The add-on with this name on Tools, scrolled to.
     case plugin(name: String)
-    /// Phone's Twilio account sheet.
+    /// Settings › Phone's Twilio account sheet.
     case phoneAccount
-    /// Phone's Point Here question: the Twilio number's calls sent to this Mac.
+    /// Settings › Phone's Point Here question: the Twilio number's calls sent to this Mac.
     case pointHere
 
     /// The section the main window shows for it.
     public var destination: SidebarItem {
         switch self {
         case let .show(item): item
-        case .configure, .setPin, .setting: .configuration
+        case .settings, .local, .setPin, .setting, .setUpVoiceHere, .phoneAccount, .pointHere: .settings
         case let .signIn(provider):
             switch provider {
-            case .claude, .codex: .configuration
+            case .claude, .codex: .settings
             case .gmail, .googleWorkspace: .integrations
             }
         case .connect: .integrations
+        case .plugin: .tools
+        }
+    }
+
+    /// The Settings tab it opens, when it names one; a `.setting`'s tab is the one its row
+    /// is on, which only the settings say (`AppModel.request(_:)`).
+    public var settingsTab: SettingsTab? {
+        switch self {
+        case let .settings(tab), let .local(tab): tab
+        case .setPin, .phoneAccount, .pointHere: .phone
         case .setUpVoiceHere: .voice
-        case .plugin: .plugins
-        case .phoneAccount, .pointHere: .phone
+        case .signIn(.claude), .signIn(.codex): .agents
+        case .show, .signIn, .connect, .setting, .plugin: nil
         }
     }
 }

@@ -1,7 +1,7 @@
-"""The Mac app's Configuration screen: seven tabs, each a few key settings and an "Advanced"
-disclosure for the rest. One table (`TABS`) says which groups a tab holds and in what order
-the tabs come; another (`SCREEN_OF_GROUP`) says which groups an app screen of their own owns
-instead; each field says for itself whether it is advanced."""
+"""The Mac app's Settings: six tabs, each a few key settings and an "Advanced" disclosure for
+the rest. One table (`TABS`) says which groups a tab holds and in what order the tabs come;
+another (`SCREEN_OF_GROUP`) says which groups an app screen of their own (Tools,
+Integrations) owns instead; each field says for itself whether it is advanced."""
 
 import pytest
 
@@ -21,25 +21,25 @@ from keryx.config.settings import (
 
 #: The spec's tabs, word for word: the Swift decoders follow these names.
 SPEC_TABS = [
-    ("general", "General", ["owner"]),
-    ("voice", "Voice", ["voice", "realtime"]),
-    ("agents", "Agents", ["agents", "local_agent"]),
-    ("phone", "Phone", ["phone"]),
+    ("general", "General", ["profile"]),
+    ("voice", "Voice", ["voice", "realtime", "voice_model"]),
+    ("agents", "Agents", ["agents", "local_agent", "model_servers", "projects"]),
+    ("phone", "Phone", ["callers", "phone"]),
     ("approvals", "Approvals", ["approvals"]),
-    ("integrations", "Integrations", ["google", "plugins", "projects"]),
-    ("system", "System", ["limits", "service", "debug"]),
+    ("advanced", "Advanced", ["limits", "service", "debug"]),
 ]
 
 
-#: The groups an app screen owns, and the screens: the Voice screen and the Local Models one.
-SPEC_SCREENS = {"voice_model": "voice", "model_servers": "models"}
+#: The groups an app screen owns, and the screens: Tools and Integrations.
+SPEC_SCREENS = {"tools": "tools", "google": "integrations", "accounts": "integrations",
+                "issues": "integrations"}
 
 
-def test_the_tabs_are_the_specified_seven_in_order():
+def test_the_tabs_are_the_specified_six_in_order():
     assert [(key, tab.title, list(tab.groups)) for key, tab in TABS.items()] == SPEC_TABS
 
 
-def test_the_screens_own_the_voice_models_and_the_model_servers():
+def test_the_screens_own_the_tools_and_the_accounts():
     assert SCREEN_OF_GROUP == SPEC_SCREENS
     assert set(SCREEN_OF_GROUP.values()) == set(SCREENS)
 
@@ -52,17 +52,25 @@ def test_every_group_is_in_exactly_one_tab_or_one_screen():
 
 
 def test_a_screen_owned_setting_is_on_no_tab():
-    assert (field_tab("voice_server_stt"), field_screen("voice_server_stt")) == (None, "voice")
-    assert (field_tab("agent_server_model"), field_screen("agent_server_model")) == (
-        None, "models"
+    assert (field_tab("slack_bot_token"), field_screen("slack_bot_token")) == (
+        None, "integrations"
+    )
+    assert (field_tab("openai_web_search_model"), field_screen("openai_web_search_model")) == (
+        None, "tools"
     )
     assert (field_tab("vad_threshold"), field_screen("vad_threshold")) == ("voice", None)
+    assert (field_tab("voice_server_stt"), field_screen("voice_server_stt")) == ("voice", None)
 
 
 @pytest.mark.parametrize(
     ("key", "group"),
-    [("OPENAI_API_KEY", "voice"), ("ASSISTANT_NAME", "voice"), ("CLOCK_FORMAT", "voice"),
-     ("TRANSCRIPTION_LANGUAGE", "voice"), ("OPENAI_WEB_SEARCH_MODEL", "voice"),
+    [("OPENAI_API_KEY", "voice"), ("ASSISTANT_NAME", "profile"), ("CLOCK_FORMAT", "profile"),
+     ("OWNER_NAME", "profile"), ("ALLOWED_CALLERS", "callers"), ("OWNER_NUMBER", "callers"),
+     ("KERYX_PIN", "callers"), ("BRIEFING_BEFORE_PIN", "callers"),
+     ("PIN_FAILURE_LIMIT", "callers"), ("SLACK_BOT_TOKEN", "accounts"),
+     ("OPENAI_ADMIN_KEY", "accounts"), ("ANTHROPIC_ADMIN_KEY", "accounts"),
+     ("ISSUE_REPORTING", "issues"), ("ISSUE_REPO", "issues"), ("PROJECTS", "projects"),
+     ("TRANSCRIPTION_LANGUAGE", "voice"), ("OPENAI_WEB_SEARCH_MODEL", "tools"),
      ("OPENAI_TRANSCRIPTION_MODEL", "realtime"), ("VAD_MODE", "realtime"),
      ("VAD_EAGERNESS", "realtime"), ("VAD_SILENCE_MS", "realtime"),
      ("VAD_THRESHOLD", "realtime"), ("VAD_PREFIX_MS", "realtime"),
@@ -78,7 +86,7 @@ def test_a_screen_owned_setting_is_on_no_tab():
      ("LOCAL_AGENT_BASE_URL", "local_agent"), ("LOCAL_AGENT_API_KEY", "local_agent"),
      ("LOCAL_AGENT_MODEL", "local_agent"), ("LOCAL_AGENT_API", "local_agent"),
      ("AGENT_SERVER_MODEL", "model_servers"), ("AGENT_SERVER_PORT", "model_servers"),
-     ("VOICE_SERVER_PORT", "model_servers"), ("VOICE_LLM_SERVER_PORT", "model_servers")],
+     ("VOICE_SERVER_PORT", "voice_model"), ("VOICE_LLM_SERVER_PORT", "voice_model")],
 )
 def test_each_model_setting_is_in_the_designs_group(key, group):
     by_key = {env_var_name(name): field_group(name) for name in Settings.model_fields}
@@ -93,14 +101,16 @@ def test_the_openai_realtime_tuning_is_all_advanced():
     assert GROUPS["realtime"] == "OpenAI Realtime tuning"
 
 
-def test_the_voice_screens_advanced_disclosure_is_the_extra_flags_alone():
+def test_the_voice_models_advanced_rows_are_the_extra_flags_and_the_ports():
+    """Settings › Voice shows its own ports, and Settings › Agents the agent's: a voice
+    port on the Agents tab would be a voice setting with its home on the wrong tab."""
     voice = [env_var_name(name) for name in Settings.model_fields
-             if field_screen(name) == "voice" and field_advanced(name)]
+             if field_group(name) == "voice_model" and field_advanced(name)]
     servers = [env_var_name(name) for name in Settings.model_fields
-               if field_screen(name) == "models" and field_advanced(name)]
+               if field_group(name) == "model_servers" and field_advanced(name)]
 
-    assert voice == ["VOICE_SERVER_ARGS"]
-    assert sorted(servers) == ["AGENT_SERVER_PORT", "VOICE_LLM_SERVER_PORT", "VOICE_SERVER_PORT"]
+    assert sorted(voice) == ["VOICE_LLM_SERVER_PORT", "VOICE_SERVER_ARGS", "VOICE_SERVER_PORT"]
+    assert servers == ["AGENT_SERVER_PORT"]
 
 
 @pytest.mark.parametrize("name", list(Settings.model_fields))
@@ -118,8 +128,9 @@ def test_a_setting_cannot_be_declared_without_saying_whether_it_is_advanced():
 def test_a_settings_tab_is_its_groups():
     assert field_tab("vad_threshold") == "voice"
     assert field_tab("owner_name") == "general"
-    assert field_tab("slack_bot_token") == "integrations"
-    assert field_tab("demo_mode") == "system"
+    assert field_tab("allowed_callers") == "phone"
+    assert field_tab("projects") == "agents"
+    assert field_tab("demo_mode") == "advanced"
 
 
 @pytest.mark.parametrize("tab", list(TABS))

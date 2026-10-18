@@ -5,38 +5,35 @@ import KeryxKit
 ///
 /// Each screen watches `AppModel.requested`, asks `of(_:)` what it means, does its part when
 /// the answer is its own, and calls `AppModel.didHandle(_:)`. A section that is only shown
-/// (`.shown`) is answered by the main window itself.
+/// (`.shown`) is answered by the main window itself. `AppModel.request(_:)` has already
+/// chosen the Settings tab a request names, so Settings' tabs answer only on their own tab.
 enum RequestAnswer: Equatable {
-    /// Configuration: the tab to show (the PIN's own tab when `nil`, once the settings say
-    /// which), and the sheet to open there.
-    case configuration(tab: String?, sheet: ConfigurationSheet?)
+    /// Settings, on `tab`, with the sheet to open there.
+    case settings(tab: SettingsTab, sheet: SettingsSheet?)
+    /// Settings › Voice or Agents, on its Local branch.
+    case local(SettingsTab)
     /// Integrations: a Google sign-in's sheet, or a card's own Connect.
     case integrations(IntegrationsRequest)
-    /// Voice: This Mac's Set Up… question.
+    /// Settings › Voice: This Mac's Set Up… question.
     case voiceHere
-    /// Local Models: shown at what is left to do there.
-    case models
-    /// Configuration, at one setting.
+    /// Settings, at one setting.
     case setting(String)
-    /// Plugins, at one plugin.
+    /// Tools, at one add-on.
     case plugin(String)
-    /// Phone: a sheet of its own.
+    /// Settings › Phone: a sheet of its own.
     case phone(PhoneRequest)
     /// The section shown, and nothing more.
     case shown(SidebarItem)
 
-    /// The tab the coding agents are set up on, where their sign-ins are.
-    static let agentsTab = "agents"
-
     static func of(_ request: AppRequest) -> RequestAnswer {
         switch request {
-        case .show(.models): .models
         case let .show(item): .shown(item)
-        case let .configure(tab): .configuration(tab: tab, sheet: nil)
-        case .setPin: .configuration(tab: nil, sheet: .pin)
+        case let .settings(tab): .settings(tab: tab, sheet: nil)
+        case let .local(tab): .local(tab)
+        case .setPin: .settings(tab: .phone, sheet: .pin)
         case let .signIn(provider):
             switch provider {
-            case .claude, .codex: .configuration(tab: agentsTab, sheet: .signIn(provider))
+            case .claude, .codex: .settings(tab: .agents, sheet: .signIn(provider))
             case .gmail, .googleWorkspace: .integrations(.signIn(provider))
             }
         case let .connect(id): .integrations(.connect(id))
@@ -51,19 +48,16 @@ enum RequestAnswer: Equatable {
     /// The section whose screen does it.
     var section: SidebarItem {
         switch self {
-        case .configuration, .setting: .configuration
+        case .settings, .local, .setting, .phone, .voiceHere: .settings
         case .integrations: .integrations
-        case .plugin: .plugins
-        case .phone: .phone
-        case .voiceHere: .voice
-        case .models: .models
+        case .plugin: .tools
         case let .shown(item): item
         }
     }
 }
 
-/// A sheet Configuration opens for a request.
-enum ConfigurationSheet: Equatable {
+/// A sheet Settings opens for a request.
+enum SettingsSheet: Equatable {
     /// The PIN sheet, through `PinFlow`.
     case pin
     /// A coding agent's sign-in (Claude's or Codex's), from the Agents tab.

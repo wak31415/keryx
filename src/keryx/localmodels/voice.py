@@ -361,8 +361,9 @@ def as_mode(settings: Settings, where: str) -> dict[str, Any]:
 
 
 def to_openai(settings: Settings) -> dict[str, Any]:
-    """What makes OpenAI's Realtime API the voice again."""
-    return {**as_mode(settings, OPENAI), "VOICE_BASE_URL": None, "VOICE_API_KEY": None}
+    """What makes OpenAI's Realtime API the voice again. A server's address and key stay
+    where they are, for the way back: `VOICE_MODE` is what says where the voice is."""
+    return as_mode(settings, OPENAI)
 
 
 @dataclass(frozen=True)

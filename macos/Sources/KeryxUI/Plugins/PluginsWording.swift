@@ -61,6 +61,12 @@ enum PluginsWording {
         return needed.contains(where: \.connected) ? [] : needed
     }
 
+    /// "Slack ✓": the account an add-on reads, once one it needs is connected; nil before,
+    /// when `connectFirst` says what to connect, and for one that needs none.
+    static func connectedAccount(_ plugin: Plugin, integrations: IntegrationsReport?) -> String? {
+        plugin.needs.compactMap { integrations?.integration($0) }.first(where: \.connected).map { "\($0.title) ✓" }
+    }
+
     /// "Connect Gmail First"; with a choice of accounts, Integrations itself.
     static func connectFirst(_ missing: [Integration]) -> String? {
         guard let first = missing.first else { return nil }

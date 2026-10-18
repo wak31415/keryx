@@ -7,12 +7,12 @@ import Foundation
 /// self-hosted models"); a CLI older than them omits both, so they are optional and the
 /// `display…` properties fall back to the key and to this build's own group titles.
 ///
-/// `tab`, `tabTitle`, `tabOrder` and `advanced` place the row on Configuration's tabs: which
+/// `tab`, `tabTitle`, `tabOrder` and `advanced` place the row on Settings' tabs: which
 /// tab, its name and position, and whether it waits under the tab's Advanced disclosure. A
 /// CLI older than them omits all four; the row is then placed by its group
 /// (`tab(ofGroup:)`) and counts as a key setting.
 ///
-/// `screen` is the app screen that owns the row instead (`voice`, `models`): its group is
+/// `screen` is the app screen that owns the row instead (`tools`, `integrations`): its group is
 /// edited there, so it is on no tab and the three tab placements are null. A CLI older than
 /// screens omits it, which reads as no screen.
 public struct ConfigRow: Codable, Sendable, Equatable, Identifiable {
@@ -20,13 +20,13 @@ public struct ConfigRow: Codable, Sendable, Equatable, Identifiable {
     public var group: String
     public var title: String?
     public var groupTitle: String?
-    /// The tab the row is on (`general`, `voice`, … `system`); nil for a row a screen owns.
+    /// The tab the row is on (`general`, `voice`, … `advanced`); nil for a row a screen owns.
     public var tab: String?
     public var tabTitle: String?
     /// Where the tab sits in the bar, first at 0; nil for a row a screen owns.
     public var tabOrder: Int?
-    /// The app screen that owns the row (`voice`, `models`, `SidebarItem`'s raw values), or
-    /// nil for a row on a Configuration tab.
+    /// The app screen that owns the row (`tools`, `integrations`, `SidebarItem`'s raw
+    /// values), or nil for a row on a Settings tab.
     public var screen: String?
     /// Shown under the tab's Advanced disclosure rather than among its key settings.
     public var advanced: Bool
@@ -94,18 +94,21 @@ public struct ConfigRow: Codable, Sendable, Equatable, Identifiable {
     /// shown as the CLI names it, capitalised.
     public static func title(ofGroup group: String) -> String {
         switch group {
+        case "profile": "You and your assistant"
         case "voice": "Voice"
         case "realtime": "OpenAI Realtime tuning"
         case "voice_model": "Voice models"
         case "agents": "Coding Agents"
         case "local_agent": "Local agent"
         case "model_servers": "Model servers on this machine"
-        case "phone": "Phone"
-        case "owner": "You"
         case "projects": "Projects"
+        case "callers": "Callers and PIN"
+        case "phone": "Phone"
         case "limits": "Limits"
         case "approvals": "Approvals"
-        case "plugins": "Plugins"
+        case "tools": "Built-in tools"
+        case "accounts": "Accounts for the add-ons"
+        case "issues": "Issue reports"
         case "google": "Google"
         case "service": "Background process, storage and logging"
         case "debug": "Debugging"
@@ -114,18 +117,18 @@ public struct ConfigRow: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// The tabs a CLI that names them uses, in their order.
-    public static let knownTabs = ["general", "voice", "agents", "phone", "approvals", "integrations", "system"]
+    public static let knownTabs = SettingsTab.allCases.map(\.rawValue)
 
     /// The tab a group's rows go on when the CLI does not say (an older CLI): the tab the
     /// CLI puts that group on now, else a tab of the group's own.
     public static func tab(ofGroup group: String) -> String {
         switch group {
-        case "owner": "general"
+        case "profile": "general"
         case "voice", "agents", "phone", "approvals": group
-        case "realtime": "voice"
-        case "local_agent": "agents"
-        case "google", "plugins", "projects": "integrations"
-        case "limits", "service", "debug": "system"
+        case "realtime", "voice_model": "voice"
+        case "local_agent", "model_servers", "projects": "agents"
+        case "callers": "phone"
+        case "limits", "service", "debug": "advanced"
         default: group
         }
     }
@@ -133,16 +136,7 @@ public struct ConfigRow: Codable, Sendable, Equatable, Identifiable {
     /// A tab's name when the CLI does not give one; a tab of a group this build does not
     /// know is named as the group is.
     public static func title(ofTab tab: String, group: String? = nil) -> String {
-        switch tab {
-        case "general": "General"
-        case "voice": "Voice"
-        case "agents": "Agents"
-        case "phone": "Phone"
-        case "approvals": "Approvals"
-        case "integrations": "Integrations"
-        case "system": "System"
-        default: title(ofGroup: group ?? tab)
-        }
+        SettingsTab(rawValue: tab)?.title ?? title(ofGroup: group ?? tab)
     }
 
     /// A tab's position when the CLI does not give one: the known tabs in their order, and
@@ -152,11 +146,11 @@ public struct ConfigRow: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// The screen that owns a group's rows when the CLI does not say: the screens the CLI
-    /// gives the Voice and Local Models groups, else none.
+    /// gives the built-in tools' and the accounts' groups, else none.
     public static func screen(ofGroup group: String) -> String? {
         switch group {
-        case "voice_model": "voice"
-        case "model_servers": "models"
+        case "tools": "tools"
+        case "google", "accounts", "issues": "integrations"
         default: nil
         }
     }

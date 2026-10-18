@@ -94,9 +94,9 @@ enum FixAction: Equatable, Sendable {
         case let .setting(key):
             switch key {
             case "VOICE_BASE_URL":
-                return open("Open Voice", .show(.voice))
+                return open("Open Voice Settings", .settings(.voice))
             case "LOCAL_AGENT_BASE_URL", "LOCAL_AGENT_MODEL":
-                return open("Open Local Models", .show(.models))
+                return open("Open Local Agent", .local(.agents))
             default:
                 // A setting a screen owns is changed on that screen.
                 if let screen = context.row(key)?.screen.flatMap(SidebarItem.init(rawValue:)) {
@@ -106,7 +106,7 @@ enum FixAction: Equatable, Sendable {
                 return open("Open \(Wording.titleCase(title))", .setting(key: key))
             }
         case let .plugin(name):
-            return open("Open \(context.pluginTitle(name).map(Wording.titleCase) ?? "Plugins")", .plugin(name: name))
+            return open("Open \(context.pluginTitle(name).map(Wording.titleCase) ?? "Tools")", .plugin(name: name))
         case let .integration(id):
             let title = context.integrationTitle(id) ?? FixAction.integrationNames[id] ?? FixAction.humanised(id)
             return open("Connect \(Wording.titleCase(title))…", .connect(integration: id))
@@ -119,13 +119,13 @@ enum FixAction: Equatable, Sendable {
             let restart = context.modelServerServesAnother != nil
             return SetupAction(title: restart ? "Restart Model Server" : "Start Model Server", effect: .startModelServer)
         case .chooseModel:
-            return open("Choose a Model", .show(.models))
+            return open("Choose a Model", .local(.agents))
         case .voiceHere:
             return open("Set Up Voice on This Mac…", .setUpVoiceHere)
         case .voiceDownload:
             return SetupAction(title: "Download Speech Models", effect: .downloadVoiceModels)
         case .voiceLLM:
-            guard let name = context.voice?.llm?.model else { return open("Choose the Voice LLM…", .show(.voice)) }
+            guard let name = context.voice?.llm?.model else { return open("Choose the Voice LLM…", .local(.voice)) }
             // Named but not on disk: the server cannot start it; `voice llm here` fetches it first.
             if context.models?.models.first(where: { $0.name == name })?.downloaded == false {
                 return SetupAction(title: "Download and Start Voice LLM", effect: .setUpVoiceLLM(name))
@@ -140,7 +140,7 @@ enum FixAction: Equatable, Sendable {
                 // A page, not an installer: the app installs no tunnel itself.
                 return SetupAction(title: "How to Install…", effect: .openURL(page))
             }
-            return open("Fix…", .show(.phone))
+            return open("Fix…", .settings(.phone))
         case .migrate:
             return open("Migrate…", .show(.overview))
         }

@@ -141,7 +141,7 @@ package struct FinishFrame: View {
         // What this Mac is doing (or was stopped from doing) for the row comes first.
         if let working = localLine(row, next: next, intent: intent) { return working }
         if case .phone = row, CheckingRules.leftForLater(step) {
-            return Line(tone: .none, text: "Set up later, from the Phone section.")
+            return Line(tone: .none, text: "Set up later, from Settings › Phone.")
         }
         if case .service = row {
             if CheckingRules.leftForLater(step) {
@@ -482,7 +482,7 @@ package struct FinishFrame: View {
                 VStack(spacing: 0) {
                     extra("Connect Google", "envelope", step: "google", facts) { open(.connect(integration: "google")) }
                     Divider().padding(.leading, 64)
-                    extra("Turn On Plugins", "puzzlepiece.extension", step: "plugins", facts) { open(.show(.plugins)) }
+                    extra("Turn On Add-ons", "wrench.and.screwdriver", step: "plugins", facts) { open(.show(.tools)) }
                     Divider().padding(.leading, 64)
                     extra("Tell \(who) About Yourself", "person.text.rectangle", step: "profile", facts) {
                         profileOpen = true

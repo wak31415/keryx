@@ -115,7 +115,8 @@ def _where_voice(ctx: SetupContext) -> str:
         Choice(HERE, "On this machine", hint="speech-to-speech, with the local model's words"),
         Choice(ELSEWHERE, "On a server elsewhere", hint="anything that speaks the Realtime API"),
     ]
-    if settings.voice_base_url:
+    # Back on OpenAI, the address only waits for the way back: there is no server to keep.
+    if settings.voice_mode != OPENAI and settings.voice_base_url:
         options.insert(0, Choice(KEEP, f"Keep the voice server at {settings.voice_base_url}"))
     return ctx.ui.select("And the voice on a call?", options, default=options[0].value)
 

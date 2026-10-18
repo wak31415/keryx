@@ -3,8 +3,8 @@ import KeryxKit
 import KeryxUI
 import SwiftUI
 
-/// Keryx for Mac: a menu bar item that is always there, a window opened from it, and the
-/// app's own Settings. A regular app, in the Dock for as long as it runs: closing its window
+/// Keryx for Mac: a menu bar item that is always there, and a window opened from it, whose
+/// Settings (⌘,) hold the app's own settings too. A regular app, in the Dock for as long as it runs: closing its window
 /// leaves it running, and Keryx answering calls; Quit stops both (`AppLifecycle`).
 @main
 struct KeryxApp: App {
@@ -15,6 +15,7 @@ struct KeryxApp: App {
             MainWindowContent(delegate: delegate)
                 .environment(delegate.model)
                 .environment(\.preferences, delegate.preferences)
+                .environment(\.loginItem, LoginItem.control)
         }
         .defaultSize(width: 1100, height: 720)
         .windowResizability(.contentMinSize)
@@ -22,6 +23,9 @@ struct KeryxApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(before: .toolbar) {
                 RefreshCommand(model: delegate.model)
+            }
+            CommandGroup(replacing: .appSettings) {
+                SettingsCommand(delegate: delegate)
             }
         }
 
@@ -46,14 +50,6 @@ struct KeryxApp: App {
             MenuBarLabel(delegate: delegate)
         }
         .menuBarExtraStyle(.menu)
-
-        Settings {
-            AppSettingsView(loginItem: LoginItem.control)
-                .environment(delegate.model)
-                .environment(\.preferences, delegate.preferences)
-                .onAppear { delegate.windowDidAppear(.settings) }
-                .onDisappear { delegate.windowDidDisappear(.settings) }
-        }
     }
 }
 
@@ -132,6 +128,19 @@ private struct MenuBarLabel: View {
                     NSApp.activate()
                 }
             }
+    }
+}
+
+/// Keryx › Settings… (⌘,): the main window, on Settings › General.
+private struct SettingsCommand: View {
+    let delegate: AppDelegate
+
+    var body: some View {
+        Button("Settings…") {
+            delegate.model.request(.settings(.general))
+            delegate.openMainWindow?()
+        }
+        .keyboardShortcut(",", modifiers: .command)
     }
 }
 

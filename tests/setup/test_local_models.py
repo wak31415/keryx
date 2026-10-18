@@ -310,10 +310,22 @@ def test_back_to_openai_and_no_local_agent(make_ctx, world):
     local_models.run_section(ctx)
 
     settings = ctx.refresh()
-    assert settings.voice_base_url is None and settings.local_agent_base_url is None
+    assert settings.voice_mode == "openai" and settings.local_agent_base_url is None
+    assert settings.voice_base_url == "http://127.0.0.1:8765/v1"  # kept for the way back
     assert settings.agent_backend == "claude" and settings.enabled_agents == ("claude",)
     assert any("--uninstall" in line for line in ctx.ui.lines("note"))
     assert any("OPENAI_API_KEY" in line for line in ctx.ui.lines("note"))
+
+
+def test_a_voice_server_kept_while_openai_is_the_voice_is_not_offered_to_keep(make_ctx, world):
+    """Back on OpenAI, the server's address waits for the way back; keeping it is not
+    keeping a voice server."""
+    ConfigStore().set({"VOICE_MODE": "openai", "VOICE_BASE_URL": "http://gpu:8765/v1"})
+    ctx = make_ctx([("model run", "none"), ("voice on a call", "openai")])
+
+    local_models.run_section(ctx)
+
+    assert local_models.KEEP not in [c.value for c in ctx.ui.choices["And the voice on a call?"]]
 
 
 def test_what_is_set_is_offered_to_keep(make_ctx, world):

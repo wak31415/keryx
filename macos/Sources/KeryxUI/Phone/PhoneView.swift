@@ -12,6 +12,11 @@ public struct PhoneView: View {
 
     public init() {}
 
+    /// The settings this view edits in place: every key setting of the Phone tab.
+    nonisolated static let keys: Set<String> = Set(PhoneWording.callerKeys + [
+        "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER", "SMS_ENABLED", "PUBLIC_HOST",
+    ])
+
     /// What this screen does for `request` (`RequestAnswer`); `nil` for another's.
     static func answers(_ request: AppRequest) -> PhoneRequest? {
         if case let .phone(what) = RequestAnswer.of(request) { what } else { nil }
@@ -40,6 +45,7 @@ private struct PhoneForm: View {
 
     var body: some View {
         let titles = Wording.titles(rows)
+        ScrollViewReader { proxy in
         Form {
             if model.configNeedsRestart {
                 RestartBanner()
@@ -48,13 +54,19 @@ private struct PhoneForm: View {
             number(titles: titles)
             webhooks(titles: titles)
             tunnel(titles: titles)
-            Section("Callers") {
-                ForEach(PhoneWording.callerKeys.compactMap(row), id: \.key) {
-                    ConfigRowView(row: $0, titles: titles)
+            Section("Who Can Call") {
+                ConfigRows(rows: PhoneWording.callerKeys.compactMap(row), titles: titles, focus: model.settingsFocus)
+            }
+            if let texting = row("SMS_ENABLED") {
+                Section("Texting") {
+                    ConfigRows(rows: [texting], titles: titles, focus: model.settingsFocus)
                 }
             }
+            ScreenAdvancedSection(tab: .phone)
         }
         .formStyle(.grouped)
+        .scrollsToFocus(proxy)
+        }
         .sheet(isPresented: $editingAccount) {
             TwilioAccountSheet(savedSID: value("TWILIO_ACCOUNT_SID"))
         }

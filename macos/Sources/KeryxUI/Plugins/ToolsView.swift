@@ -2,10 +2,14 @@ import AppKit
 import KeryxKit
 import SwiftUI
 
-/// The Plugins section: the four optional voice tools, each on or off with its settings,
-/// and under them the owner's own tools in the tools folder, with any the next call would
-/// refuse and why. Nothing here needs a restart: tools load with each call.
-public struct PluginsView: View {
+/// Tools: what the assistant can do on a call. The built-in web search and its model; the
+/// four add-ons, each on or off with its settings and the account it reads; and the owner's
+/// own tools in the tools folder, with any the next call would refuse and why. Nothing here
+/// needs a restart: tools load with each call.
+public struct ToolsView: View {
+    /// The settings this screen owns (`config list`'s `screen`): the web search's model.
+    nonisolated static let keys: Set<String> = [WebSearchSection.key]
+
     @Environment(AppModel.self) private var model
     /// Plugins with a change under way, by name.
     @State private var working: Set<String> = []
@@ -27,9 +31,10 @@ public struct PluginsView: View {
     }
 
     public var body: some View {
-        StateView(model.plugins, section: "Plugins", retry: { Task { await model.refresh(.plugins) } }) { report in
+        StateView(model.plugins, section: "Tools", retry: { Task { await model.refresh(.plugins) } }) { report in
             ScrollViewReader { proxy in
             Form {
+                WebSearchSection()
                 ForEach(report.plugins) { plugin in
                     PluginCard(
                         plugin: plugin,
@@ -131,6 +136,33 @@ public struct PluginsView: View {
 
 /// The owner's own voice tools: what each does and whether it needs the PIN, any file the
 /// next call would refuse and why, and the folder they are in.
+/// The built-in web search: its model, and the key it uses, which is the voice's.
+struct WebSearchSection: View {
+    nonisolated static let key = "OPENAI_WEB_SEARCH_MODEL"
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            if let row = model.config.value?.first(where: { $0.key == Self.key }) {
+                ConfigRowView(row: row, titles: Wording.titles(model.config.value))
+            }
+        } header: {
+            Text("Web Search")
+        } footer: {
+            HStack(spacing: 4) {
+                Text("Built in. It uses the OpenAI key from")
+                    .foregroundStyle(.secondary)
+                Button("Settings › Voice") { model.request(.settings(.voice)) }
+                    .buttonStyle(.link)
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task { if model.config.value == nil { await model.refresh(.config) } }
+    }
+}
+
 package struct OwnToolsSection: View {
     let directory: String
 

@@ -14,8 +14,8 @@ import KeryxTestSupport
         for id in ["voice-here-own-llm", "voice-here-llm-own-picked", "voice-here-llm-remote-picked",
                    "voice-here-llm-choosing", "voice-here-llm-chosen", "voice-here-llm-live-call",
                    "voice-here-llm-failed", "voice-here-needs-voice-llm", "voice-here-live-call",
-                   "models-voice-llm-running", "models-voice-llm-starting", "models-voice-llm-refused",
-                   "models-voice-llm-choosing", "models-use-sheet-voice"] {
+                   "voice-local-llm-running", "voice-local-llm-starting", "voice-local-llm-refused",
+                   "voice-local-llm-choosing"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -123,7 +123,7 @@ import KeryxTestSupport
     @Test func theSharedChoiceWantsALocalAgentModel() {
         #expect(VoiceLLMWording.cannot(.shared, report: PreviewData.models, voice: PreviewData.voice) == nil)
         #expect(VoiceLLMWording.cannot(.shared, report: PreviewData.modelsEmptyServers, voice: PreviewData.voice)
-            == "Choose a local model in Local Models first.")
+            == "Choose a local model in Settings › Agents › Local first.")
         #expect(VoiceLLMWording.cannot(.here, report: PreviewData.modelsEmptyServers, voice: PreviewData.voice) == nil)
     }
 
@@ -244,32 +244,13 @@ import KeryxTestSupport
         #expect(VoiceLLMServerWording.isOwn(shared, unit: UnitState(installed: true, active: true)),
                 "left installed: shown, to be stopped")
         #expect(VoiceLLMServerWording.notInUseTitle(PreviewData.voice) == "The voice shares the local agent's model")
-        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "The voice's words; chosen in Voice")
+        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "The voice's words; chosen above")
         #expect(VoiceLLMServerWording.state(own, port: 8091) == "Running at 127.0.0.1:8091")
-    }
-
-    @Test func useThisModelDoesWhatItWasAskedFor() {
-        #expect(UseModelSheet.plan(.work, model: "m", voice: PreviewData.voiceOwnLLM) == (true, nil))
-        #expect(UseModelSheet.plan(.voice, model: "m", voice: PreviewData.voice) == (false, .here(model: "m")))
-        #expect(UseModelSheet.plan(.both, model: "m", voice: PreviewData.voiceOwnLLM) == (true, .shared))
-        #expect(UseModelSheet.plan(.both, model: "m", voice: PreviewData.voice) == (true, nil), "shared already")
-    }
-
-    @Test func useThisModelAsksWhatItIsFor() {
-        #expect(UseModelSheet.Purpose.allCases.map { UseModelSheet.title($0, assistant: "Lyra") }
-            == ["The Work", "Lyra's Voice", "Both"])
-        #expect(UseModelSheet.askingDetail(.voice, assistant: "Lyra").contains("a llama.cpp server of its own"))
-        #expect(UseModelSheet.askingDetail(.work, assistant: nil)
-            == "Keryx will run it with llama.cpp on this Mac and send tasks to it.")
     }
 
     // MARK: - Agents, fixes, quitting
 
-    @Test func theLocalAgentSectionPointsAtLocalModels() {
-        let footer = ConfigWording.groupFooter("local_agent")
-        #expect(footer?.link?.screen == .models)
-        #expect(footer?.text.contains("Same as Local Agent") == true)
-        #expect(ConfigWording.groupFooter("agents") == nil)
+    @Test func theLocalAgentsRowsAreDescribedInPlainWords() {
         for key in ["LOCAL_AGENT_BASE_URL", "LOCAL_AGENT_MODEL", "LOCAL_AGENT_API_KEY", "LOCAL_AGENT_API",
                     "VOICE_PIPELINE"] {
             let text = ConfigDescriptions.overrides[key] ?? ""
@@ -296,8 +277,8 @@ import KeryxTestSupport
         var unnamed = PreviewData.voiceOwnLLM
         unnamed.llm?.model = nil
         let choose = fix?.action(SetupContext(config: PreviewData.config, voice: unnamed))
-        #expect(choose == SetupAction(title: "Choose the Voice LLM…", effect: .request(.show(.voice))))
-        #expect(FixAction("models:choose")?.action(SetupContext()).effect == .request(.show(.models)))
+        #expect(choose == SetupAction(title: "Choose the Voice LLM…", effect: .request(.local(.voice))))
+        #expect(FixAction("models:choose")?.action(SetupContext()).effect == .request(.local(.agents)))
     }
 
     @Test func settingsUnderOldNamesAreSaidByTheirTitlesAndWhereTheyAre() {
@@ -327,11 +308,11 @@ import KeryxTestSupport
         let question = Quitting.question(downloading: false, settingUpVoice: false, changingVoiceLLM: true,
                                          assistant: "Lyra")
         #expect(question?.message == "Lyra's voice LLM is being changed. Quit anyway?")
-        #expect(question?.detail == "It stops, and the voice is put back on the words it had. Voice changes it again.")
+        #expect(question?.detail == "It stops, and the voice is put back on the words it had. Settings › Voice changes it again.")
         let server = Quitting.question(downloading: false, settingUpVoice: false, startingVoiceLLMServer: true,
                                        assistant: "Lyra")
         #expect(server?.message == "The voice LLM's server is starting. Quit anyway?")
-        #expect(server?.detail == "It stops, and won't start again by itself. Start Voice LLM Server in Local Models "
+        #expect(server?.detail == "It stops, and won't start again by itself. Start Voice LLM Server in Settings › Voice "
             + "starts it again.")
     }
 

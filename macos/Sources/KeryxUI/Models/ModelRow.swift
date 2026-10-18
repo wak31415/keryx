@@ -110,7 +110,7 @@ struct ModelRow: View {
                 .help(busy ? Self.oneAtATime : "Download it again")
             }
         case .use:
-            Button("Use This Model…", action: use)
+            Button("Use This Model", action: use)
         case .inUse:
             Label("In Use", systemImage: "checkmark")
                 .foregroundStyle(.secondary)

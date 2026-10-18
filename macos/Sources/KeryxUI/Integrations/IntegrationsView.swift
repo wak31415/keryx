@@ -10,6 +10,11 @@ import SwiftUI
 /// beside `gh`, which is signed in by hand. Disconnect asks first, then unsets the card's
 /// settings and, for the two Google sign-ins, removes their stored tokens.
 public struct IntegrationsView: View {
+    /// The settings this screen edits: each card's secret or switch, and its Advanced rows.
+    static let keys: Set<String> = Set(["SLACK_BOT_TOKEN", "OPENAI_ADMIN_KEY", "ANTHROPIC_ADMIN_KEY",
+                                        IntegrationsWording.issueReportsKey]
+        + ["google", "github"].flatMap(IntegrationsWording.advancedKeys))
+
     @Environment(AppModel.self) private var model
     @State private var sheet: IntegrationSheet?
     @State private var asking: Asking?

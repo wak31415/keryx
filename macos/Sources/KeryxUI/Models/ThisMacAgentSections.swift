@@ -2,82 +2,29 @@ import AppKit
 import KeryxKit
 import SwiftUI
 
-/// The Local Models screen: what this Mac can run and how its memory is shared, the model
-/// the local agent uses (chosen on Agents), the two model servers — the agent's (`keryx
-/// models start`) and the voice LLM's own (`--voice-llm`) — the voice's speech models, every
-/// model in the catalog to download or use, and under Advanced the servers' ports.
-public struct ModelsView: View {
+/// Settings › Agents › Local, on this Mac: what this Mac can run and how its memory is
+/// shared, the agent's model server (`keryx models start`), and every model in the catalog
+/// to download, or to use for the work (`keryx models use`, which leaves the default agent
+/// as it is). The voice's own models are on Settings › Voice.
+struct ThisMacAgentSections: View {
+    let report: ModelsReport
+    /// The model asked to be shown, marked a moment.
+    let marked: String?
+
     @Environment(AppModel.self) private var model
-    @State private var choosing: CatalogModel?
-    /// What was asked to be shown (`AppModel.modelsSpotlight`): a model is marked a moment,
-    /// a section only scrolled to.
-    @State private var marked: String?
-    /// Whether the Advanced disclosure (the model servers' ports) starts open.
-    private let advancedOpen: Bool
+    @State private var failure: KeryxError?
 
-    public init() {
-        self.init(advancedOpen: false)
+    var body: some View {
+        ThisMacSection(report: report)
+        ModelServerSection(report: report)
+        CatalogSection(report: report, marked: marked) { use($0) }
+            .errorAlert($failure)
     }
 
-    package init(advancedOpen: Bool) {
-        self.advancedOpen = advancedOpen
-    }
-
-    /// This screen answers `request` (`RequestAnswer`): shown at what is left to do here.
-    static func answers(_ request: AppRequest) -> Bool {
-        RequestAnswer.of(request) == .models
-    }
-
-    public var body: some View {
-        StateView(model.models, section: "Local Models", retry: { Task { await model.refresh(.models) } }) { report in
-            ScrollViewReader { proxy in
-                Form {
-                    ThisMacSection(report: report)
-                    LocalAgentSection(report: report)
-                    ModelServerSection(report: report)
-                    VoiceLLMServerSection(report: report)
-                    VoiceModelsSection(report: report)
-                    CatalogSection(report: report, marked: marked) { choosing = $0 }
-                    ScreenAdvancedSection(screen: .models, open: advancedOpen)
-                        .id(ModelsAnchor.advanced)
-                }
-                .formStyle(.grouped)
-                .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
-                    guard let anchor else { return }
-                    spotlight(anchor, proxy: proxy)
-                }
-                // The setup wizard's "Choose a Model" or "Open Local Models": shown at
-                // what is left to do here.
-                .onChange(of: model.requested, initial: true) { _, requested in
-                    guard let requested, Self.answers(requested) else { return }
-                    model.didHandle(requested)
-                    if let anchor = ModelsWording.nextStep(report) { spotlight(anchor, proxy: proxy) }
-                }
-            }
-        }
-        // Read here: the status poll does not read the models, nor the voice's.
-        .task {
-            await model.refresh(.models)
-            if model.voice.value == nil { await model.refresh(.voice) }
-            // The voice LLM's own unit.
-            if model.service.value == nil { await model.refresh(.service) }
-            // Advanced's ports.
-            if model.config.value == nil { await model.refresh(.config) }
-        }
-        .sheet(item: $choosing) { UseModelSheet(entry: $0) }
-    }
-
-    /// Scrolls to `anchor` and marks it for a few seconds.
-    private func spotlight(_ anchor: String, proxy: ScrollViewProxy) {
-        model.modelsSpotlight = nil
-        marked = anchor
-        Task {
-            // Once the rows are laid out.
-            await Task.yield()
-            withAnimation { proxy.scrollTo(anchor, anchor: .center) }
-            try? await Task.sleep(for: .seconds(3))
-            if marked == anchor { withAnimation(.easeOut(duration: 0.6)) { marked = nil } }
-        }
+    /// The work's model, for the model server to load at its next start; `AGENT_BACKEND` is
+    /// Use Local Agent's to change.
+    private func use(_ entry: CatalogModel) {
+        Task { failure = await model.use(model: entry.name, defaultAgent: false) }
     }
 }
 
@@ -168,43 +115,6 @@ private struct ThisMacSection: View {
             url.deleteLastPathComponent()
         }
         return url
-    }
-}
-
-// MARK: - Local agent
-
-private struct LocalAgentSection: View {
-    let report: ModelsReport
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let agent = report.servers.localAgent
-        Section("Local Agent") {
-            // Read here; the one editor is Configuration's Agents tab.
-            LabeledContent {
-                Button(ModelsWording.changeOnAgents) { model.request(.setting(key: "LOCAL_AGENT_MODEL")) }
-                    .buttonStyle(.link)
-            } label: {
-                if let name = agent.model {
-                    Text(title(of: name))
-                        .textSelection(.enabled)
-                    Text(Self.usedFor(agent))
-                } else {
-                    Text("No local model yet")
-                    Text("Download one below and choose Use This Model.")
-                }
-            }
-        }
-    }
-
-    private func title(of name: String) -> String {
-        report.models.first { $0.name == name }?.title ?? name
-    }
-
-    static func usedFor(_ agent: LocalAgent) -> String {
-        if agent.default { return "Every task, unless you name another agent" }
-        return agent.enabled ? "Only when you ask for it by name" : "Nothing yet — it isn't turned on"
     }
 }
 
@@ -342,108 +252,6 @@ private struct ModelServerSection: View {
 
     private func title(of name: String) -> String {
         report.models.first { $0.name == name }?.title ?? name
-    }
-}
-
-// MARK: - Voice models
-
-/// The models the voice on this Mac hears and speaks with (`VOICE_SERVER_STT`, `_TTS`),
-/// whether they are on this Mac yet, and Download (`keryx voice download`) to fetch them
-/// ahead of the voice server's first start.
-private struct VoiceModelsSection: View {
-    let report: ModelsReport
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Section {
-            if let voice = model.voice.value {
-                rows(voice)
-            } else if let error = model.voice.error {
-                Text(error.message)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            } else {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text("Reading the voice…").foregroundStyle(.secondary)
-                }
-            }
-        } header: {
-            Text("Voice Models")
-        } footer: {
-            Text("What the voice on this Mac hears and speaks with, chosen in Voice.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .id(ModelsAnchor.voiceModels)
-        // The speech models' names, as their lists say them.
-        .task {
-            await model.loadOptions("VOICE_SERVER_STT")
-            await model.loadOptions("VOICE_SERVER_TTS")
-        }
-    }
-
-    @ViewBuilder private func rows(_ voice: VoiceStatus) -> some View {
-        let here = voice.here
-        let run = model.voiceDownloadRun
-        if let display = RunDisplay.of(run), run.result == nil {
-            StreamRunView(groups: [RunStepGroup(steps: RunSteps.steps(RunSteps.voiceDownload, reached: run.lastStep,
-                                                                      stage: RunSteps.stage(run.phase)))],
-                          display: display, cancel: { run.cancel() }, failureTitle: ModelsWording.downloadFailed,
-                          paths: model.status.value?.paths) {
-                Button("Dismiss") { run.dismiss() }
-                Button("Try Again") { model.downloadVoiceModels() }
-            }
-        } else {
-            // Not beside a voice setup, which fetches them too — nor one waiting on its model server.
-            downloadRow(here, settingUp: !model.canDownloadVoiceModels)
-        }
-        voiceServerRow(voice)
-    }
-
-    private func downloadRow(_ here: HereVoice, settingUp: Bool) -> some View {
-        let ready = here.modelsReady
-        let names = VoiceWording.speechModels(here, stt: model.options["VOICE_SERVER_STT"]?.value,
-                                              tts: model.options["VOICE_SERVER_TTS"]?.value).names
-        return LabeledContent {
-            if ready {
-                Label(ModelsWording.speechModels(ready: true), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.secondary)
-            } else {
-                HStack(spacing: 8) {
-                    Text(ModelsWording.speechModels(ready: false))
-                        .foregroundStyle(.secondary)
-                    Button("Download") { model.downloadVoiceModels() }
-                        .disabled(settingUp)
-                        .help(settingUp ? "The voice setup is downloading them" : "")
-                }
-            }
-        } label: {
-            Text("Speech models")
-            Text(ready ? names : names + ". " + ModelsWording.speechModelsNote)
-        }
-    }
-
-    private func voiceServerRow(_ voice: VoiceStatus) -> some View {
-        let server = report.servers.voice
-        return LabeledContent {
-            if voice.kind == .here || server.unitInstalled {
-                HStack(spacing: 6) {
-                    StatusDot(server.reachable ? .ok : .inactive)
-                    Text(server.reachable ? "Running at \(Address.of(server.url, port: server.port))" : "Not running")
-                        .textSelection(.enabled)
-                }
-            } else {
-                Button("Open Voice") { model.selection = .voice }
-            }
-        } label: {
-            Text("Voice server")
-            if voice.kind != .here, !server.unitInstalled {
-                Text("Not set up on this Mac: Set Up in Voice does it")
-            }
-        }
     }
 }
 

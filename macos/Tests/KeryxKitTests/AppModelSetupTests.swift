@@ -70,6 +70,15 @@ import KeryxPreview
         #expect(model.phoneWebhooks.value == PreviewData.phoneWebhooks)
     }
 
+    @Test func fixingPermissionsRunsTheDoctorsFixThenReadsItAgain() async {
+        let client = StubClient()
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        let mark = client.calls.count
+        #expect(await model.fixPermissions() == nil)
+        #expect(calls(client, after: mark) == ["doctor --fix", "doctor"])
+    }
+
     @Test func refreshingWhatIsShownAsksTwilioOnlyOnThePhone() async {
         let client = StubClient()
         let model = await makeModel(client: client)
@@ -77,7 +86,11 @@ import KeryxPreview
         var mark = client.calls.count
         await model.refreshShown()
         #expect(!calls(client, after: mark).contains("phone numbers"))
-        model.selection = .phone
+        model.selection = .settings
+        mark = client.calls.count
+        await model.refreshShown()
+        #expect(!calls(client, after: mark).contains("phone numbers"), "Settings, on another tab")
+        model.settingsTab = .phone
         mark = client.calls.count
         await model.refreshShown()
         #expect(calls(client, after: mark).contains("phone numbers"))
@@ -85,7 +98,7 @@ import KeryxPreview
         #expect(calls(client, after: mark).contains("phone tunnel"))
         #expect(calls(client, after: mark).contains("setup plan"))
         #expect(!calls(client, after: mark).contains("plugins hosts"))
-        model.selection = .plugins
+        model.selection = .tools
         mark = client.calls.count
         await model.refreshShown()
         #expect(calls(client, after: mark).contains("plugins hosts"))

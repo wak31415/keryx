@@ -32,8 +32,19 @@ import KeryxPreview
 
     @Test func theMenuAndTheSettingsWindowAreInTheCatalog() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
-        for id in ["menu", "menu-not-installed", "settings", "settings-login-needs-approval"] {
+        for id in ["menu", "menu-not-installed", "settings-login", "settings-login-needs-approval"] {
             #expect(ids.contains(id), "missing \(id)")
         }
+    }
+
+    /// The menu bar's Settings… opens the main window on Settings › General: the app has no
+    /// settings window of its own to link to.
+    @Test func settingsOpensTheWindowOnGeneral() {
+        let model = AppModel.preview()
+        model.settingsTab = .voice
+        var opened = false
+        MenuContent.openSettings(model) { opened = true }
+        #expect(opened)
+        #expect((model.selection, model.settingsTab) == (.settings, .general))
     }
 }

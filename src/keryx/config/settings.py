@@ -147,18 +147,21 @@ PIPELINES: dict[str, tuple[str, ...]] = {
 #: The sections settings are listed and set up under, in the order `keryx setup` and
 #: `docs/configuration.md` walk them.
 GROUPS: dict[str, str] = {
+    "profile": "You and your assistant",
     "voice": "Voice",
     "realtime": "OpenAI Realtime tuning",
     "voice_model": "Voice models",
     "agents": "Coding agents",
     "local_agent": "Local agent",
     "model_servers": "Model servers on this machine",
-    "owner": "Owner, callers and PIN",
-    "phone": "Phone",
-    "google": "Google",
-    "plugins": "Plugin credentials",
     "projects": "Projects and skills",
+    "callers": "Callers and PIN",
+    "phone": "Phone",
     "approvals": "The approval bridge",
+    "tools": "Built-in tools",
+    "google": "Google",
+    "accounts": "Accounts for the add-ons",
+    "issues": "Issue reports",
     "limits": "Limits and retention",
     "service": "Service, storage and logging",
     "debug": "Development switches",
@@ -166,7 +169,7 @@ GROUPS: dict[str, str] = {
 
 
 class Tab(NamedTuple):
-    """One tab of the Mac app's Configuration screen: its title and the groups it holds."""
+    """One tab of the Mac app's Settings: its title and the groups it holds."""
 
     title: str
     groups: tuple[str, ...]
@@ -177,23 +180,25 @@ class Tab(NamedTuple):
 #: (`SCREEN_OF_GROUP`). Within a tab, a field declared `advanced=False` is a key setting,
 #: shown first; the rest go under "Advanced".
 TABS: dict[str, Tab] = {
-    "general": Tab("General", ("owner",)),
-    "voice": Tab("Voice", ("voice", "realtime")),
-    "agents": Tab("Agents", ("agents", "local_agent")),
-    "phone": Tab("Phone", ("phone",)),
+    "general": Tab("General", ("profile",)),
+    "voice": Tab("Voice", ("voice", "realtime", "voice_model")),
+    "agents": Tab("Agents", ("agents", "local_agent", "model_servers", "projects")),
+    "phone": Tab("Phone", ("callers", "phone")),
     "approvals": Tab("Approvals", ("approvals",)),
-    "integrations": Tab("Integrations", ("google", "plugins", "projects")),
-    "system": Tab("System", ("limits", "service", "debug")),
+    "advanced": Tab("Advanced", ("limits", "service", "debug")),
 }
 #: Which tab each group is in: `TABS` read the other way round.
 TAB_OF_GROUP = {group: key for key, tab in TABS.items() for group in tab.groups}
 #: The Mac app's screens that own groups of settings outright, by title: each is the one
 #: editor of its groups' settings, its key rows in place and its advanced ones under an
-#: "Advanced" disclosure of its own. Configuration shows none of them, but a search there
-#: still finds one and jumps to its screen.
-SCREENS: dict[str, str] = {"voice": "Voice", "models": "Local Models"}
-#: The groups a screen owns, which sit on no Configuration tab.
-SCREEN_OF_GROUP: dict[str, str] = {"voice_model": "voice", "model_servers": "models"}
+#: "Advanced" disclosure of its own. Settings shows none of them, but a search there still
+#: finds one and jumps to its screen.
+SCREENS: dict[str, str] = {"tools": "Tools", "integrations": "Integrations"}
+#: The groups a screen owns, which sit on no Settings tab.
+SCREEN_OF_GROUP: dict[str, str] = {
+    "tools": "tools", "google": "integrations", "accounts": "integrations",
+    "issues": "integrations",
+}
 
 #: Keys that are never read from, or written to, the configuration files. The PIN has a
 #: store of its own (`KERYX_HOME/pin`, keryx.config.pin), written once; a copy in a TOML
@@ -386,7 +391,7 @@ class Settings(BaseSettings):
         f"spaces, apostrophes and hyphens, up to 32 — speaks in `OPENAI_VOICE`, or "
         f"`{DEFAULT_VOICE}`.",
         title="Assistant name",
-        group="voice", advanced=False,
+        group="profile", advanced=False,
         service_writable=True,
     )
     openai_voice: str = setting(
@@ -421,7 +426,7 @@ class Settings(BaseSettings):
         "How the voice prompt writes the time of day (`14:05` or `2:05 PM`), and so how "
         "the assistant tends to say it.",
         title="Clock format",
-        group="voice", advanced=False,
+        group="profile", advanced=False,
         service_writable=True,
     )
     voice_pipeline: VoicePipeline | None = setting(
@@ -438,7 +443,7 @@ class Settings(BaseSettings):
         "Answers the voice model's own `web_search` tool, through the Responses API (the "
         "Realtime API has no hosted search tool).",
         title="Web search model",
-        group="voice", advanced=True,
+        group="tools", advanced=False,
     )
     #: Was "low" until 2026-08-26, which left about two seconds of silence at the end of
     #: every sentence; "medium" lands near a second and still waits out a pause.
@@ -730,14 +735,14 @@ class Settings(BaseSettings):
     voice_server_port: int = setting(
         8765, "The port the local voice server binds, on 127.0.0.1.",
         title="Voice server port",
-        group="model_servers", advanced=True,
+        group="voice_model", advanced=True,
         ge=1, le=65535,
     )
     voice_llm_server_port: int = setting(
         8091, "The port the voice LLM's own llama.cpp server binds, on 127.0.0.1, with "
         "`VOICE_LLM=here`.",
         title="Voice LLM server port",
-        group="model_servers", advanced=True,
+        group="voice_model", advanced=True,
         ge=1, le=65535,
     )
 
@@ -748,14 +753,14 @@ class Settings(BaseSettings):
         'What the assistant calls you in the prompts it is handed; blank is "the owner". Only a '
         "name: the rest of what it knows about you is its memory.",
         title="Your name",
-        group="owner", advanced=False,
+        group="profile", advanced=False,
     )
     allowed_callers: Annotated[list[str], NoDecode] = setting(
         description="Your phone numbers in E.164 (`+15551234567`), comma-separated. Every "
         "other caller is refused. This is the handsets one person picks up, not a guest "
         "list: a call Keryx places to any of them reached you.",
         title="Your phone numbers",
-        group="owner", advanced=False,
+        group="callers", advanced=False,
         default_factory=list,
     )
     owner_number_explicit: str | None = setting(
@@ -763,7 +768,7 @@ class Settings(BaseSettings):
         "Which of your numbers Keryx rings first; blank is the first of "
         "`ALLOWED_CALLERS`.",
         title="Number to ring first",
-        group="owner", advanced=False,
+        group="callers", advanced=False,
         validation_alias="OWNER_NUMBER",
     )
     #: `KERYX_PIN` always wins; with it unset this is filled from `KERYX_HOME/pin` by
@@ -776,7 +781,7 @@ class Settings(BaseSettings):
         "environment, overrides that file. With no PIN anywhere nothing of yours is read "
         "out on the phone and every dispatch is refused.",
         title="Phone PIN",
-        group="owner", advanced=False,
+        group="callers", advanced=False,
         # `JARVIS_PIN` was its name before the service was Keryx, and a unit or a shell
         # profile from then still sets it: read, never written, and the new name wins.
         validation_alias=AliasChoices("KERYX_PIN", "JARVIS_PIN"),
@@ -787,18 +792,18 @@ class Settings(BaseSettings):
         "Wrong PINs, counted across every call, before PIN entry locks for everyone — "
         "the right PIN included.",
         title="Wrong PINs before lockout",
-        group="owner", advanced=True,
+        group="callers", advanced=True,
         ge=1,
     )
     pin_failure_window_hours: float = setting(
         24, "How long a wrong PIN is remembered.",
         title="Wrong PINs remembered (hours)",
-        group="owner", advanced=True, gt=0
+        group="callers", advanced=True, gt=0
     )
     pin_lockout_minutes: float = setting(
         60, "How long PIN entry stays locked once the limit is reached.",
         title="Lockout length (minutes)",
-        group="owner", advanced=True, gt=0
+        group="callers", advanced=True, gt=0
     )
     #: On by design (the owner's ruling, 2026-09-19): the PIN's job is to stop a phone-side
     #: caller-id spoofer *acting*; against somebody who has the machine it buys nothing.
@@ -809,7 +814,7 @@ class Settings(BaseSettings):
         "reading and acting; off means nothing of yours is said until it is given. Does "
         "nothing until a PIN exists.",
         title="Briefing before the PIN",
-        group="owner", advanced=False,
+        group="callers", advanced=False,
     )
 
     # --- phone ---------------------------------------------------------------------------
@@ -903,7 +908,7 @@ class Settings(BaseSettings):
         None,
         "The bot token the `send_to_slack` plugin posts with (and the PIN-lockout alert).",
         title="Slack bot token",
-        group="plugins", advanced=False,
+        group="accounts", advanced=False,
         repr=False,
     )
     # Read-only, and on an *admin*-scoped credential: the key the voice agent talks to the
@@ -913,13 +918,13 @@ class Settings(BaseSettings):
         "An OpenAI *admin* key for the `check_billing` plugin; the ordinary key gets a 401 "
         "on the costs endpoint.",
         title="OpenAI admin key",
-        group="plugins", advanced=False,
+        group="accounts", advanced=False,
         repr=False,
     )
     anthropic_admin_key: str | None = setting(
         None, "An `sk-ant-admin…` key, for what the subagents have cost (`check_billing`).",
         title="Anthropic admin key",
-        group="plugins", advanced=False, repr=False,
+        group="accounts", advanced=False, repr=False,
     )
 
     # --- projects ------------------------------------------------------------------------
@@ -958,13 +963,13 @@ class Settings(BaseSettings):
         "Whether a bug or a feature request for Keryx, said on a call, may be filed as a "
         "GitHub issue by a subagent, with `gh`. `keryx setup` asks; only you can turn it on.",
         title="GitHub issue reports",
-        group="projects", advanced=False,
+        group="issues", advanced=False,
     )
     issue_repo: str = setting(
         UPSTREAM_REPO,
         "The GitHub repository (`owner/name`) those issues are filed on.",
         title="Issue repository",
-        group="projects", advanced=True,
+        group="issues", advanced=True,
     )
 
     # --- the approval bridge -------------------------------------------------------------

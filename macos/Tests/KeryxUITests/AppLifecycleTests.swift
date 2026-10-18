@@ -64,10 +64,10 @@ import KeryxPreview
     }
 
     @Test func openAtLoginAsksForARegistrationAgainOnlyWhenSignedAdHoc() {
-        let signed = AppSettingsView.loginFooter(survivesRebuilds: true)
+        let signed = AppPreferencesSections.loginFooter(survivesRebuilds: true)
         #expect(signed.hasPrefix("Keryx must be in Applications."))
         #expect(!signed.contains("off and on again"))
-        let adHoc = AppSettingsView.loginFooter(survivesRebuilds: false)
+        let adHoc = AppPreferencesSections.loginFooter(survivesRebuilds: false)
         #expect(adHoc.contains("turn this off and on again"))
     }
 

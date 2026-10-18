@@ -45,11 +45,12 @@ struct VoiceLLMServerSection: View {
                     controls(llm, unit: unit)
                 }
             } else if !choosingHere {
-                LabeledContent {
-                    Button("Open Voice") { model.selection = .voice }
-                } label: {
+                // The LLM picker is above, on this same tab: nothing to open.
+                VStack(alignment: .leading, spacing: 2) {
                     Text(VoiceLLMServerWording.notInUseTitle(voice))
                     Text(VoiceLLMServerWording.notInUseDetail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
         } header: {
@@ -101,11 +102,6 @@ struct VoiceLLMServerSection: View {
                         model.chooseVoiceLLM(.here(model: named))
                     }
                     .disabled(!model.canChangeVoiceLLM)
-                } else {
-                    Button("Open Voice") {
-                        run.dismiss()
-                        model.selection = .voice
-                    }
                 }
             }
         } else if let display = RunDisplay.of(run), case .finished = display {
@@ -212,7 +208,7 @@ struct VoiceLLMServerSection: View {
         guard llm.source == VoiceLLMSource.here.rawValue else {
             return "Not the voice's words now: stop it to free its memory"
         }
-        return voice?.kind == .here ? "The voice's words; chosen in Voice" : "Chosen in Voice, for a voice on this Mac"
+        return voice?.kind == .here ? "The voice's words; chosen above" : "Chosen above, for a voice on this Mac"
     }
 
     /// While the voice has no model of its own here.
@@ -239,8 +235,8 @@ struct VoiceLLMServerSection: View {
         return ("Stop \(assistant.map { "\($0)'s" } ?? "the assistant's") thinking model?", message)
     }
 
-    static let notInUseDetail = "A model of its own answers faster: choose one in Voice, under LLM."
+    static let notInUseDetail = "A model of its own answers faster: choose one above, under LLM."
     static let notDownloaded = "Its model isn't on this Mac yet: Download and Start fetches it, then starts it."
-    static let chooseOnVoice = "Choose the voice's model in Voice, under LLM: Use This Model downloads and starts it."
+    static let chooseOnVoice = "Choose the voice's model above, under LLM: Use This Model downloads and starts it."
     static let failed = "The voice LLM's server didn't start"
 }

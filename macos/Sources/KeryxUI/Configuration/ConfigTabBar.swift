@@ -1,21 +1,22 @@
+import KeryxKit
 import SwiftUI
 
-/// Configuration's tabs, as a Settings window's toolbar shows them: a centred row of
+/// Settings' tabs, as a Settings window's toolbar shows them: a centred row of
 /// symbol-over-name buttons, the chosen one on a rounded highlight with its symbol in the
 /// accent colour. No tab is chosen while a search shows results from all of them.
 struct ConfigTabBar: View {
-    let tabs: [ConfigWording.Tab]
+    let tabs: [SettingsTab]
     /// The tab shown, or nil while a search is.
-    let selection: String?
-    let select: (String) -> Void
+    let selection: SettingsTab?
+    let select: (SettingsTab) -> Void
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(tabs) { tab in
-                let selected = tab.id == selection
-                Button { select(tab.id) } label: {
+                let selected = tab == selection
+                Button { select(tab) } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
+                        Image(systemName: tab.systemImage)
                             .font(.system(size: 17, weight: .regular))
                             .frame(height: 22)
                             .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))

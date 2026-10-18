@@ -28,24 +28,32 @@ public struct LoginItemControl {
     }
 }
 
-/// The app's own settings (Keryx's settings are its Configuration screen): which Keryx it
-/// talks to, and whether it opens at login.
-public struct AppSettingsView: View {
+extension EnvironmentValues {
+    /// The app's login item; none where there is no app to register (a test).
+    public var loginItem: LoginItemControl? {
+        get { self[LoginItemKey.self] }
+        set { self[LoginItemKey.self] = newValue }
+    }
+}
+
+private struct LoginItemKey: EnvironmentKey {
+    static var defaultValue: LoginItemControl? { nil }
+}
+
+/// The app's own settings, at the foot of Settings › General: which Keryx it talks to, and
+/// whether it opens at login.
+struct AppPreferencesSections: View {
     @Environment(AppModel.self) private var model
     @Environment(\.preferences) private var preferences
-    private let loginItem: LoginItemControl
+    @Environment(\.loginItem) private var loginItem
     /// `Preferences` is not observable, so the chosen folder is mirrored here.
     @State private var folder: String?
     @State private var login: LoginItemControl.State = .off
     @State private var loginError: String?
 
-    public init(loginItem: LoginItemControl) {
-        self.loginItem = loginItem
-    }
-
-    public var body: some View {
-        Form {
-            Section("Keryx") {
+    var body: some View {
+        Group {
+            Section("This app") {
                 Picker("Find Keryx", selection: folderChoice) {
                     Text("Automatically").tag(FolderChoice.automatic)
                     if let folder {
@@ -56,6 +64,7 @@ public struct AppSettingsView: View {
                 }
                 LabeledContent("Location") { location }
             }
+            if let loginItem {
             Section {
                 Toggle("Open at Login", isOn: loginBinding)
                 if login == .needsApproval {
@@ -71,21 +80,17 @@ public struct AppSettingsView: View {
                         .problemStyle()
                         .textSelection(.enabled)
                 }
-            } header: {
-                Text("General")
             } footer: {
                 Text(Self.loginFooter(survivesRebuilds: loginItem.survivesRebuilds))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            }
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             folder = preferences.keryxFolder
-            login = loginItem.state()
+            login = loginItem?.state() ?? .off
         }
     }
 
@@ -181,6 +186,7 @@ public struct AppSettingsView: View {
         Binding {
             login != .off
         } set: { on in
+            guard let loginItem else { return }
             do {
                 try loginItem.set(on)
                 loginError = nil

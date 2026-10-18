@@ -86,8 +86,9 @@ def run_voice(ctx: SetupContext) -> None:
     section), the key is optional and buys the assistant's web search alone.
     """
     ui, settings = ctx.ui, ctx.settings
-    if settings.voice_base_url:
-        ui.success(f"calls use your own voice server at {settings.voice_base_url}")
+    if settings.voice_mode != "openai":
+        where = settings.voice_base_url or settings.voice_here_url
+        ui.success(f"calls use your own voice server at {where}")
         if settings.openai_key or not ui.confirm(
             "Add an OpenAI key anyway, for the assistant's web search?", default=False
         ):

@@ -28,18 +28,28 @@ only those marked *yes* below, until you say otherwise with `keryx config unlock
 every setting that is a line of defence (who may call, the approval allowlist, filing
 issues in public, spending caps, deletion, the network, the debug switches). Nothing unlocks them.
 
-**In the Mac app** most settings are on the Configuration screen's seven tabs, and each
+**In the Mac app** most settings are on the Settings screen's six tabs, and each
 section below names its own:
-General, Voice, Agents, Phone, Approvals, Integrations, System.
-The voice's models and this machine's model servers are on screens of their own instead:
-the Voice screen and the Local Models screen.
-Each is the one place its settings are changed, and Configuration's search still finds
+General, Voice, Agents, Phone, Approvals, Advanced.
+The built-in tools and the accounts other services need are on screens of their own
+instead: the Tools screen and the Integrations screen.
+Each is the one place its settings are changed, and the search in Settings still finds
 them and takes you there.
 A tab opens on its *key* settings — what you set to get a first call working, or change
 from time to time, how long your calls and tasks are kept and how many tasks a day may
 run included — and keeps the rest under an *Advanced* disclosure: tuning and internals,
 such as turn-detection numbers, server addresses, ports, timeouts, per-task caps, folders,
 unit names, the log level and the debug switches.
+
+## You and your assistant
+
+In the Mac app: the General tab.
+
+| Setting | Title | In the app | Default | Service may change | What it is |
+|---|---|---|---|---|---|
+| `ASSISTANT_NAME` | Assistant name | key | `Lyra` | yes | What the assistant on the phone is called: the name it answers to and introduces itself by. Lyra and Jarvis each bring a voice of their own; any other name — letters, spaces, apostrophes and hyphens, up to 32 — speaks in `OPENAI_VOICE`, or `marin`. |
+| `CLOCK_FORMAT` | Clock format | key | `24h` | yes | How the voice prompt writes the time of day (`14:05` or `2:05 PM`), and so how the assistant tends to say it. |
+| `OWNER_NAME` | Your name | key |  | no | What the assistant calls you in the prompts it is handed; blank is "the owner". Only a name: the rest of what it knows about you is its memory. |
 
 ## Voice
 
@@ -48,11 +58,8 @@ In the Mac app: the Voice tab.
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
 | `OPENAI_API_KEY` | OpenAI API key | key | (secret) | never | OpenAI API key with Realtime access: the voice, unless `VOICE_BASE_URL` names a server of your own, and the voice model's `web_search`. |
-| `ASSISTANT_NAME` | Assistant name | key | `Lyra` | yes | What the assistant on the phone is called: the name it answers to and introduces itself by. Lyra and Jarvis each bring a voice of their own; any other name — letters, spaces, apostrophes and hyphens, up to 32 — speaks in `OPENAI_VOICE`, or `marin`. |
 | `TRANSCRIPTION_LANGUAGE` | Transcription language | key | `` | yes | The language you speak on a call, as an ISO-639-1 code (`en`, `de`, `fr`), for the call log's transcription — which `recall` and the memory read. Empty lets the transcriber guess each turn. The voice model itself hears the audio either way. |
-| `CLOCK_FORMAT` | Clock format | key | `24h` | yes | How the voice prompt writes the time of day (`14:05` or `2:05 PM`), and so how the assistant tends to say it. |
 | `VOICE_PIPELINE` | Voice pipeline | advanced |  | never | How a call's voice is built: `speech-to-speech`, one model that hears and speaks (OpenAI, or a Realtime server elsewhere), or `three-model`, speech-to-text, an LLM and text-to-speech (the voice here). Blank is the only one `VOICE_MODE` offers today; one it does not offer is refused. |
-| `OPENAI_WEB_SEARCH_MODEL` | Web search model | advanced | `gpt-6-luna` | no | Answers the voice model's own `web_search` tool, through the Responses API (the Realtime API has no hosted search tool). |
 
 ## OpenAI Realtime tuning
 
@@ -70,7 +77,7 @@ In the Mac app: the Voice tab.
 
 ## Voice models
 
-In the Mac app: the Voice screen.
+In the Mac app: the Voice tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
@@ -87,6 +94,8 @@ In the Mac app: the Voice screen.
 | `VOICE_SERVER_TTS` | Text-to-speech model | key | `kokoro` | no | How the local voice server speaks: speech-to-speech's `--tts` (`kokoro`, `qwen3`, …). |
 | `VOICE_SERVER_VOICE` | Kokoro voice | key | `af_heart` | no | The Kokoro voice the local voice server speaks in (`af_heart`, `bm_george`, …; `keryx models list` shows them). A voice server elsewhere is sent it too, once it is set. |
 | `VOICE_SERVER_ARGS` | Extra voice server flags | advanced | `` | never | More flags for `speech-to-speech serve`, as a command line — a smaller speech model (`--stt_model_name openai/whisper-base`), a TTS speed. Never a key: it is on argv. |
+| `VOICE_SERVER_PORT` | Voice server port | advanced | `8765` | no | The port the local voice server binds, on 127.0.0.1. |
+| `VOICE_LLM_SERVER_PORT` | Voice LLM server port | advanced | `8091` | no | The port the voice LLM's own llama.cpp server binds, on 127.0.0.1, with `VOICE_LLM=here`. |
 
 ## Coding agents
 
@@ -119,22 +128,30 @@ In the Mac app: the Agents tab.
 
 ## Model servers on this machine
 
-In the Mac app: the Local Models screen.
+In the Mac app: the Agents tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
 | `AGENT_SERVER_MODEL` | Agent model to serve | key |  | no | The model the local agent's llama.cpp server on this machine runs: a name from `keryx models list`, or a GGUF file's path. Blank runs none. |
 | `AGENT_SERVER_PORT` | Agent model server port | advanced | `8090` | no | The port the local agent's llama.cpp server binds, on 127.0.0.1. |
-| `VOICE_SERVER_PORT` | Voice server port | advanced | `8765` | no | The port the local voice server binds, on 127.0.0.1. |
-| `VOICE_LLM_SERVER_PORT` | Voice LLM server port | advanced | `8091` | no | The port the voice LLM's own llama.cpp server binds, on 127.0.0.1, with `VOICE_LLM=here`. |
 
-## Owner, callers and PIN
+## Projects and skills
 
-In the Mac app: the General tab.
+In the Mac app: the Agents tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
-| `OWNER_NAME` | Your name | key |  | no | What the assistant calls you in the prompts it is handed; blank is "the owner". Only a name: the rest of what it knows about you is its memory. |
+| `PROJECTS` | Other projects | key |  | no | Spoken project names for repositories outside `PROJECTS_ROOT`, as `{"name": "/path"}`. |
+| `PROJECTS_ROOT` | Projects folder | key | `~/projects` | no | Where a task with no project starts; each subdirectory is a project you can name. Never created: without it, such a task starts in `DATA_DIR/workspace`. |
+| `SKILLS_DIR` | Skills folder | advanced | `$CLAUDE_CONFIG_DIR/skills` (`~/.claude/skills`) | never | Where the Claude CLI keeps its skills; listed in the voice prompt so the assistant knows what the subagents are good at. |
+| `KERYX_CHECKOUT` | Keryx checkout | advanced |  | no | The Keryx repository on this machine, which a subagent reads when it reports a problem with Keryx. Unset: the checkout Keryx runs from, when it runs from one. |
+
+## Callers and PIN
+
+In the Mac app: the Phone tab.
+
+| Setting | Title | In the app | Default | Service may change | What it is |
+|---|---|---|---|---|---|
 | `ALLOWED_CALLERS` | Your phone numbers | key |  | never | Your phone numbers in E.164 (`+15551234567`), comma-separated. Every other caller is refused. This is the handsets one person picks up, not a guest list: a call Keryx places to any of them reached you. |
 | `OWNER_NUMBER` | Number to ring first | key |  | never | Which of your numbers Keryx rings first; blank is the first of `ALLOWED_CALLERS`. |
 | `KERYX_PIN` | Phone PIN | key | (secret) | never | The phone PIN: 6 to 8 digits, asked for before anything is dispatched from a call. Not kept in the configuration files: it lives in `KERYX_HOME/pin`, written once by `keryx setup` or by the first call, and this variable, set in the environment, overrides that file. With no PIN anywhere nothing of yours is read out on the phone and every dispatch is refused. |
@@ -158,41 +175,6 @@ In the Mac app: the Phone tab.
 | `HOST` | Phone server address | advanced | `127.0.0.1` | never | The address the phone server binds. |
 | `PORT` | Phone server port | advanced | `8080` | never | The port the phone server binds. |
 
-## Google
-
-In the Mac app: the Integrations tab.
-
-| Setting | Title | In the app | Default | Service may change | What it is |
-|---|---|---|---|---|---|
-| `GOOGLE_OAUTH_CLIENT_ID` | OAuth client ID | key |  | no | The Google OAuth client id. Blank: read from `GOOGLE_CLIENT_SECRETS_FILE`. |
-| `GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret | key | (secret) | never | The Google OAuth client secret, with the id above. |
-| `GOOGLE_CLIENT_SECRETS_FILE` | OAuth client file | advanced |  | no | The OAuth client JSON the Google Cloud console downloads (desktop or web shape). Blank: `KERYX_HOME/google_client_secret.json`, where `keryx setup` puts it. |
-| `USER_GOOGLE_EMAIL` | Google account | key |  | no | The Google account agents act as; `keryx setup` fills it in from the sign-in. |
-| `GOOGLE_WORKSPACE_MCP` | Workspace MCP server | key | `false` | no | Give every subagent the workspace-mcp server (send mail, manage the calendar). Needed for Codex, which has no claude.ai connectors; Claude already has them. |
-
-## Plugin credentials
-
-In the Mac app: the Integrations tab.
-
-| Setting | Title | In the app | Default | Service may change | What it is |
-|---|---|---|---|---|---|
-| `SLACK_BOT_TOKEN` | Slack bot token | key | (secret) | never | The bot token the `send_to_slack` plugin posts with (and the PIN-lockout alert). |
-| `OPENAI_ADMIN_KEY` | OpenAI admin key | key | (secret) | never | An OpenAI *admin* key for the `check_billing` plugin; the ordinary key gets a 401 on the costs endpoint. |
-| `ANTHROPIC_ADMIN_KEY` | Anthropic admin key | key | (secret) | never | An `sk-ant-admin…` key, for what the subagents have cost (`check_billing`). |
-
-## Projects and skills
-
-In the Mac app: the Integrations tab.
-
-| Setting | Title | In the app | Default | Service may change | What it is |
-|---|---|---|---|---|---|
-| `PROJECTS` | Other projects | key |  | no | Spoken project names for repositories outside `PROJECTS_ROOT`, as `{"name": "/path"}`. |
-| `PROJECTS_ROOT` | Projects folder | key | `~/projects` | no | Where a task with no project starts; each subdirectory is a project you can name. Never created: without it, such a task starts in `DATA_DIR/workspace`. |
-| `SKILLS_DIR` | Skills folder | advanced | `$CLAUDE_CONFIG_DIR/skills` (`~/.claude/skills`) | never | Where the Claude CLI keeps its skills; listed in the voice prompt so the assistant knows what the subagents are good at. |
-| `KERYX_CHECKOUT` | Keryx checkout | advanced |  | no | The Keryx repository on this machine, which a subagent reads when it reports a problem with Keryx. Unset: the checkout Keryx runs from, when it runs from one. |
-| `ISSUE_REPORTING` | GitHub issue reports | key | `false` | never | Whether a bug or a feature request for Keryx, said on a call, may be filed as a GitHub issue by a subagent, with `gh`. `keryx setup` asks; only you can turn it on. |
-| `ISSUE_REPO` | Issue repository | advanced | `wak31415/keryx` | never | The GitHub repository (`owner/name`) those issues are filed on. |
-
 ## The approval bridge
 
 In the Mac app: the Approvals tab.
@@ -207,9 +189,48 @@ In the Mac app: the Approvals tab.
 | `APPROVAL_BASH_ALLOW` | Allowed commands | advanced | `git push,git commit` | never | The only shell commands a keypad digit may ever run, matched word for word; only `git push` and `git commit` may carry arguments (`keryx/approvals/policy.py`). This allowlist is the primary control: widening it widens exactly what a phone keypad can execute. |
 | `APPROVAL_ROOTS` | Writable folders | advanced |  | never | Where a file may be written by phone approval; blank is `PROJECTS_ROOT` plus every project in `PROJECTS`. |
 
+## Built-in tools
+
+In the Mac app: the Tools screen.
+
+| Setting | Title | In the app | Default | Service may change | What it is |
+|---|---|---|---|---|---|
+| `OPENAI_WEB_SEARCH_MODEL` | Web search model | key | `gpt-6-luna` | no | Answers the voice model's own `web_search` tool, through the Responses API (the Realtime API has no hosted search tool). |
+
+## Google
+
+In the Mac app: the Integrations screen.
+
+| Setting | Title | In the app | Default | Service may change | What it is |
+|---|---|---|---|---|---|
+| `GOOGLE_OAUTH_CLIENT_ID` | OAuth client ID | key |  | no | The Google OAuth client id. Blank: read from `GOOGLE_CLIENT_SECRETS_FILE`. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret | key | (secret) | never | The Google OAuth client secret, with the id above. |
+| `GOOGLE_CLIENT_SECRETS_FILE` | OAuth client file | advanced |  | no | The OAuth client JSON the Google Cloud console downloads (desktop or web shape). Blank: `KERYX_HOME/google_client_secret.json`, where `keryx setup` puts it. |
+| `USER_GOOGLE_EMAIL` | Google account | key |  | no | The Google account agents act as; `keryx setup` fills it in from the sign-in. |
+| `GOOGLE_WORKSPACE_MCP` | Workspace MCP server | key | `false` | no | Give every subagent the workspace-mcp server (send mail, manage the calendar). Needed for Codex, which has no claude.ai connectors; Claude already has them. |
+
+## Accounts for the add-ons
+
+In the Mac app: the Integrations screen.
+
+| Setting | Title | In the app | Default | Service may change | What it is |
+|---|---|---|---|---|---|
+| `SLACK_BOT_TOKEN` | Slack bot token | key | (secret) | never | The bot token the `send_to_slack` plugin posts with (and the PIN-lockout alert). |
+| `OPENAI_ADMIN_KEY` | OpenAI admin key | key | (secret) | never | An OpenAI *admin* key for the `check_billing` plugin; the ordinary key gets a 401 on the costs endpoint. |
+| `ANTHROPIC_ADMIN_KEY` | Anthropic admin key | key | (secret) | never | An `sk-ant-admin…` key, for what the subagents have cost (`check_billing`). |
+
+## Issue reports
+
+In the Mac app: the Integrations screen.
+
+| Setting | Title | In the app | Default | Service may change | What it is |
+|---|---|---|---|---|---|
+| `ISSUE_REPORTING` | GitHub issue reports | key | `false` | never | Whether a bug or a feature request for Keryx, said on a call, may be filed as a GitHub issue by a subagent, with `gh`. `keryx setup` asks; only you can turn it on. |
+| `ISSUE_REPO` | Issue repository | advanced | `wak31415/keryx` | never | The GitHub repository (`owner/name`) those issues are filed on. |
+
 ## Limits and retention
 
-In the Mac app: the System tab.
+In the Mac app: the Advanced tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
@@ -224,7 +245,7 @@ In the Mac app: the System tab.
 
 ## Service, storage and logging
 
-In the Mac app: the System tab.
+In the Mac app: the Advanced tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
@@ -238,7 +259,7 @@ In the Mac app: the System tab.
 
 ## Development switches
 
-In the Mac app: the System tab.
+In the Mac app: the Advanced tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|

@@ -19,15 +19,15 @@ public final class AppModel {
 
         /// What `.all` leaves out, each read by the screen that shows it: the reads that ask
         /// Twilio (the account's numbers, where the number's webhooks point) and the tunnel,
-        /// which asks `PUBLIC_HOST` — the Phone section's (`refreshPhone`) — and the ssh hosts,
-        /// Plugins'. So a refresh elsewhere never reaches outside this Mac for them.
+        /// which asks `PUBLIC_HOST` — Settings › Phone's (`refreshPhone`) — and the ssh hosts,
+        /// Tools'. So a refresh elsewhere never reaches outside this Mac for them.
         public static let onlyWhenShown: Set<Part> = [.phoneNumbers, .phoneWebhooks, .phoneTunnel, .sshHosts]
 
-        /// What `onlyWhenShown` reads, while `item` shows: the section's own.
-        static func shown(with item: SidebarItem) -> [Part] {
-            switch item {
-            case .phone: [.phoneNumbers, .phoneWebhooks, .phoneTunnel]
-            case .plugins: [.sshHosts]
+        /// What `onlyWhenShown` reads, while `item` (on `tab`, for Settings) shows: its own.
+        static func shown(with item: SidebarItem, tab: SettingsTab) -> [Part] {
+            switch (item, tab) {
+            case (.settings, .phone): [.phoneNumbers, .phoneWebhooks, .phoneTunnel]
+            case (.tools, _): [.sshHosts]
             default: []
             }
         }
@@ -66,7 +66,14 @@ public final class AppModel {
     public package(set) var tasks: Loadable<[TaskItem]> = .idle
     public package(set) var usage: Loadable<UsageReport> = .idle
     public package(set) var models: Loadable<ModelsReport> = .idle
-    public package(set) var config: Loadable<[ConfigRow]> = .idle
+    public package(set) var config: Loadable<[ConfigRow]> = .idle {
+        didSet {
+            // Remembered for Settings › Agents' Cloud, however the cloud agent was chosen.
+            if let backend = configText("AGENT_BACKEND"), AgentChoice.cloud.contains(backend) {
+                preferences.lastCloudAgent = backend
+            }
+        }
+    }
     public package(set) var approvals: Loadable<ApprovalsReport> = .idle
     public package(set) var memory: Loadable<MemoryDocument> = .idle
     public package(set) var voice: Loadable<VoiceStatus> = .idle
@@ -96,6 +103,11 @@ public final class AppModel {
         // spring open later.
         didSet { if let requested, requested.destination != selection { self.requested = nil } }
     }
+    /// The Settings tab shown, kept while another section is.
+    public var settingsTab: SettingsTab = .general
+    /// The setting asked for by its key (`AppRequest.setting`), on whichever tab draws it:
+    /// shown — its branch, its Advanced disclosure — scrolled to, and marked a moment.
+    public var settingsFocus: String?
     /// What another window (the setup wizard) asked the main window to do, until the
     /// screen that does it says so (`request(_:)`, `didHandle(_:)`) or another section is
     /// chosen.
@@ -185,7 +197,7 @@ public final class AppModel {
             case .voice: "the voice is being changed"
             case .model: "a model is being chosen"
             case .setupStep: "a setup step is being recorded"
-            case .plugin: "a plugin is being changed"
+            case .plugin: "an add-on is being changed"
             case .signOut: "an account is being signed out"
             case .modelServerStop: "the model server is being stopped"
             case .restart: "Keryx is being restarted"
@@ -454,7 +466,7 @@ public final class AppModel {
     /// What Refresh (the toolbar's, and ⌘R) reads: `.all`, and what `.all` leaves out that
     /// the section showing reads (the Phone's Twilio and tunnel reads, Plugins' ssh hosts).
     public func refreshShown() async {
-        await refresh(Part.everyday + Part.shown(with: selection))
+        await refresh(Part.everyday + Part.shown(with: selection, tab: settingsTab))
     }
 
     /// Reads what `key` may be set to. A list already read is kept unless `force` (a menu
@@ -587,6 +599,38 @@ public final class AppModel {
 
     // MARK: - Writing
 
+    /// Gives the work to `agent` (`claude`, `codex`, `local`): `AGENT_BACKEND`, with the agent
+    /// added to `AGENTS_ENABLED` first when it is not there (Keryx refuses a default agent
+    /// that is not enabled). Nothing else is written, so every agent's sign-in, keys and
+    /// model stay as they were for the way back.
+    public func useAgent(_ agent: String) async -> KeryxError? {
+        let listed: [String] = if case let .array(items)? = config.value?.first(where: { $0.key == "AGENTS_ENABLED" })?.value {
+            items.map(\.displayText)
+        } else { [] }
+        if let enabled = AgentChoice.enabled(listed, adding: agent, default: configText("AGENT_BACKEND") ?? "claude"),
+           let error = await set(key: "AGENTS_ENABLED", to: enabled.joined(separator: ",")) {
+            return error
+        }
+        return await set(key: "AGENT_BACKEND", to: agent)
+    }
+
+    /// The cloud agent last in use, as remembered.
+    public var lastCloudAgent: String? { preferences.lastCloudAgent }
+
+    /// The cloud agent Cloud offers: the one in use, else the last one used, else the first
+    /// of `signedIn` (Claude, Codex, in that order), else Claude.
+    public func cloudAgent(signedIn: [String]) -> String {
+        if let backend = configText("AGENT_BACKEND"), AgentChoice.cloud.contains(backend) { return backend }
+        return lastCloudAgent ?? AgentChoice.cloud.first(where: signedIn.contains) ?? "claude"
+    }
+
+    /// A plain setting's value as text, once the settings are read.
+    private func configText(_ key: String) -> String? {
+        guard let value = config.value?.first(where: { $0.key == key })?.value else { return nil }
+        let text = value.displayText
+        return text.isEmpty ? nil : text
+    }
+
     /// Sets a plain setting.
     public func set(_ row: ConfigRow, to value: String) async -> KeryxError? {
         await set(key: row.key, to: value)
@@ -621,6 +665,13 @@ public final class AppModel {
     public func unset(keys: [String]) async -> KeryxError? {
         guard !keys.isEmpty else { return nil }
         return await writeSetting { try await $0.unset(keys: keys) }
+    }
+
+    /// Makes Keryx's secret files owner-only (`doctor --fix`), then reads the doctor again.
+    public func fixPermissions() async -> KeryxError? {
+        if let error = await perform({ try await $0.fixPermissions() }, writing: .setting) { return error }
+        await refresh(.doctor)
+        return nil
     }
 
     /// Turns the approval calls on or off (the kill switch; no restart needed).
@@ -720,7 +771,14 @@ public final class AppModel {
     /// later request replaces one not yet answered.
     public func request(_ request: AppRequest) {
         selection = request.destination
+        if let tab = request.settingsTab ?? settingsTab(of: request) { settingsTab = tab }
         requested = request
+    }
+
+    /// The tab a `.setting` request's row is on, as the settings read say.
+    private func settingsTab(of request: AppRequest) -> SettingsTab? {
+        guard case let .setting(key) = request else { return nil }
+        return config.value?.first { $0.key == key }?.tab.flatMap(SettingsTab.init(rawValue:))
     }
 
     /// The screen has answered `request` (or will not): it is no longer pending. A different

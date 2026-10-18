@@ -22,7 +22,7 @@ import KeryxKit
         switch mode {
         case .openai: "OpenAI Realtime"
         case .here: "This Mac"
-        case .server: "A Server Elsewhere"
+        case .server: "Another Computer"
         }
     }
 
@@ -42,10 +42,21 @@ import KeryxKit
         return detail(chosen) + " Nothing changes until you choose \(primary(chosen)): \(title(inUse)) stays in use."
     }
 
+    /// The Cloud | Local control's segment, marked when its branch is in use.
+    static func branch(local: Bool, inUse: VoiceMode?) -> String {
+        let title = local ? "Local" : "Cloud"
+        return inUse.map { $0.isLocal == local } == true ? title + " · In Use" : title
+    }
+
+    /// Local's This Mac | Another Computer choice, marked when it is in use.
+    static func place(_ mode: VoiceMode, inUse: VoiceMode?) -> String {
+        mode == inUse ? title(mode) + " · In Use" : title(mode)
+    }
+
     /// The button that saves a mode.
     static func primary(_ mode: VoiceMode) -> String {
         switch mode {
-        case .openai: "Use OpenAI Realtime"
+        case .openai: "Use Cloud Voice"
         case .here: "Set Up"
         case .server: "Check and Use"
         }
@@ -119,7 +130,7 @@ import KeryxKit
     /// Why This Mac needs a local model first, and where to get the one recommended for it.
     static func needsModelDetail(recommended: CatalogModel?) -> String {
         let why = "This Mac's voice puts its words together with a local model."
-        guard let recommended else { return why + " Download one in Local Models and choose Use This Model." }
+        guard let recommended else { return why + " Download one in Settings › Agents › Local and choose Use This Model." }
         if recommended.downloaded {
             return why + " \(recommended.title), recommended for this Mac, is downloaded: choose Use This Model."
         }
@@ -128,7 +139,7 @@ import KeryxKit
 
     /// The button that shows the model to choose.
     static func needsModelButton(recommended: CatalogModel?) -> String {
-        recommended == nil ? "Go to Local Models" : "Show Recommended Model"
+        recommended == nil ? "Choose a Local Model" : "Show Recommended Model"
     }
 
     /// The words model's server, under its name: whether it answers, and that Set Up starts
@@ -206,8 +217,13 @@ import KeryxKit
     static let liveCallDetail = "Setting it up restarts the voice server, which would cut the call off. "
         + "Try again when it ends."
 
-    static let serverStartingElsewhere = "The model server is starting in Local Models"
-    static let speechDownloading = "The speech models are downloading in Local Models"
+    static let serverStartingElsewhere = "The model server is starting, in Settings › Agents › Local"
+    static let speechDownloading = "The speech models are downloading, below"
     static let keyFootnote = "Sent to Keryx when you choose Check and Use, and stored privately on this Mac; "
         + "never shown again."
+}
+
+extension VoiceMode {
+    /// Settings › Voice's Local branch: a voice server on this Mac or another computer.
+    var isLocal: Bool { self != .openai }
 }

@@ -1,27 +1,28 @@
 import Foundation
 import KeryxKit
 
-/// Where Local Models can be asked to scroll to and mark (`AppModel.modelsSpotlight`),
-/// besides a catalog model by its name.
+/// Where the Local branches of Settings › Voice and Agents can be asked to scroll to and
+/// mark (`AppModel.modelsSpotlight`), besides a catalog model by its name.
 enum ModelsAnchor {
     static let modelServer = "model-server"
     static let voiceModels = "voice-models"
     /// The voice LLM's own server.
     static let voiceLLMServer = "voice-llm-server"
-    /// The Advanced disclosure: the model servers' ports.
-    static let advanced = "models-advanced"
+    /// This Mac's voice sections, on Settings › Voice.
+    static let voice: Set<String> = [voiceModels, voiceLLMServer]
 }
 
 extension AppModel {
-    /// Local Models, scrolled to `anchor` (a catalog model's name, or a `ModelsAnchor`) and
-    /// marked a moment.
+    /// Settings › Voice or Agents, Local, scrolled to `anchor` (a catalog model's name, or a
+    /// `ModelsAnchor`) and marked a moment: the voice's own sections on Voice, the rest on
+    /// Agents.
     func show(inModels anchor: String) {
         modelsSpotlight = anchor
-        selection = .models
+        request(.local(ModelsAnchor.voice.contains(anchor) ? .voice : .agents))
     }
 
-    /// Local Models, at the model recommended for this Mac — or at its first model, when the
-    /// catalog has not been read.
+    /// Settings › Agents, Local, at the model recommended for this Mac — or at its first
+    /// model, when the catalog has not been read.
     func showRecommendedModel() {
         let models = self.models.value?.models ?? []
         let recommended = models.first { $0.recommended } ?? ModelsOrder.sorted(models).first
@@ -117,10 +118,7 @@ enum LocalRefusal: Equatable {
         ready ? "Downloaded" : "Not downloaded"
     }
 
-    static let speechModelsNote = "Set Up in Voice downloads them too, or download them now."
-
-    /// The local agent's one editor is Configuration's Agents tab.
-    static let changeOnAgents = "Change in Agents ›"
+    static let speechModelsNote = "Set Up downloads them too, or download them now."
 
     static let serverFailed = "The model server didn't start"
     static let downloadFailed = "The speech models didn't download"

@@ -95,6 +95,11 @@ struct PluginCard: View {
                             model.selection = .integrations
                         }
                     }
+                } else if let account = PluginsWording.connectedAccount(plugin, integrations: model.integrations.value) {
+                    // The account it reads, connected: the way to its card.
+                    Button(account) { model.selection = .integrations }
+                        .buttonStyle(.link)
+                        .help("Show in Integrations")
                 }
             }
         } label: {

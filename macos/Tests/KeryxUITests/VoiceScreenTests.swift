@@ -90,10 +90,10 @@ import KeryxPreview
     // MARK: - Voice
 
     @Test func theModesHaveTheirNames() {
-        #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "A Server Elsewhere"])
+        #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "Another Computer"])
         #expect(VoiceWording.sectionTitle("Lyra") == "How Lyra Speaks")
         #expect(VoiceWording.sectionTitle(nil) == "How the Assistant Speaks")
-        #expect(VoiceMode.allCases.map(VoiceWording.primary) == ["Use OpenAI Realtime", "Set Up", "Check and Use"])
+        #expect(VoiceMode.allCases.map(VoiceWording.primary) == ["Use Cloud Voice", "Set Up", "Check and Use"])
     }
 
     @Test func theFooterSaysWhatIsInUseUntilAnotherIsSaved() {
@@ -101,6 +101,39 @@ import KeryxPreview
         let other = VoiceWording.footer(chosen: .server, inUse: .openai)
         #expect(other.contains("Nothing changes until you choose Check and Use"))
         #expect(other.contains("OpenAI Realtime stays in use"))
+    }
+
+    /// Cloud is OpenAI; Local is This Mac or another computer. The control only shows a
+    /// branch, and the one in use says so.
+    @Test func cloudOrLocalIsReadFromTheMode() {
+        #expect(!VoiceMode.openai.isLocal && VoiceMode.here.isLocal && VoiceMode.server.isLocal)
+        #expect(VoiceWording.branch(local: false, inUse: .openai) == "Cloud · In Use")
+        #expect(VoiceWording.branch(local: true, inUse: .openai) == "Local")
+        #expect(VoiceWording.branch(local: true, inUse: .server) == "Local · In Use")
+        #expect(VoiceWording.branch(local: false, inUse: nil) == "Cloud")
+        #expect(VoiceWording.place(.here, inUse: .here) == "This Mac · In Use")
+        #expect(VoiceWording.place(.server, inUse: .here) == "Another Computer")
+        // Switching to Local opens on the local way in use, else This Mac.
+        #expect(VoiceView.local(inUse: .server) == .server)
+        #expect(VoiceView.local(inUse: .openai) == .here)
+        #expect(VoiceView.local(inUse: nil) == .here)
+    }
+
+    /// Every key setting of the Voice tab has its editor on this view.
+    @Test func theVoiceTabShowsEveryKeySettingOfItsOwn() {
+        let shown = PreviewData.config.filter { $0.tab == SettingsTab.voice.rawValue && !$0.advanced }.map(\.key)
+        #expect(!shown.isEmpty)
+        #expect(Set(shown).subtracting(VoiceView.keys).sorted() == [])
+    }
+
+    @Test func theVoicesLocalPlacesOpenOnVoiceAndTheRestOnAgents() {
+        let model = AppModel.preview()
+        model.show(inModels: ModelsAnchor.voiceModels)
+        #expect((model.settingsTab, model.requested) == (.voice, .local(.voice)))
+        model.show(inModels: ModelsAnchor.voiceLLMServer)
+        #expect(model.settingsTab == .voice)
+        model.show(inModels: ModelsAnchor.modelServer)
+        #expect((model.settingsTab, model.requested) == (.agents, .local(.agents)))
     }
 
     @Test func thisMacSaysWhatItsServerIsDoing() {
@@ -136,9 +169,9 @@ import KeryxPreview
                    "voice-here-chain-voice", "voice-here-chain-failed", "voice-here-server-refused", "voice-here-ollama-down",
                    "voice-here-elsewhere-down", "voice-here-server-starting-in-models", "voice-here-stopping", "voice-here-failed", "voice-here-refused", "voice-here-finished",
                    "voice-here-needs-model", "voice-server", "voice-server-picked", "voice-server-stored-key", "voice-server-removing-key", "voice-server-saved-warning",
-                   "voice-server-problem", "voice-error", "window-voice",
-                   "configuration-model-menus", "configuration-options-unavailable", "configuration-other-sheet",
-                   "models-agent-menu-fallback"] {
+                   "voice-server-problem", "voice-error", "window-settings-voice",
+                   "settings-model-menus", "settings-options-unavailable", "settings-other-sheet",
+                   "agents-local-agent-menu-fallback"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -191,5 +224,31 @@ import KeryxPreview
         #expect(MenuTracking.isPopUpMenu(popUp.menu!, in: [window]))
         #expect(!MenuTracking.isPopUpMenu(NSMenu(title: "Keryx"), in: [window]))
         #expect(!MenuTracking.isPopUpMenu(popUp.menu!, in: []))
+    }
+
+    /// The wizard's Set Up Voice on This Mac always opens This Mac; Local opens the local
+    /// way in use. Only the first asks the Set Up question.
+    @Test func setUpOnThisMacIsThisMacAndLocalIsTheWayInUse() {
+        #expect(VoiceView.picked(for: .setUpVoiceHere, inUse: .server) == .here)
+        #expect(VoiceView.picked(for: .local(.voice), inUse: .server) == .server)
+        #expect(VoiceView.picked(for: .local(.voice), inUse: .openai) == .here)
+        #expect(VoiceView.asksSetUp(.setUpVoiceHere))
+        #expect(!VoiceView.asksSetUp(.local(.voice)))
+    }
+
+    /// A setting asked for by its key opens the way it belongs to.
+    @Test func aSettingOpensItsWay() {
+        #expect(VoiceView.mode(focusing: "OPENAI_REALTIME_MODEL") == .openai)
+        #expect(VoiceView.mode(focusing: "VOICE_SERVER_STT") == .here)
+        #expect(VoiceView.mode(focusing: "VOICE_LLM_API_KEY") == .here)
+        #expect(VoiceView.mode(focusing: "VOICE_BASE_URL") == .server)
+        #expect(VoiceView.mode(focusing: "VAD_THRESHOLD") == nil, "Advanced is on every way")
+    }
+
+    /// Back on OpenAI, a server elsewhere keeps its address: Another Computer offers it again.
+    @Test func anotherComputerOffersTheAddressKept() {
+        #expect(ServerSection.initialAddress("http://gpu-box:8765/v1") == "http://gpu-box:8765/v1")
+        #expect(ServerSection.initialAddress("http://127.0.0.1:8765/v1") == nil, "this Mac's own")
+        #expect(ServerSection.initialAddress(nil) == nil)
     }
 }

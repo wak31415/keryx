@@ -3,76 +3,70 @@ import KeryxUI
 import SwiftUI
 
 extension ScreenCatalog {
-    /// The Local Models screen: a Mac with a model in use and others to download, a
-    /// download under way and one that failed, the Use This Model sheet before and after,
-    /// a Mac with no local agent yet, the model server stopped, starting (llama.cpp
-    /// downloading, then loading), stopping, failed and refused, the speech models
-    /// downloading, failed and downloaded, the recommended model shown from Voice, the
-    /// Advanced ports open, a list that failed to load, and the whole window around it.
-    @MainActor static var modelsEntries: [Entry] {
+    /// Settings › Agents, Local, on this Mac: a Mac with a model in use and others to
+    /// download, a download under way and one that failed, a Mac with no local agent yet,
+    /// the model server stopped, starting (llama.cpp downloading, then loading), stopping,
+    /// failed and refused, the recommended model shown, a list that failed to load, and the
+    /// whole window around it; and on Settings › Voice, This Mac, the speech models
+    /// downloading, failed and downloaded, and the voice LLM's own server.
+    @MainActor static var localEntries: [Entry] {
         let screen = CGSize(width: 720, height: 900)
         // Tall enough for every section down to the catalog's first rows.
         let whole = CGSize(width: 720, height: 1340)
         return [
-            Entry("models-populated", size: screen) {
-                ModelsView().environment(AppModel.preview())
+            Entry("agents-local-populated", size: screen) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview())
             },
-            Entry("models-downloading", size: CGSize(width: 720, height: 760)) {
-                ModelsView().environment(downloading(.holding(done: 4_200_000_000, total: 7_100_000_000)))
+            Entry("agents-local-downloading", size: CGSize(width: 720, height: 760)) {
+                AgentsView(local: true, place: .thisMac).environment(downloading(.holding(done: 4_200_000_000, total: 7_100_000_000)))
             },
-            Entry("models-stopping", size: CGSize(width: 720, height: 760)) {
-                ModelsView().environment(stopping)
+            Entry("agents-local-stopping", size: CGSize(width: 720, height: 760)) {
+                AgentsView(local: true, place: .thisMac).environment(stopping)
             },
-            Entry("models-stale-server", size: CGSize(width: 720, height: 560)) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(models: .success(staleServer))))
+            Entry("agents-local-stale-server", size: CGSize(width: 720, height: 560)) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(models: .success(staleServer))))
             },
-            Entry("models-download-failed", size: CGSize(width: 720, height: 760)) {
-                ModelsView().environment(downloading(.events([
+            Entry("agents-local-download-failed", size: CGSize(width: 720, height: 760)) {
+                AgentsView(local: true, place: .thisMac).environment(downloading(.events([
                     .progress(done: 1_300_000_000, total: 7_100_000_000),
                     .error("The connection to huggingface.co was lost. Try again to pick up where it stopped."),
                 ])))
             },
-            Entry("models-agent-menu-fallback", size: CGSize(width: 720, height: 560)) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(
+            Entry("agents-local-agent-menu-fallback", size: CGSize(width: 720, height: 560)) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(
                     options: ["LOCAL_AGENT_MODEL": .success(serverDown)])))
             },
-            Entry("models-use-sheet", size: CGSize(width: 440, height: 176)) {
-                UseModelSheet(entry: gptOss20b).environment(AppModel.preview())
-            },
-            Entry("models-use-sheet-chosen", size: CGSize(width: 440, height: 176)) {
-                UseModelSheet(entry: gptOss20b, stage: .chosen).environment(chosenModel)
-            },
-            Entry("models-empty-servers", size: CGSize(width: 720, height: 700)) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(
+            Entry("agents-local-empty-servers", size: CGSize(width: 720, height: 700)) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(
                     models: .success(PreviewData.modelsEmptyServers))))
             },
-            Entry("models-server-down", size: whole) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(models: .success(modelServerDown),
+            Entry("agents-local-server-down", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(models: .success(modelServerDown),
                                                                                  options: serverDownOptions)))
             },
-            Entry("models-no-llama", size: whole) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(models: .success(noLlama),
+            Entry("agents-local-no-llama", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(models: .success(noLlama),
                                                                                  options: serverDownOptions)))
             },
-            Entry("models-server-installing", size: whole) {
+            Entry("agents-local-server-installing", size: whole) {
                 // No Homebrew: llama.cpp's release build, downloaded with its size known.
-                ModelsView().environment(startingServer(.holding([
+                AgentsView(local: true, place: .thisMac).environment(startingServer(.holding([
                     .step(step: "runtime", message: "Installing llama.cpp build b11399, from its releases"),
                     .progress(step: "runtime", done: 9_437_184, total: 31_457_280),
                 ]), report: noLlama))
             },
-            Entry("models-server-loading", size: whole) {
-                ModelsView().environment(startingServer(.holding([
+            Entry("agents-local-server-loading", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment(startingServer(.holding([
                     .step(step: "runtime", message: "llama.cpp: /opt/homebrew/bin/llama-server"),
                     .step(step: "unit", message: "Installing the model server's service"),
                     .step(step: "start", message: "Loading the model into llama.cpp at http://127.0.0.1:8090/v1"),
                 ])))
             },
-            Entry("models-server-stopping", size: whole) {
-                ModelsView().environment(stoppingServer)
+            Entry("agents-local-server-stopping", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment(stoppingServer)
             },
-            Entry("models-server-failed", size: whole) {
-                ModelsView().environment(startingServer(.events([
+            Entry("agents-local-server-failed", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment(startingServer(.events([
                     .step(step: "runtime", message: "llama.cpp is installed.", detail: "/opt/homebrew/bin/llama-server"),
                     .step(step: "unit", message: "Installing the model server's service"),
                     .step(step: "start", message: "Loading the model into llama.cpp at http://127.0.0.1:8090/v1"),
@@ -81,36 +75,36 @@ extension ScreenCatalog {
                                              + "its log: /Users/you/.local/state/keryx/logs/keryx-llm.err.log")),
                 ])))
             },
-            Entry("models-server-refused", size: whole) {
-                ModelsView().environment(startingServer(.events(
+            Entry("agents-local-server-refused", size: whole) {
+                AgentsView(local: true, place: .thisMac).environment(startingServer(.events(
                     PreviewData.modelsStartRefusedLines.compactMap(StreamEvent<ModelServerStarted>.parse))))
             },
-            Entry("models-voice-downloading", size: whole) {
-                ModelsView().environment(downloadingVoice(.holding([
+            Entry("voice-local-downloading", size: whole) {
+                VoiceView(mode: .here).environment(downloadingVoice(.holding([
                     .step(step: "download", message: "Downloading the voice's speech models into the Hugging Face "
                         + "cache: parakeet-tdt to hear, kokoro to speak"),
                     .progress(step: "download", done: 1_363_148_800, total: 2_726_297_600),
                 ])))
             },
-            Entry("models-voice-download-failed", size: whole) {
-                ModelsView().environment(downloadingVoice(.events([
+            Entry("voice-local-download-failed", size: whole) {
+                VoiceView(mode: .here).environment(downloadingVoice(.events([
                     .step(step: "download", message: "Downloading the voice's speech models"),
                     .error(StreamFailure("The voice's speech models could not be downloaded.",
                                          detail: "the connection to huggingface.co was lost")),
                 ])))
             },
-            Entry("models-voice-ready", size: whole) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(voice: .success(PreviewData.voiceHere))))
+            Entry("voice-local-ready", size: whole) {
+                VoiceView(mode: .here).environment(AppModel.preview(client: PreviewClient(voice: .success(PreviewData.voiceHere))))
             },
-            Entry("models-voice-models-shown", size: screen) {
-                ModelsView().environment({
+            Entry("voice-local-models-shown", size: screen) {
+                VoiceView(mode: .here).environment({
                     let model = AppModel.preview()
                     model.modelsSpotlight = "voice-models"
                     return model
                 }())
             },
-            Entry("models-recommended-shown", size: screen) {
-                ModelsView().environment({
+            Entry("agents-local-recommended-shown", size: screen) {
+                AgentsView(local: true, place: .thisMac).environment({
                     let model = AppModel.preview(client: PreviewClient(models: .success(noAgent),
                                                                        options: serverDownOptions))
                     model.modelsSpotlight = "qwen3-coder-30b-a3b"
@@ -121,12 +115,12 @@ extension ScreenCatalog {
             // all three, over what this Mac gives models), starting, refused for want of a
             // model, a model of its own being chosen from Use This Model; and the sheet's
             // question.
-            Entry("models-voice-llm-running", size: whole) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(
+            Entry("voice-local-llm-running", size: whole) {
+                VoiceView(mode: .here).environment(AppModel.preview(client: PreviewClient(
                     models: .success(ownLLM), voice: .success(PreviewData.voiceOwnLLM), service: .success(voiceLLMUnit))))
             },
-            Entry("models-voice-llm-starting", size: whole) {
-                ModelsView().environment({
+            Entry("voice-local-llm-starting", size: whole) {
+                VoiceView(mode: .here).environment({
                     let model = AppModel.preview(client: PreviewClient(
                         models: .success(ownLLM), voice: .success(voiceLLMDown), service: .success(voiceLLMUnit),
                         voiceLLMServer: .holding(Array(PreviewData.voiceLLMServerStartLines.prefix(3)
@@ -135,8 +129,8 @@ extension ScreenCatalog {
                     return model
                 }())
             },
-            Entry("models-voice-llm-refused", size: whole) {
-                ModelsView().environment({
+            Entry("voice-local-llm-refused", size: whole) {
+                VoiceView(mode: .here).environment({
                     let model = AppModel.preview(client: PreviewClient(
                         models: .success(ownLLM), voice: .success(voiceLLMDown), service: .success(voiceLLMUnit),
                         voiceLLMServer: .events(PreviewData.voiceLLMServerRefusedLines.compactMap(ModelServerEvent.parse))))
@@ -144,26 +138,23 @@ extension ScreenCatalog {
                     return model
                 }())
             },
-            Entry("models-voice-llm-choosing", size: whole) {
-                ModelsView().environment({
+            Entry("voice-local-llm-choosing", size: whole) {
+                VoiceView(mode: .here).environment({
                     let model = AppModel.preview(client: PreviewClient(voiceLLM: .holding(Array(
                         PreviewData.voiceLLMHereLines.prefix(5).compactMap(VoiceLLMEvent.parse)))))
                     model.chooseVoiceLLM(.here(model: "qwen3.5-4b"))
                     return model
                 }())
             },
-            Entry("models-use-sheet-voice", size: CGSize(width: 440, height: 210)) {
-                UseModelSheet(entry: gptOss20b, purpose: .voice).environment(AppModel.preview())
-            },
             // The whole screen: Advanced is at its foot, under the catalog.
-            Entry("models-advanced", size: CGSize(width: 720, height: 1800)) {
-                ModelsView(advancedOpen: true).environment(AppModel.preview())
+            Entry("agents-local-advanced", size: CGSize(width: 720, height: 1800)) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview())
             },
-            Entry("models-error", size: CGSize(width: 720, height: 420)) {
-                ModelsView().environment(AppModel.preview(client: PreviewClient(
+            Entry("agents-local-error", size: CGSize(width: 720, height: 420)) {
+                AgentsView(local: true, place: .thisMac).environment(AppModel.preview(client: PreviewClient(
                     models: .failure(.timedOut(command: "keryx models list --json")))))
             },
-            Entry("window-models", size: windowSize) {
+            Entry("window-settings-agents-local", size: windowSize) {
                 RootView().environment(onModels)
             },
         ]
@@ -235,18 +226,6 @@ extension ScreenCatalog {
         return list
     }
 
-    /// Downloaded and not in use: what Use This Model… is offered on.
-    private static var gptOss20b: CatalogModel {
-        PreviewData.models.models.first { $0.name == "gpt-oss-20b" }!
-    }
-
-    /// Just chosen, with the restart it asks for still to come.
-    @MainActor private static var chosenModel: AppModel {
-        let model = AppModel.preview()
-        model.configNeedsRestart = true
-        return model
-    }
-
     /// A model chosen for the model server, which is not running and has no service.
     static var modelServerDown: ModelsReport {
         var report = PreviewData.models
@@ -309,9 +288,10 @@ extension ScreenCatalog {
     }
 
     /// The whole window, on Local Models.
+    /// Settings › Agents, opened on Local as the setup wizard's Choose a Model opens it.
     @MainActor private static var onModels: AppModel {
         let model = AppModel.preview()
-        model.selection = .models
+        model.request(.local(.agents))
         return model
     }
 }

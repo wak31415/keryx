@@ -22,7 +22,7 @@ enum ConfigDescriptions {
         "VOICE_BASE_URL":
             "A voice server of your own that speaks the OpenAI Realtime protocol, as its …/v1 address. Blank is OpenAI.",
         "AGENT_SERVER_MODEL":
-            "The model the local agent's llama.cpp server runs: one from Local Models, or a GGUF file's path. "
+            "The model the local agent's llama.cpp server runs: one from Settings › Agents › Local, or a GGUF file's path. "
             + "Blank runs none.",
         "VOICE_MODE":
             "Where a call's voice runs: OpenAI Realtime, the speech pipeline on this Mac, or a Realtime server "
@@ -40,7 +40,7 @@ enum ConfigDescriptions {
             "Which harness drives the local model: Claude Code (Anthropic Messages) or Codex (OpenAI Responses). "
             + "The server must speak that API.",
         "VOICE_LLM_MODEL":
-            "The voice LLM's model: on this Mac, one from Local Models or a GGUF file's path; on a server elsewhere, "
+            "The voice LLM's model: on this Mac, one from Settings › Agents › Local or a GGUF file's path; on a server elsewhere, "
             + "that server's own name for it. Not read while the voice shares the local agent's model.",
         "VOICE_SERVER_STT": "How the local voice server hears: the speech-to-text model it runs.",
         "VOICE_SERVER_TTS": "How the local voice server speaks: the text-to-speech model it runs.",

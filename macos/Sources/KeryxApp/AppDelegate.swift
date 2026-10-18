@@ -7,7 +7,7 @@ import KeryxUI
 /// setup allows), a menu opening, and quitting, which stops Keryx answering calls — and asks
 /// first while a call is in progress or something is under way.
 /// The app's windows, for the log.
-enum AppWindow: String { case main, settings, setup }
+enum AppWindow: String { case main, setup }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var windowHasAppeared = false
     private var starting: Task<Void, Never>?
-    /// The app's windows open now (the main one, Settings, the setup wizard). The app is
+    /// The app's windows open now (the main one, the setup wizard). The app is
     /// in the Dock whether or not any is (`AppLifecycle`).
     private var openWindows: Set<AppWindow> = []
     /// Opens the main window and brings the app forward. Handed over by the menu bar label,

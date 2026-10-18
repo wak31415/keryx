@@ -15,7 +15,7 @@ extension ScreenCatalog {
                 OverviewView().environment(AppModel.preview(client: needsSetupClient))
             },
             Entry("overview-approvals-off", size: CGSize(width: 720, height: 760)) {
-                OverviewView().environment(AppModel.preview(client: approvalsOffClient))
+                SettingsView(search: "", tab: .approvals).environment(AppModel.preview(client: approvalsOffClient))
             },
             Entry("overview-error", size: CGSize(width: 720, height: 420)) {
                 OverviewView().environment(AppModel.preview(client: PreviewClient(

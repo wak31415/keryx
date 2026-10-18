@@ -225,7 +225,7 @@ def test_list_json_carries_each_settings_tab_and_whether_it_is_advanced(home):
         assert isinstance(row["advanced"], bool)
     owner = by_key["OWNER_NAME"]
     assert (owner["tab"], owner["tab_title"], owner["tab_order"]) == ("general", "General", 0)
-    assert (by_key["DEMO_MODE"]["tab"], by_key["DEMO_MODE"]["tab_order"]) == ("system", 6)
+    assert (by_key["DEMO_MODE"]["tab"], by_key["DEMO_MODE"]["tab_order"]) == ("advanced", 5)
     assert by_key["LOCAL_AGENT_MODEL"]["tab_title"] == "Agents"
     assert by_key["VAD_THRESHOLD"]["tab_title"] == "Voice"
     assert (by_key["OPENAI_API_KEY"]["advanced"], by_key["VAD_THRESHOLD"]["advanced"]) == (
@@ -234,19 +234,19 @@ def test_list_json_carries_each_settings_tab_and_whether_it_is_advanced(home):
     # The rows of one tab all agree on its title and its place.
     tabs = {(row["tab"], row["tab_title"], row["tab_order"]) for row in rows
             if row["screen"] is None}
-    assert len(tabs) == 7 == len({tab for tab, _, _ in tabs})
+    assert len(tabs) == 6 == len({tab for tab, _, _ in tabs})
 
 
 def test_list_json_puts_a_screen_owned_setting_on_its_screen_and_no_tab(home):
-    """The Voice screen and the Local Models screen are each the one editor of their
-    settings, so Configuration shows those rows nowhere but in a search's jump row."""
+    """The Tools screen and the Integrations screen are each the one editor of their
+    settings, so Settings shows those rows nowhere but in a search's jump row."""
     rows = json.loads(run("config", "list", "--json").output)
     by_key = {row["key"]: row for row in rows}
 
-    assert {row["screen"] for row in rows} == {None, "voice", "models"}
-    for key, screen in (("VOICE_SERVER_STT", "voice"), ("VOICE_LLM", "voice"),
-                        ("OPENAI_REALTIME_MODEL", "voice"), ("AGENT_SERVER_MODEL", "models"),
-                        ("VOICE_LLM_SERVER_PORT", "models")):
+    assert {row["screen"] for row in rows} == {None, "tools", "integrations"}
+    for key, screen in (("OPENAI_WEB_SEARCH_MODEL", "tools"),
+                        ("SLACK_BOT_TOKEN", "integrations"), ("ISSUE_REPORTING", "integrations"),
+                        ("GOOGLE_OAUTH_CLIENT_ID", "integrations")):
         row = by_key[key]
         assert row["screen"] == screen, key
         assert (row["tab"], row["tab_title"], row["tab_order"]) == (None, None, None), key

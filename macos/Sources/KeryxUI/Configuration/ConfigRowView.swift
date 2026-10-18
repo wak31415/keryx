@@ -168,13 +168,7 @@ struct ConfigRowView: View {
     // MARK: - Secrets
 
     @ViewBuilder private var secret: some View {
-        if ConfigWording.managedInIntegrations(row) {
-            // One door for an account's secret: its card, which knows what it connects.
-            Button("Manage in Integrations") { model.selection = .integrations }
-                .buttonStyle(.link)
-        } else {
-            secretButtons
-        }
+        secretButtons
     }
 
     @ViewBuilder private var secretButtons: some View {

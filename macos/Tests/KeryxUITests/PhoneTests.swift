@@ -6,6 +6,13 @@ import KeryxPreview
 
 /// The Phone section's words for `phone numbers|webhooks|tunnel --json`.
 @Suite struct PhoneWordingTests {
+    /// Every key setting of the Phone tab has its editor on this view.
+    @Test func thePhoneTabShowsEveryKeySettingOfItsOwn() {
+        let shown = PreviewData.config.filter { $0.tab == SettingsTab.phone.rawValue && !$0.advanced }.map(\.key)
+        #expect(!shown.isEmpty)
+        #expect(Set(shown).subtracting(PhoneView.keys).sorted() == [])
+    }
+
     @Test func theAccountIsItsNameOrWhyNot() {
         #expect(PhoneWording.account(PreviewData.phoneNumbers, sidSet: true, tokenSet: true)
             == PhoneWording.Line(tone: .ok, text: "Connected", hint: "Ada's account"), "the name in the caption")

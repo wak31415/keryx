@@ -10,7 +10,8 @@ import KeryxPreview
     /// One of each request, every provider and every section included.
     nonisolated static let requests: [AppRequest] =
         SidebarItem.allCases.map(AppRequest.show)
-        + [.configure(tab: "agents"), .configure(tab: "general"), .setPin, .setUpVoiceHere,
+        + SettingsTab.allCases.map(AppRequest.settings)
+        + [.local(.voice), .local(.agents), .setPin, .setUpVoiceHere,
            .connect(integration: "google"), .connect(integration: "github"),
            .setting(key: "ALLOWED_CALLERS"), .setting(key: "PROJECTS_ROOT"), .plugin(name: "check_email"),
            .phoneAccount, .pointHere]
@@ -20,23 +21,24 @@ import KeryxPreview
     /// is added to `requests` above and answered.
     static func isListed(_ request: AppRequest) -> Bool {
         switch request {
-        case .show, .configure, .signIn, .connect, .setPin, .setUpVoiceHere, .setting, .plugin, .phoneAccount,
-             .pointHere: true
+        case .show, .settings, .local, .signIn, .connect, .setPin, .setUpVoiceHere, .setting, .plugin,
+             .phoneAccount, .pointHere: true
         }
     }
 
     /// The screens that would act on `request`: each screen's own check.
     static func screensAnswering(_ request: AppRequest) -> Set<SidebarItem> {
         var screens: Set<SidebarItem> = []
-        if ConfigurationView.answer(request, config: PreviewData.config) != nil { screens.insert(.configuration) }
+        // Settings' own, and the views on its tabs.
+        if SettingsView.answer(request, config: PreviewData.config) != nil { screens.insert(.settings) }
         let read = Loadable(value: PreviewData.integrations)
         if let answer = IntegrationsView.answer(request, integrations: read), answer != .unknown, answer != .wait {
             screens.insert(.integrations)
         }
-        if VoiceView.answers(request) { screens.insert(.voice) }
-        if ModelsView.answers(request) { screens.insert(.models) }
-        if PluginsView.answers(request) != nil { screens.insert(.plugins) }
-        if PhoneView.answers(request) != nil { screens.insert(.phone) }
+        if VoiceView.answers(request) { screens.insert(.settings) }
+        if AgentsView.answers(request) { screens.insert(.settings) }
+        if PhoneView.answers(request) != nil { screens.insert(.settings) }
+        if ToolsView.answers(request) != nil { screens.insert(.tools) }
         if let item = RootView.answers(request) { screens.insert(item) }
         return screens
     }
@@ -50,9 +52,9 @@ import KeryxPreview
 
     @Test func theCodingAgentsSignInOnTheAgentsTab() {
         for provider in [SignInProvider.claude, .codex] {
-            #expect(RequestAnswer.of(.signIn(provider)) == .configuration(tab: "agents", sheet: .signIn(provider)))
-            let answer = ConfigWording.answer(.signIn(provider), pinTab: "general")
-            #expect(answer?.tab == "agents" && answer?.sheet == .signIn(provider))
+            #expect(RequestAnswer.of(.signIn(provider)) == .settings(tab: .agents, sheet: .signIn(provider)))
+            #expect(AppRequest.signIn(provider).settingsTab == .agents)
+            #expect(ConfigWording.answer(.signIn(provider), config: nil)?.sheet == .signIn(provider))
         }
     }
 

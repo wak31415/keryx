@@ -150,7 +150,7 @@ import KeryxPreview
         fresh.downloaded = false
         #expect(VoiceWording.needsModelDetail(recommended: fresh).contains("download it, then choose Use This Model"))
         #expect(VoiceWording.needsModelButton(recommended: recommended) == "Show Recommended Model")
-        #expect(VoiceWording.needsModelButton(recommended: nil) == "Go to Local Models")
+        #expect(VoiceWording.needsModelButton(recommended: nil) == "Choose a Local Model")
     }
 
     @Test func theQuestionSaysWhenTheModelServerStartsFirst() {
@@ -176,10 +176,11 @@ import KeryxPreview
         #expect(ModelsWording.serverState(PreviewData.models.servers.llm) == "Running at 127.0.0.1:8090")
     }
 
-    @Test func showingTheRecommendedModelGoesToLocalModels() {
+    @Test func showingTheRecommendedModelGoesToTheLocalAgent() {
         let model = AppModel.preview()
         model.showRecommendedModel()
-        #expect(model.selection == .models)
+        #expect((model.selection, model.settingsTab) == (.settings, .agents))
+        #expect(model.requested == .local(.agents))
         #expect(model.modelsSpotlight == "qwen3-coder-30b-a3b")
         model.show(inModels: ModelsAnchor.voiceModels)
         #expect(model.modelsSpotlight == ModelsAnchor.voiceModels)
@@ -191,11 +192,11 @@ import KeryxPreview
         #expect(Quitting.question(downloading: false, settingUpVoice: false, startingModelServer: true,
                                   assistant: "Lyra")
             == .init(message: "The model server is starting. Quit anyway?",
-                     detail: "It stops, and won't start again by itself. Start Model Server in Local Models starts it again."))
+                     detail: "It stops, and won't start again by itself. Start Model Server in Settings › Agents starts it again."))
         #expect(Quitting.question(downloading: false, settingUpVoice: false, downloadingVoiceModels: true,
                                   assistant: "Lyra")?.message == "The speech models are downloading. Quit anyway?")
         #expect(Quitting.question(downloading: true, settingUpVoice: true, assistant: "Lyra")?.detail
-            == "Both stop. The download picks up where it left off, and Set Up… in Voice starts the setup again.")
+            == "Both stop. The download picks up where it left off, and Set Up… in Settings › Voice starts the setup again.")
         let three = Quitting.question(downloading: true, settingUpVoice: false, startingModelServer: true,
                                       downloadingVoiceModels: true, assistant: nil)
         #expect(three?.message
