@@ -89,7 +89,7 @@ public struct VoiceView: View {
                             ConfigRows(rows: [language], titles: Wording.titles(model.config.value),
                                        focus: model.settingsFocus)
                         } footer: {
-                            Text("Whichever way the assistant speaks.")
+                            Text("Applies to Cloud and Local.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,16 +159,16 @@ private struct ModeSection: View {
             Picker(selection: Binding { chosen.isLocal } set: { local in
                 chosen = local ? VoiceView.local(inUse: voice.kind) : .openai
             }) {
-                Text(VoiceWording.branch(local: false, inUse: voice.kind)).tag(false)
-                Text(VoiceWording.branch(local: true, inUse: voice.kind)).tag(true)
+                Text(VoiceWording.branch(local: false)).tag(false)
+                Text(VoiceWording.branch(local: true)).tag(true)
             } label: {
-                Text("Speak through")
+                Text("Runs in")
             }
             .pickerStyle(.segmented)
             if chosen.isLocal {
                 Picker(selection: $chosen) {
                     ForEach([VoiceMode.here, .server]) { mode in
-                        Text(VoiceWording.place(mode, inUse: voice.kind)).tag(mode)
+                        Text(VoiceWording.title(mode)).tag(mode)
                     }
                 } label: {
                     Text("Runs on")
@@ -177,7 +177,7 @@ private struct ModeSection: View {
             }
             PipelineRow(voice: voice, mode: chosen)
         } header: {
-            Text(VoiceWording.sectionTitle(Wording.assistant(model.status.value) ?? voice.assistant))
+            Text(VoiceWording.sectionTitle)
         } footer: {
             Text(VoiceWording.footer(chosen: chosen, inUse: voice.kind))
                 .font(.callout)
@@ -323,7 +323,7 @@ private struct HereSection: View {
                 Text(VoiceWording.hereCaption(here))
             }
             SettingMenuRow(key: "VOICE_SERVER_STT", title: "Speech to text",
-                           subtitle: VoiceWording.speechSubtitle("How it hears", changed: speechChanged, inUse: inUse),
+                           subtitle: VoiceWording.speechSubtitle("Transcribes the caller", changed: speechChanged, inUse: inUse),
                            current: here.stt) {
                 speechChanged = true
                 await model.refresh(.voice)
@@ -369,7 +369,7 @@ private struct HereSection: View {
             // …and once it has worked, its one row offers Set Up Again….
             if !busy, !ThisMacProgress.failed(model), !ThisMacProgress.finished(model) {
                 PrimaryRow(inUse: false, inUseTitle: "", working: reading ? "Checking the model server…" : nil,
-                           failure: nil) {
+                           failure: nil, saved: inUse ? "In Use" : nil) {
                     Button(inUse ? "Restart Voice Server" : "Set Up…") {
                         if inUse { restart() } else { askToSetUp() }
                     }
@@ -383,7 +383,7 @@ private struct HereSection: View {
         } header: {
             Text(VoiceWording.title(.here))
         } footer: {
-            Text("Its speech models and its voice LLM's server are below.")
+            Text("Its speech models and voice LLM server are below.")
                 .foregroundStyle(.secondary)
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -562,7 +562,7 @@ package struct ServerSection: View {
                 if let problem = answer.problem, answer.saved != nil {
                     VStack(alignment: .leading, spacing: 4) {
                         Label {
-                            Text("Saved without an answer: " + problemText(problem))
+                            Text("Saved without a response: " + problemText(problem))
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         }
@@ -578,7 +578,7 @@ package struct ServerSection: View {
                                 .disabled(checking)
                         } label: {
                             Label {
-                                Text("The server didn't answer the handshake")
+                                Text("The server didn't respond")
                                 Text(problemText(problem))
                                     .textSelection(.enabled)
                             } icon: {
@@ -664,7 +664,7 @@ package struct ServerSection: View {
 // MARK: - Shared
 
 /// The row that ends a mode's section: what is happening (or went wrong) on the left, and
-/// the button that saves the mode on the right — or "In Use" when it already is.
+/// the button that saves the mode on the right — or the "In Use" status when it already is.
 private struct PrimaryRow<Content: View>: View {
     let inUse: Bool
     let inUseTitle: String
@@ -674,10 +674,8 @@ private struct PrimaryRow<Content: View>: View {
     @ViewBuilder let button: () -> Content
 
     var body: some View {
-        // In use, with nothing to say: the radio already says so.
-        if !(inUse && working == nil && failure == nil && saved == nil) {
-            row
-        }
+        // Always shown: the Cloud | Local labels are names only, so this row says which is in use.
+        row
     }
 
     private var row: some View {

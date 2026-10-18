@@ -114,7 +114,7 @@ struct ConfigRowView: View {
             let detail = OptionWording.detail(of: ConfigWording.editText(pending ?? row.value),
                                               in: model.options[row.key]?.value)
             let parts = [detail, ConfigWording.source(row.source)].compactMap { $0 }
-            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+            return parts.isEmpty ? nil : parts.joined(separator: "\n")
         }
         return ConfigWording.source(row.source)
     }

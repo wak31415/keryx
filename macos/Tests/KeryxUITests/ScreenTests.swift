@@ -94,7 +94,7 @@ import KeryxPreview
         var report = PreviewData.approvals
         report.cancelledBeforeCall = 2
         report.answeredAfterCall = 1
-        #expect(ApprovalsSheet.summary(report) == "2 answered before Keryx called · 1 at the keyboard after a call")
+        #expect(ApprovalsSheet.summary(report) == "2 answered before Keryx called, 1 at the keyboard after a call")
     }
 
     @Test func eventsGatherByRequestNewestFirst() {

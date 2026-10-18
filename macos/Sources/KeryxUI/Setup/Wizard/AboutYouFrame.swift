@@ -299,7 +299,7 @@ package struct AboutYouFrame: View {
     private func summaryName(_ facts: WizardFacts) -> String {
         let owner = facts.text("OWNER_NAME") ?? WizardWording.ownerPlaceholder
         guard facts.row("ASSISTANT_NAME")?.set == true, let other = facts.text("ASSISTANT_NAME") else { return owner }
-        return "\(owner) · the assistant is \(other)"
+        return "\(owner), with \(other) as the assistant"
     }
 
     /// The fields from the settings, once, when they are read.

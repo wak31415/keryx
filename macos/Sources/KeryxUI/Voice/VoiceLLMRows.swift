@@ -168,7 +168,7 @@ struct VoiceLLMRows: View {
                 .disabled(busy)
         } label: {
             Text("Address")
-            Text("A Responses API: a box of yours, or a cloud's")
+            Text("A server with the Responses API")
         }
         LabeledContent {
             TextField("Model", text: $remoteModel, prompt: Text("gpt-5-mini"))
@@ -345,7 +345,7 @@ struct VoiceLLMRows: View {
     /// Under the LLM's title: what it is, and — for one picked but not saved — that the one
     /// in use stays until its button is chosen.
     static func caption(_ chosen: VoiceLLMSource, inUse: VoiceLLMSource) -> String {
-        let what = "The model that puts the replies together"
+        let what = "The language model that writes the replies"
         guard chosen != inUse else { return what }
         return "\(title(inUse)) stays in use until you choose \(primary(chosen))"
     }
@@ -392,7 +392,7 @@ struct VoiceLLMRows: View {
     /// Under the model's title: what choosing it does, and — when the CLI says — that it
     /// fits beside the agent's model and the speech models.
     static func hereCaption(_ entry: CatalogModel?) -> String {
-        guard let entry else { return "A small model of its own answers fastest" }
+        guard let entry else { return "A small, dedicated model replies fastest" }
         let memory = "needs about \(Formatting.gigabytes(entry.needsGb)) of memory"
         let fit = entry.fitsAsVoiceLlm == true ? ", and fits" : entry.fitsAsVoiceLlm == false ? ", more than is free" : ""
         return (entry.downloaded ? "Downloaded; \(memory)" : "\(Formatting.gigabytes(entry.sizeGb)) to download; \(memory)")
@@ -456,8 +456,8 @@ struct VoiceLLMRows: View {
         case .remote?: title = "The voice now uses \(name ?? "a model") at \(done.url.map(VoiceWording.address) ?? "its server")"
         case nil: title = "The voice LLM was saved"
         }
-        if done.voiceRestarted { return (title, "The voice server was restarted onto it, and answers.") }
-        if done.voiceRestartNeeded { return (title, "The voice server takes it up when it starts.") }
+        if done.voiceRestarted { return (title, "The voice server restarted with it.") }
+        if done.voiceRestartNeeded { return (title, "The voice server uses it from its next start.") }
         return (title, nil)
     }
 
@@ -466,7 +466,7 @@ struct VoiceLLMRows: View {
     /// A refusal said as guidance: its title.
     static func guidanceTitle(_ refusal: LocalRefusal, assistant: String?) -> String {
         switch refusal {
-        case .liveCall: "\(assistant ?? "The assistant") is on a call"
+        case .liveCall: "A call is in progress"
         case .needsModel: VoiceWording.needsModelTitle
         case .needsServer: VoiceWording.serverDownTitle
         case .needsVoiceLLM: needsVoiceLLMTitle
@@ -477,25 +477,25 @@ struct VoiceLLMRows: View {
     static func guidanceDetail(_ refusal: LocalRefusal) -> String {
         switch refusal {
         case .liveCall: liveCallDetail
-        case .needsModel: "The voice takes its words from the local agent's model. Choose one in Settings › Agents › Local."
+        case .needsModel: "The voice uses the local agent's model. Choose one in Settings › Agents › Local."
         case .needsServer: VoiceWording.serverDownDetail
         case .needsVoiceLLM: needsVoiceLLMDetail
         case .needsVoiceLLMServer: voiceLLMServerDownDetail
         }
     }
 
-    /// "Lyra is on a call. Try again when it ends.": a live-call refusal in one line.
+    /// "A call is in progress. Try again when it ends.": a live-call refusal in one line.
     static func onACall(_ assistant: String?) -> String {
-        "\(assistant ?? "The assistant") is on a call. Try again when it ends."
+        "A call is in progress. Try again when it ends."
     }
 
     /// A stopped `voice llm`, while the CLI puts back what it was replacing.
-    static let stopping = "Stopping… putting back the words the voice had"
+    static let stopping = "Stopping… restoring the previous voice LLM"
 
-    static let liveCallDetail = "Changing it restarts the voice server, which would cut the call off. "
-        + "Try again when it ends."
+    static let liveCallDetail = "Changing it restarts the voice server, which ends the call. "
+        + "Try again when the call ends."
     static let needsVoiceLLMTitle = "Choose the voice LLM first"
-    static let needsVoiceLLMDetail = "The voice puts its replies together with it: choose one under LLM, then set up again."
+    static let needsVoiceLLMDetail = "The voice requires one. Choose it under LLM, then set up again."
     static let voiceLLMServerDownTitle = "The voice LLM's server isn't running"
-    static let voiceLLMServerDownDetail = "The voice takes its words from it. Start it, then set up again."
+    static let voiceLLMServerDownDetail = "The voice requires it. Start it, then set up again."
 }

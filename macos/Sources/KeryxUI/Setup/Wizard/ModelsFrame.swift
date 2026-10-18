@@ -166,7 +166,7 @@ package struct ModelsFrame: View {
     // MARK: - The voice
 
     @ViewBuilder private func voiceSection(_ state: FrameState, facts: WizardFacts, assistant: String) -> some View {
-        let title = "\(assistant)'s Voice"
+        let title = "Voice"
         if state.voiceFolded {
             FoldedSection(title: title, summary: voiceSummary(state.voice)) { changing.insert("voice") }
         } else {
@@ -235,18 +235,18 @@ package struct ModelsFrame: View {
         let report = model.models.value
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
-                column("Hears") {
-                    OptionMenu(key: "VOICE_SERVER_STT", title: "Hears", current: hears ?? here?.stt ?? "") { hears = $0 }
+                column("Speech to Text") {
+                    OptionMenu(key: "VOICE_SERVER_STT", title: "Speech to Text", current: hears ?? here?.stt ?? "") { hears = $0 }
                 }
                 .fixedSize()
                 // The widest: a model's title is the longest of the three.
-                column("Thinks") { thinks(state, facts: facts) }
+                column("Language Model") { thinks(state, facts: facts) }
                     .layoutPriority(1)
                 // The voice under the model that speaks it, so Thinks has the room for a
                 // model's whole title.
-                column("Speaks") {
+                column("Text to Speech") {
                     VStack(alignment: .leading, spacing: 4) {
-                        OptionMenu(key: "VOICE_SERVER_TTS", title: "Speaks", current: speaks ?? here?.tts ?? "") {
+                        OptionMenu(key: "VOICE_SERVER_TTS", title: "Text to Speech", current: speaks ?? here?.tts ?? "") {
                             speaks = $0
                         }
                         OptionMenu(key: "VOICE_SERVER_VOICE", title: "Voice", current: speaksIn ?? here?.voice ?? "") {
@@ -293,7 +293,7 @@ package struct ModelsFrame: View {
             // Nothing yet: the voice still loading (never the recommendation in its place), or
             // nothing the CLI would pick.
             let none = model.voice.value == nil ? WizardWording.loading : WizardWording.chooseModel
-            Picker("Thinks", selection: Binding { state.wordsModel ?? ModelsRules.unpicked } set: { wordsModel = $0 }) {
+            Picker("Language Model", selection: Binding { state.wordsModel ?? ModelsRules.unpicked } set: { wordsModel = $0 }) {
                 if state.wordsModel == nil { Text(none).tag(ModelsRules.unpicked) }
                 if state.wordsModel == ModelsRules.keep { Text(WizardWording.asSetNow).tag(ModelsRules.keep) }
                 if state.work == .thisMac { Text(WizardWording.sameAsWork).tag(ModelsRules.sameAsWork) }
@@ -305,13 +305,13 @@ package struct ModelsFrame: View {
             .disabled(model.voice.value == nil)
         } else if state.work == .thisMac {
             // Today's shared behaviour: the work's model, said as a menu that cannot change.
-            Picker("Thinks", selection: .constant("")) {
+            Picker("Language Model", selection: .constant("")) {
                 Text(WizardWording.sameAsWork).tag("")
             }
             .labelsHidden()
             .disabled(true)
         } else {
-            Picker("Thinks", selection: Binding { state.wordsModel ?? "" } set: { wordsModel = $0 }) {
+            Picker("Language Model", selection: Binding { state.wordsModel ?? "" } set: { wordsModel = $0 }) {
                 ForEach(fitting) { Text($0.title).tag($0.name) }
             }
             .labelsHidden()
@@ -330,9 +330,9 @@ package struct ModelsFrame: View {
 
     @ViewBuilder private func workSection(_ state: FrameState, facts: WizardFacts) -> some View {
         if state.workFolded {
-            FoldedSection(title: "The Work", summary: workSummary(state.work)) { changing.insert("work") }
+            FoldedSection(title: "Coding Agent", summary: workSummary(state.work)) { changing.insert("work") }
         } else {
-            WizardSection(title: "The Work", state: state.workAnswered ? .done : .open) {
+            WizardSection(title: "Coding Agent", state: state.workAnswered ? .done : .open) {
                 VStack(alignment: .leading, spacing: 10) {
                     RadioCards(choices: WorkPlace.allCases,
                                selection: Binding { state.work } set: { workPlace = $0 },
@@ -482,7 +482,7 @@ package struct ModelsFrame: View {
         case let .running(done, total)?:
             HStack(spacing: 10) {
                 StatusLine(tone: .working,
-                           text: "Downloading · \(RunSteps.sizes(done: done, total: total) ?? "")",
+                           text: "Downloading — \(RunSteps.sizes(done: done, total: total) ?? "")",
                            fraction: total > 0 ? Double(done) / Double(total) : nil)
                 Button("Cancel") {
                     wizard.stopped.insert(.download(entry.name))
@@ -600,8 +600,8 @@ private struct ModelServerBranch: View {
                         OptionMenu(key: "LOCAL_AGENT_MODEL", title: "Model", current: model) { model = $0 }
                     }
                     .fixedSize()
-                    LabeledContent("Talks to it as") {
-                        Picker("Talks to it as", selection: $harness) {
+                    LabeledContent("API") {
+                        Picker("API", selection: $harness) {
                             if let row = facts.row("LOCAL_AGENT_API") {
                                 ForEach(row.choices ?? [], id: \.self) { choice in
                                     Text(Self.harness(choice) ?? ConfigWording.choiceTitle(choice, for: row)).tag(choice)

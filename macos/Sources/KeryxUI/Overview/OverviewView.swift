@@ -54,12 +54,16 @@ private struct ServiceSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(headline)
                         .font(.title3.weight(.semibold))
-                    Text(byline)
+                    Text(status.assistant.name)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
             }
             .padding(.vertical, 4)
+
+            LabeledContent("Agent") {
+                Text(Wording.agent(status.agents.default))
+            }
 
             LabeledContent("Answering calls") {
                 let line = answering
@@ -161,12 +165,6 @@ private struct ServiceSection: View {
         status.health.reachable ? "Keryx is answering calls" : model.menuState.headline
     }
 
-    /// "Lyra · Claude": the assistant, and the agent it sends work to.
-    private var byline: String {
-        [status.assistant.name, Wording.agent(status.agents.default)]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
     /// Whether Keryx answers calls, in a word (`ServiceWording.answering`).
     private var answering: ServiceWording.Answering {
         ServiceWording.answering(status, step: model.answeringStep, change: model.serviceChange,
@@ -194,8 +192,8 @@ private struct ServiceSection: View {
         guard tasks.ok else { return "Unknown" }
         var parts: [String] = []
         if tasks.running > 0 { parts.append("\(tasks.running) running") }
-        if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet told") }
-        return parts.joined(separator: " · ")
+        if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet reported") }
+        return parts.joined(separator: ", ")
     }
 
     private var liveCallsTitle: String {
@@ -229,13 +227,13 @@ private struct MessagesSection: View {
     @State private var failure: KeryxError?
 
     var body: some View {
-        Section("Needs Your Attention") {
+        Section("Needs Attention") {
             if let doctor = model.doctor.value {
                 let messages = OverviewMessages.of(doctor, status: status, context: SetupContext(model),
                                                    assistant: Wording.assistant(status))
                 if messages.isEmpty {
                     Label {
-                        Text("Nothing — Keryx is set up")
+                        Text("No issues")
                     } icon: {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     }

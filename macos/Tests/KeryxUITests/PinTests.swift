@@ -60,7 +60,7 @@ import KeryxPreview
         let none = PinWording.banner(status(nil, set: false, open: true), assistant: "Lyra")
         #expect(none.title == "No PIN Is Set")
         #expect(none.text.hasPrefix("The first call may set one"))
-        #expect(none.text.contains("Lyra reads nothing of yours"))
+        #expect(none.text.contains("Lyra doesn't read out your information"))
         #expect(PinWording.banner(status(nil, set: false, open: false), assistant: nil).text.hasPrefix("No call can set one."))
         #expect(PinWording.banner(status("environment", set: false), assistant: "Lyra").tone == .blocked)
         #expect(PinWording.banner(status("jarvis", set: true), assistant: "Lyra").text.contains("where Jarvis kept it"))
@@ -82,13 +82,13 @@ import KeryxPreview
         #expect(line.hasPrefix("Too many wrong PINs: PIN entry on calls is locked until "))
         #expect(line.hasSuffix("A new PIN doesn't lift the lock."))
         #expect(PinWording.lockLine(PreviewData.pinFile) == nil)
-        #expect(PinWording.caption(locked, fallbackSet: true, now: now).hasPrefix("Set · locked until "))
+        #expect(PinWording.caption(locked, fallbackSet: true, now: now).hasPrefix("Set, locked until "))
     }
 
     @Test func theCaptionFallsBackToTheRowUntilKeryxAnswers() {
         #expect(PinWording.caption(nil, fallbackSet: false) == "Not set")
         #expect(PinWording.caption(PreviewData.pinNone, fallbackSet: true) == "Not set")
-        #expect(PinWording.caption(PreviewData.pinEnvironment, fallbackSet: false) == "Set · Overridden by the environment")
+        #expect(PinWording.caption(PreviewData.pinEnvironment, fallbackSet: false) == "Set in the environment")
         #expect(PinWording.caption(status("file", set: false), fallbackSet: true) == "No usable PIN")
     }
 

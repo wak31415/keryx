@@ -352,7 +352,7 @@ def test_the_assistant_names_are_the_personas_each_with_its_voice(settings):
     found = options_for("ASSISTANT_NAME", settings, sources())
 
     assert found.options == [
-        Option("Lyra", "Lyra", "Keryx's default · the Marin voice"),
+        Option("Lyra", "Lyra", "The Marin voice (Keryx's default)"),
         Option("Jarvis", "Jarvis", "The Cedar voice"),
     ]
     # Any name of the owner's is one too: the setting's own rule refuses an agent's.
@@ -741,9 +741,9 @@ def test_a_speech_model_already_downloaded_says_so(settings):
     stt = options_for("VOICE_SERVER_STT", settings, found)
     tts = options_for("VOICE_SERVER_TTS", settings, found)
 
-    assert [(o.value, o.detail.endswith(" · downloaded")) for o in stt.options] == [
+    assert [(o.value, o.detail.endswith(" (downloaded)")) for o in stt.options] == [
         ("parakeet-tdt", False), ("whisper", True)]
-    assert [(o.value, o.detail.endswith(" · downloaded")) for o in tts.options] == [
+    assert [(o.value, o.detail.endswith(" (downloaded)")) for o in tts.options] == [
         ("kokoro", True), ("qwen3", False)]
     assert asked == [("stt", "parakeet-tdt"), ("stt", "whisper"),
                      ("tts", "kokoro"), ("tts", "qwen3")]

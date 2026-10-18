@@ -65,7 +65,7 @@ import KeryxPreview
 
     @Test func sizesSayDownloadAndMemory() {
         let coder = entry("qwen3-coder-30b-a3b")
-        #expect(ModelRow.sizes(coder) == "\(Formatting.gigabytes(18.6)) download · 25 GB memory")
+        #expect(ModelRow.sizes(coder) == "\(Formatting.gigabytes(18.6)) download, 25 GB memory")
         let big = entry("gpt-oss-120b")
         #expect(ModelRow.tooBig(big, available: 27) == "Too big: this Mac has 27 GB for models.")
         #expect(ModelRow.tooBig(big, available: nil) == "Too big for the memory this Mac has for models.")

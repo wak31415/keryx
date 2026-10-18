@@ -83,10 +83,9 @@ public struct RootView: View {
         model.menuState == .notFound || model.menuState == .needsMigration
     }
 
-    /// "Lyra · running", once the status has named the assistant.
+    /// "Running", "2 results not yet reported": the state, in a few words.
     private var subtitle: String {
-        let parts = [Wording.assistant(model.status.value), Wording.shortStatus(model.menuState)]
-        return parts.compactMap { $0 }.joined(separator: " · ")
+        Wording.shortStatus(model.menuState).map(Wording.capitalised) ?? ""
     }
 }
 

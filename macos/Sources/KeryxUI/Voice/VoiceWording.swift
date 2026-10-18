@@ -12,11 +12,8 @@ import KeryxKit
         return reachable ? (.ok, "Answering") : (.error, "Not answering")
     }
 
-    /// "How Lyra Speaks"; "How the Assistant Speaks" before anything has named it.
-    static func sectionTitle(_ assistant: String?) -> String {
-        guard let assistant, !assistant.isEmpty else { return "How the Assistant Speaks" }
-        return "How \(assistant) Speaks"
-    }
+    /// The header over Cloud | Local.
+    static let sectionTitle = "Voice"
 
     static func title(_ mode: VoiceMode) -> String {
         switch mode {
@@ -29,29 +26,22 @@ import KeryxKit
     /// A sentence on what the mode is.
     static func detail(_ mode: VoiceMode) -> String {
         switch mode {
-        case .openai: "OpenAI hears the call and speaks the replies. Needs an OpenAI API key."
-        case .here: "A voice server on this Mac hears and speaks, and an LLM puts the replies together."
-        case .server: "A voice server you run on another machine, reached at its address."
+        case .openai: "Calls use OpenAI's Realtime API. Requires an OpenAI API key."
+        case .here: "Calls use a voice server and a language model on this Mac."
+        case .server: "Calls use a voice server on another computer."
         }
     }
 
-    /// The footer under the modes: what is in use, and that a different choice is not yet.
+    /// The footer under the modes: what the chosen one is, and — when another is in use —
+    /// that it stays so until the chosen one's button.
     static func footer(chosen: VoiceMode, inUse: VoiceMode?) -> String {
-        guard let inUse else { return detail(chosen) }
-        if chosen == inUse { return "In use now. " + detail(chosen) }
-        return detail(chosen) + " Nothing changes until you choose \(primary(chosen)): \(title(inUse)) stays in use."
+        guard let inUse, chosen != inUse else { return detail(chosen) }
+        return detail(chosen) + " \(title(inUse)) stays in use until you choose \(primary(chosen))."
     }
 
-    /// The Cloud | Local control's segment, marked when its branch is in use.
-    static func branch(local: Bool, inUse: VoiceMode?) -> String {
-        let title = local ? "Local" : "Cloud"
-        return inUse.map { $0.isLocal == local } == true ? title + " · In Use" : title
-    }
-
-    /// Local's This Mac | Another Computer choice, marked when it is in use.
-    static func place(_ mode: VoiceMode, inUse: VoiceMode?) -> String {
-        mode == inUse ? title(mode) + " · In Use" : title(mode)
-    }
+    /// The Cloud | Local control's segment: a name only. Which is in use is the section's
+    /// status row's to say, never the label's.
+    static func branch(local: Bool) -> String { local ? "Local" : "Cloud" }
 
     /// The button that saves a mode.
     static func primary(_ mode: VoiceMode) -> String {
@@ -108,7 +98,7 @@ import KeryxKit
     /// login — the status beside it says only whether it runs.
     static func hereCaption(_ here: HereVoice) -> String {
         guard here.installed else { return "Not installed" }
-        return here.unitInstalled ? "Installed · starts at login" : "Installed"
+        return here.unitInstalled ? "Starts at login" : "Installed"
     }
 
     /// A step's message, as a sentence-cased line that ends in an ellipsis while it runs.
@@ -129,7 +119,7 @@ import KeryxKit
 
     /// Why This Mac needs a local model first, and where to get the one recommended for it.
     static func needsModelDetail(recommended: CatalogModel?) -> String {
-        let why = "This Mac's voice puts its words together with a local model."
+        let why = "The voice on this Mac requires a local model."
         guard let recommended else { return why + " Download one in Settings › Agents › Local and choose Use This Model." }
         if recommended.downloaded {
             return why + " \(recommended.title), recommended for this Mac, is downloaded: choose Use This Model."
@@ -164,7 +154,7 @@ import KeryxKit
 
     /// Under the text-to-speech model: whether the speech models are on this Mac yet.
     static func speechState(_ here: HereVoice) -> String {
-        here.modelsReady ? "How it speaks · both speech models downloaded" : "How it speaks · Set Up downloads them"
+        here.modelsReady ? "Both speech models downloaded" : "Set Up downloads both speech models"
     }
 
     /// Under a speech model: what it does — or, once one has been changed, when the change
@@ -177,8 +167,8 @@ import KeryxKit
     /// A way of speaking (`voice --json` `pipelines`), in a phrase.
     static func pipeline(_ name: String) -> String {
         switch name {
-        case "speech-to-speech": "one model hears the call and speaks the reply"
-        case "three-model": "three models, one to hear, an LLM to think and one to speak"
+        case "speech-to-speech": "one speech-to-speech model"
+        case "three-model": "speech to text, a language model and text to speech"
         default: name.replacingOccurrences(of: "-", with: " ")
         }
     }
@@ -193,8 +183,8 @@ import KeryxKit
         let voice = "installs a voice server and its speech models, and starts it in the background."
         let after = " Calls use it once Keryx restarts."
         guard startsServer else { return "Keryx \(voice) The first start can take a few minutes." + after }
-        return "The model server isn't running, so Keryx starts it first — installing llama.cpp if it isn't "
-            + "here — then \(voice) The first time can take a while." + after
+        return "Keryx first starts the model server, installing llama.cpp if needed, then \(voice) "
+            + "The first time can take a while." + after
     }
 
     /// The heading over each run's steps when Set Up runs both.
@@ -202,20 +192,19 @@ import KeryxKit
     static let voiceSteps = "Voice Server"
     static let setupFailed = "Setup didn't finish"
     static let serverDownTitle = "The model server isn't running"
-    static let serverDownDetail = "The voice takes its words from it. Start it, and the setup carries on."
+    static let serverDownDetail = "The voice uses its model. Start it to continue the setup."
     static let ollamaDownTitle = "Ollama isn't serving the model"
-    static let ollamaDownDetail = "The voice takes its words from Ollama's copy of the model. Keryx pulls it into "
-        + "Ollama (which must be running), and the setup carries on."
+    static let ollamaDownDetail = "The voice uses the model through Ollama. Keryx pulls the model into Ollama, "
+        + "which must be running, then continues the setup."
 
     /// The words come from a server Keryx does not start, and it isn't answering.
     static func elsewhereDown(_ address: String) -> String {
-        "The voice takes its words from the model server at \(VoiceWording.address(address)). "
+        "The voice uses the model server at \(VoiceWording.address(address)). "
             + "Start it there, then try again."
     }
 
     /// A call is live on the voice server a change would restart.
-    static let liveCallDetail = "Setting it up restarts the voice server, which would cut the call off. "
-        + "Try again when it ends."
+    static let liveCallDetail = "Setup restarts the voice server, which ends the call. Try again when the call ends."
 
     static let serverStartingElsewhere = "The model server is starting, in Settings › Agents › Local"
     static let speechDownloading = "The speech models are downloading, below"

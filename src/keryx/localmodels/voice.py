@@ -70,7 +70,7 @@ NEEDS_WORDS = "local_agent_model"
 NEEDS_VOICE_LLM = "voice_llm"
 #: What a terminal runs to choose a voice LLM of the voice's own.
 NO_VOICE_LLM_HINT = "`keryx voice llm here MODEL` or `keryx voice llm remote URL --model M`"
-NO_WORDS = "Set up a local model first: the voice server takes its words from it."
+NO_WORDS = "Set up a local model first: the voice server uses it."
 #: …and what a terminal runs for it.
 NO_WORDS_HINT = "`keryx models use NAME` sets one up"
 #: What an installer missing from this copy of Keryx is, said to a person.
@@ -79,7 +79,7 @@ NO_CHECKOUT = "Keryx's service installer is not in this copy of Keryx."
 NO_WORDS_SERVER = "The local model server isn't running: start it first."
 #: …and, while the voice LLM is not the agent's, for the one it names: none named, a
 #: server of its own here that is not running, or one elsewhere that does not answer.
-NO_VOICE_LLM = "Choose the voice LLM first: the voice server takes its words from it."
+NO_VOICE_LLM = "Choose the voice LLM first: the voice server uses it."
 NO_VOICE_LLM_SERVER = "The voice LLM's own server isn't serving its model: start it first."
 NO_REMOTE_VOICE_LLM = "The voice LLM's server isn't answering: check its address."
 #: What `here` says, refusing, while a call is live on the voice server it would restart.

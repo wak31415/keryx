@@ -103,7 +103,7 @@ class Prompter(Protocol):
 
 #: Under each section's header: the two keys that are not answers.
 KEYS_HINT = (
-    "esc goes back · tab skips to what is unanswered · ctrl-c stops (answers are saved)"
+    "esc goes back, tab skips to what is unanswered, ctrl-c stops (answers are saved)"
 )
 
 
@@ -245,7 +245,7 @@ class RichPrompter:
                 questionary.Separator(" "),
                 questionary.Choice(title=CONTINUE_TITLE, value=CONTINUE),
             ],
-            instruction="(enter ticks or unticks · Continue when done)",
+            instruction="(enter ticks or unticks; Continue when done)",
             qmark="◇",
             style=_style(),
         )

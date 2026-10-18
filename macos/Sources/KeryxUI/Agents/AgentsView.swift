@@ -85,8 +85,8 @@ public struct AgentsView: View {
                     }
                     Section {
                         Picker(selection: Binding { showsLocal } set: { local = $0 }) {
-                            Text(AgentsWording.branch(local: false, backend: backend)).tag(false)
-                            Text(AgentsWording.branch(local: true, backend: backend)).tag(true)
+                            Text(AgentsWording.branch(local: false)).tag(false)
+                            Text(AgentsWording.branch(local: true)).tag(true)
                         } label: {
                             Text("Runs in")
                         }
@@ -94,7 +94,7 @@ public struct AgentsView: View {
                         if showsLocal {
                             Picker(selection: Binding { shownPlace } set: { place = $0 }) {
                                 ForEach(LocalPlace.allCases) {
-                                    Text(AgentsWording.place($0, backend: backend, inUse: configured)).tag($0)
+                                    Text(AgentsWording.place($0)).tag($0)
                                 }
                             } label: {
                                 Text("Runs on")
@@ -102,9 +102,9 @@ public struct AgentsView: View {
                             .pickerStyle(.radioGroup)
                         }
                     } header: {
-                        Text("Who Does the Work")
+                        Text("Agent")
                     } footer: {
-                        footer(AgentsWording.footer(local: showsLocal, backend: backend))
+                        footer(AgentsWording.footer(shown: showsLocal ? "local" : shownCloud, backend: backend))
                     }
                     if !showsLocal {
                         cloudSections(shownCloud, backend: backend, rows: rows, titles: titles)
@@ -128,7 +128,7 @@ public struct AgentsView: View {
                         ConfigRows(rows: Self.rows(rows, ["AGENTS_ENABLED"]), titles: titles,
                                    focus: model.settingsFocus)
                     } header: {
-                        Text("Agents You Can Ask For by Name")
+                        Text("Available Agents")
                     }
                     Section("Projects") {
                         ConfigRows(rows: Self.rows(rows, ["PROJECTS", "PROJECTS_ROOT"]), titles: titles,
@@ -189,7 +189,7 @@ public struct AgentsView: View {
         let claude = shown == "claude"
         Section("Cloud Agent") {
             Picker(selection: Binding { shown } set: { cloud = $0 }) {
-                ForEach(AgentChoice.cloud, id: \.self) { Text(AgentsWording.agent($0, backend: backend)).tag($0) }
+                ForEach(AgentChoice.cloud, id: \.self) { Text(AgentsWording.name($0)).tag($0) }
             } label: {
                 Text("Agent")
             }
@@ -211,18 +211,21 @@ public struct AgentsView: View {
 
     // MARK: - Use
 
-    /// The branch's one write: Use Claude, Use Codex, Use Local Agent — nothing while it is
-    /// the one in use; `blocked` says what it waits for.
+    /// The branch's one write: Use Claude, Use Codex, Use Local Agent — or, while it is the
+    /// one in use, the status that says so; `blocked` says what it waits for.
     @ViewBuilder private func useRow(_ agent: String, inUse: Bool, blocked: String?) -> some View {
-        if !inUse {
-            Section {
-                HStack(spacing: 8) {
-                    if switching {
-                        ProgressView().controlSize(.small)
-                    } else if let blocked {
-                        Text(blocked).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+        Section {
+            HStack(spacing: 8) {
+                if switching {
+                    ProgressView().controlSize(.small)
+                } else if let blocked, !inUse {
+                    Text(blocked).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if inUse {
+                    Label("In Use", systemImage: "checkmark")
+                        .foregroundStyle(.secondary)
+                } else {
                     Button(AgentsWording.use(agent)) { use(agent) }
                         .disabled(switching || blocked != nil)
                 }
@@ -294,22 +297,12 @@ enum AgentsWording {
         return ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) ? .thisMac : .anotherComputer
     }
 
-    /// The Cloud | Local control's segment, marked when its branch is in use.
-    static func branch(local: Bool, backend: String) -> String {
-        let title = local ? "Local" : "Cloud"
-        return (backend == "local") == local ? title + " · In Use" : title
-    }
+    /// The Cloud | Local control's segment: a name only. Which agent is in use is the Use
+    /// row's to say, never the label's.
+    static func branch(local: Bool) -> String { local ? "Local" : "Cloud" }
 
-    /// This Mac | Another Computer, marked when the local agent is in use there.
-    static func place(_ place: LocalPlace, backend: String, inUse: LocalPlace) -> String {
-        let title = place == .thisMac ? "This Mac" : "Another Computer"
-        return backend == "local" && place == inUse ? title + " · In Use" : title
-    }
-
-    /// Claude | Codex, marked when it is in use.
-    static func agent(_ agent: String, backend: String) -> String {
-        name(agent) + (agent == backend ? " · In Use" : "")
-    }
+    /// This Mac | Another Computer.
+    static func place(_ place: LocalPlace) -> String { place == .thisMac ? "This Mac" : "Another Computer" }
 
     static func name(_ agent: String) -> String {
         switch agent {
@@ -322,11 +315,14 @@ enum AgentsWording {
     /// The button that gives an agent the work.
     static func use(_ agent: String) -> String { "Use \(name(agent))" }
 
-    static func footer(local: Bool, backend: String) -> String {
-        let shown = local ? "A model you run does the work: on this Mac, or on another computer you have."
-            : "Claude or Codex does the work, on your subscription or a key."
-        guard (backend == "local") != local else { return shown }
-        return shown + " Nothing changes until you choose its Use button: \(name(backend)) stays in use."
+    /// Under Cloud | Local: what the branch shown (`shown`: its agent) is, and — when the
+    /// other branch is in use — that it stays so until the shown one's Use button.
+    static func footer(shown: String, backend: String) -> String {
+        let local = shown == "local"
+        let what = local ? "A model you run, on this Mac or another computer."
+            : "Claude or Codex, on your subscription or with an API key."
+        guard (backend == "local") != local else { return what }
+        return what + " \(name(backend)) stays in use until you choose \(use(shown))."
     }
 
     /// This Mac's Use is ready: a model chosen for a model server on this Mac's own address.
@@ -340,7 +336,7 @@ enum AgentsWording {
         state == .notInstalled ? "Not installed on this Mac" : nil
     }
 
-    static let keysInstead = "Use a Key Instead of Signing In"
+    static let keysInstead = "Use an API Key Instead"
     static let chooseAModel = "Choose a model below first"
     static let addAnAddress = "Add the server's address first"
 }

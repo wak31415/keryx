@@ -94,12 +94,12 @@ package enum PinWording {
                 ? "The first call may set one: whoever calls first chooses it."
                 : "No call can set one."
             return Banner(symbol: "lock.open", tone: .attention, title: "No PIN Is Set",
-                          text: "\(first) Until a PIN exists, \(name) reads nothing of yours out on the phone "
-                              + "and does nothing a caller asks.")
+                          text: "\(first) Until a PIN is set, \(name) doesn't read out your information "
+                              + "or act on a caller's requests.")
         case .set:
             return Banner(symbol: "lock.fill", tone: .ok, title: "A PIN Is Set",
-                          text: "Callers key it, or say it, before \(name) does anything they ask. "
-                              + "It's kept in a file only you can read.")
+                          text: "Callers enter or say it before \(name) acts on a request. "
+                              + "It's stored in a file only you can read.")
         case .unusable:
             return Banner(symbol: "lock.trianglebadge.exclamationmark", tone: .attention,
                           title: "The PIN File Holds No PIN",
@@ -148,14 +148,14 @@ package enum PinWording {
         case .none: "Not set"
         case .set: "Set"
         case .unusable: "No usable PIN"
-        case .environment(usable: true): "Set · Overridden by the environment"
+        case .environment(usable: true): "Set in the environment"
         case .environment(usable: false): "The environment's PIN doesn't work"
-        case .jarvis: "Set · still where Jarvis kept it"
+        case .jarvis: "Set, still in Jarvis's files"
         case .unknown: status.set ? "Set" : "Not set"
         }
         guard status.locked else { return place }
         let until = status.lockedUntil.map { " until \(time($0, now: now))" } ?? ""
-        return "\(place) · locked\(until)"
+        return "\(place), locked\(until)"
     }
 
     // MARK: - The two fields

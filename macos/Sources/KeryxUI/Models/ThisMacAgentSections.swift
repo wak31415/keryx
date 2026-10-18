@@ -85,14 +85,14 @@ private struct ThisMacSection: View {
         hardware.vramGb > 0 ? hardware.vramGb : hardware.ramGb
     }
 
-    /// "Apple silicon · Metal", "CPU only".
+    /// "Apple silicon, Metal", "CPU only".
     static func runsOn(_ hardware: Hardware) -> String {
         switch hardware.accelerator {
         case "cpu": return "CPU only"
         case let accelerator:
             let name = ["metal": "Metal", "cuda": "CUDA", "rocm": "ROCm", "vulkan": "Vulkan"][accelerator]
                 ?? accelerator.uppercased()
-            return [hardware.gpu, name].compactMap { $0 }.joined(separator: " · ")
+            return [hardware.gpu, name].compactMap { $0 }.joined(separator: ", ")
         }
     }
 

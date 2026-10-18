@@ -198,7 +198,11 @@ enum ConfigWording {
     /// environment overrides it. Never where it is kept.
     static func secretCaption(_ row: ConfigRow) -> String {
         guard row.set else { return "Not set" }
-        return ["Set", source(row.source)].compactMap { $0 }.joined(separator: " · ")
+        switch row.source {
+        case "environment": return "Set in the environment"
+        case "command line": return "Set on the command line"
+        default: return "Set"
+        }
     }
 
     /// Whether a field's text should be sent: it differs from what is stored, no write is

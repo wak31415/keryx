@@ -27,7 +27,7 @@ import KeryxTestSupport
             == ["Same as Local Agent", "On This Mac", "Remote or Cloud"])
         #expect(VoiceLLMSource.allCases.map(VoiceLLMWording.primary)
             == ["Use Local Agent's Model", "Use This Model", "Check and Use"])
-        #expect(VoiceLLMWording.caption(.shared, inUse: .shared) == "The model that puts the replies together")
+        #expect(VoiceLLMWording.caption(.shared, inUse: .shared) == "The language model that writes the replies")
         #expect(VoiceLLMWording.caption(.here, inUse: .shared)
             == "Same as Local Agent stays in use until you choose Use This Model")
     }
@@ -54,7 +54,7 @@ import KeryxTestSupport
         fits.fitsAsVoiceLlm = false
         #expect(VoiceLLMWording.menuTitle(fits, recommended: nil) == "Qwen3.5 4B")
         #expect(VoiceLLMWording.hereCaption(fits).hasSuffix(", more than is free"))
-        #expect(VoiceLLMWording.hereCaption(nil) == "A small model of its own answers fastest")
+        #expect(VoiceLLMWording.hereCaption(nil) == "A small, dedicated model replies fastest")
         #expect(Set(ScreenCatalog.entries().map(\.id)).contains("voice-here-llm-fits"))
     }
 
@@ -147,12 +147,12 @@ import KeryxTestSupport
                                                            voiceRestarted: true, voiceRestartNeeded: false),
                                             models: models)
         #expect(here.title == "The voice now uses Qwen3.5 4B on this Mac")
-        #expect(here.subtitle == "The voice server was restarted onto it, and answers.")
+        #expect(here.subtitle == "The voice server restarted with it.")
         let shared = VoiceLLMWording.finished(VoiceLLMChosen(source: "shared", model: nil, url: nil,
                                                              voiceRestarted: false, voiceRestartNeeded: true),
                                               models: models)
         #expect(shared.title == "The voice now uses the local agent's model")
-        #expect(shared.subtitle == "The voice server takes it up when it starts.")
+        #expect(shared.subtitle == "The voice server uses it from its next start.")
         let remote = VoiceLLMWording.finished(VoiceLLMChosen(source: "remote", model: "gpt-5-mini",
                                                              url: "https://api.openai.com/v1", voiceRestarted: false,
                                                              voiceRestartNeeded: false), models: models)
@@ -169,12 +169,12 @@ import KeryxTestSupport
         // By the count alone, whatever a later CLI's sentence.
         #expect(LocalRefusal.of(StreamFailure("Busy.", detail: "3 live call(s)")) == .liveCall)
         #expect(LocalRefusal.of(StreamFailure("Busy.", detail: "no answer")) == nil)
-        #expect(VoiceLLMWording.guidanceTitle(.liveCall, assistant: "Lyra") == "Lyra is on a call")
-        #expect(VoiceLLMWording.onACall("Lyra") == "Lyra is on a call. Try again when it ends.")
+        #expect(VoiceLLMWording.guidanceTitle(.liveCall, assistant: "Lyra") == "A call is in progress")
+        #expect(VoiceLLMWording.onACall("Lyra") == "A call is in progress. Try again when it ends.")
         let setUp = StreamFailure("A call is going on, and setting up the voice here restarts its server, which would "
             + "cut it off: try again once the line is clear.", detail: "2 live call(s)")
         #expect(LocalRefusal.of(setUp) == .liveCall, "Checking's voice row says it as a wait")
-        #expect(VoiceLLMWording.guidanceDetail(.liveCall).hasSuffix("Try again when it ends."))
+        #expect(VoiceLLMWording.guidanceDetail(.liveCall).hasSuffix("Try again when the call ends."))
     }
 
     @Test func theVoiceLLMsRefusalsAreStepsToTakeFirst() {
@@ -214,8 +214,8 @@ import KeryxTestSupport
         let all = MemoryShares.of(PreviewData.models, voice: PreviewData.voiceOwnLLM)
         #expect(all.shares.map(\.kind) == [.agent, .voiceLLM, .speech])
         #expect(all.shares.map(\.approximate) == [false, false, true])
-        #expect(MemoryBar.legend(all.shares[2]) == "Speech models · about \(Formatting.gigabytes(3))")
-        #expect(MemoryBar.legend(all.shares[0]) == "Agent: Qwen3-Coder 30B-A3B · \(Formatting.gigabytes(25))")
+        #expect(MemoryBar.legend(all.shares[2]) == "Speech models (about \(Formatting.gigabytes(3)))")
+        #expect(MemoryBar.legend(all.shares[0]) == "Agent: Qwen3-Coder 30B-A3B (\(Formatting.gigabytes(25)))")
         // More than the Mac gives models: drawn in proportion across the bar, and nothing
         // said of it. Less: each a part of what it gives.
         #expect(MemoryBar.widths(all, available: 27, total: 340).map(\.width) == [250, 60, 30])
@@ -244,7 +244,7 @@ import KeryxTestSupport
         #expect(VoiceLLMServerWording.isOwn(shared, unit: UnitState(installed: true, active: true)),
                 "left installed: shown, to be stopped")
         #expect(VoiceLLMServerWording.notInUseTitle(PreviewData.voice) == "The voice shares the local agent's model")
-        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "The voice's words; chosen above")
+        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "Used by the voice; chosen above")
         #expect(VoiceLLMServerWording.state(own, port: 8091) == "Running at 127.0.0.1:8091")
     }
 
@@ -318,26 +318,26 @@ import KeryxTestSupport
 
     @Test func stoppingTheVoiceLLMsServerAsksFirst() {
         let used = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: true, liveCalls: 0)
-        #expect(used.title == "Stop Lyra's thinking model?")
+        #expect(used.title == "Stop the voice LLM server?")
         #expect(used.message == "Lyra can't answer calls until it starts again.")
         let onACall = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: true, liveCalls: 1)
         #expect(onACall.message == "Lyra can't answer calls until it starts again. A call is in progress, and Lyra "
             + "stops answering in it.")
         let unused = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: false, liveCalls: 0)
-        #expect(unused.message.contains("doesn't take its words from it"))
+        #expect(unused.message == "The voice doesn't use it. Stopping it frees its memory.")
     }
 
     @Test func aChangedSpeechModelSaysWhenItTakesEffect() {
-        #expect(VoiceWording.speechSubtitle("How it hears", changed: false, inUse: true) == "How it hears")
-        #expect(VoiceWording.speechSubtitle("How it hears", changed: true, inUse: true)
+        #expect(VoiceWording.speechSubtitle("Transcribes the caller", changed: false, inUse: true) == "Transcribes the caller")
+        #expect(VoiceWording.speechSubtitle("Transcribes the caller", changed: true, inUse: true)
             == "Takes effect when you choose Restart Voice Server")
-        #expect(VoiceWording.speechSubtitle("How it hears", changed: true, inUse: false)
+        #expect(VoiceWording.speechSubtitle("Transcribes the caller", changed: true, inUse: false)
             == "Takes effect when you choose Set Up")
     }
 
     @Test func thePipelineIsSaidInWords() {
-        #expect(VoiceWording.pipeline("speech-to-speech") == "one model hears the call and speaks the reply")
-        #expect(VoiceWording.pipeline("three-model") == "three models, one to hear, an LLM to think and one to speak")
+        #expect(VoiceWording.pipeline("speech-to-speech") == "one speech-to-speech model")
+        #expect(VoiceWording.pipeline("three-model") == "speech to text, a language model and text to speech")
         #expect(VoiceWording.pipeline("some-new-way") == "some new way")
     }
 }

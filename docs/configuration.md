@@ -49,7 +49,7 @@ In the Mac app: the General tab.
 |---|---|---|---|---|---|
 | `ASSISTANT_NAME` | Assistant name | key | `Lyra` | yes | What the assistant on the phone is called: the name it answers to and introduces itself by. Lyra and Jarvis each bring a voice of their own; any other name — letters, spaces, apostrophes and hyphens, up to 32 — speaks in `OPENAI_VOICE`, or `marin`. |
 | `CLOCK_FORMAT` | Clock format | key | `24h` | yes | How the voice prompt writes the time of day (`14:05` or `2:05 PM`), and so how the assistant tends to say it. |
-| `OWNER_NAME` | Your name | key |  | no | What the assistant calls you in the prompts it is handed; blank is "the owner". Only a name: the rest of what it knows about you is its memory. |
+| `OWNER_NAME` | Your name | key |  | no | Your name, as the assistant uses it; blank is "the owner". Only a name: everything else the assistant knows about you is in its memory. |
 
 ## Voice
 
@@ -86,13 +86,13 @@ In the Mac app: the Voice tab.
 | `VOICE_MODE` | Where the voice runs | key |  | never | Where a call's voice runs: `openai` is OpenAI Realtime, `here` the speech pipeline on this machine (`VOICE_SERVER_*`), `server` a Realtime server elsewhere (`VOICE_BASE_URL`). Blank is worked out from `VOICE_BASE_URL`, as it was before this was a setting: blank is OpenAI, this machine's voice port is here, any other address a server. |
 | `VOICE_BASE_URL` | Voice server URL | key |  | never | A voice server of your own that speaks the OpenAI Realtime protocol, as its `…/v1` address (`http://127.0.0.1:8765/v1` is the one `keryx setup` installs). Blank is OpenAI. |
 | `VOICE_API_KEY` | Voice server API key | key | (secret) | never | The Bearer key for that voice server, when it checks one. |
-| `VOICE_SERVER_STT` | Speech-to-text model | key | `parakeet-tdt` | no | How the local voice server hears: speech-to-speech's `--stt` (`parakeet-tdt`, `whisper`, …). |
-| `VOICE_LLM` | Voice LLM | key | `shared` | never | Where the words of a voice running here come from: `shared` is the local agent's model on its server, `here` a model of the voice's own (`VOICE_LLM_MODEL`) on a server of its own on this machine, `remote` a server elsewhere (`VOICE_LLM_BASE_URL`) — a box of yours, or a cloud's Responses API. |
+| `VOICE_SERVER_STT` | Speech-to-text model | key | `parakeet-tdt` | no | The local voice server's speech-to-text model: speech-to-speech's `--stt` (`parakeet-tdt`, `whisper`, …). |
+| `VOICE_LLM` | Voice LLM | key | `shared` | never | The language model a voice running here uses: `shared` is the local agent's model on its server, `here` a model of the voice's own (`VOICE_LLM_MODEL`) on a server of its own on this machine, `remote` a server elsewhere (`VOICE_LLM_BASE_URL`) — one of yours, or a provider's Responses API. |
 | `VOICE_LLM_MODEL` | Voice LLM model | key |  | no | The voice LLM's model. With `VOICE_LLM=here`, a name from `keryx models list` or a GGUF file's path, served under that name; with `remote`, the server's own name for it. Not read while the voice LLM is shared. |
-| `VOICE_LLM_BASE_URL` | Voice LLM server URL | key |  | never | With `VOICE_LLM=remote`, the server the voice's words go to, as its `…/v1` address (`https://api.openai.com/v1` for OpenAI's). |
+| `VOICE_LLM_BASE_URL` | Voice LLM server URL | key |  | never | With `VOICE_LLM=remote`, the voice LLM's server, as its `…/v1` address (`https://api.openai.com/v1` for OpenAI's). |
 | `VOICE_LLM_API_KEY` | Voice LLM API key | key | (secret) | never | The Bearer key for that server, when it checks one. Blank sends `OPENAI_API_KEY` only when the address is OpenAI's own, and no key of yours anywhere else. |
-| `VOICE_SERVER_TTS` | Text-to-speech model | key | `kokoro` | no | How the local voice server speaks: speech-to-speech's `--tts` (`kokoro`, `qwen3`, …). |
-| `VOICE_SERVER_VOICE` | Kokoro voice | key | `af_heart` | no | The Kokoro voice the local voice server speaks in (`af_heart`, `bm_george`, …; `keryx models list` shows them). A voice server elsewhere is sent it too, once it is set. |
+| `VOICE_SERVER_TTS` | Text-to-speech model | key | `kokoro` | no | The local voice server's text-to-speech model: speech-to-speech's `--tts` (`kokoro`, `qwen3`, …). |
+| `VOICE_SERVER_VOICE` | Kokoro voice | key | `af_heart` | no | The Kokoro voice the local voice server uses (`af_heart`, `bm_george`, …; `keryx models list` shows them). A voice server elsewhere is sent it too, once it is set. |
 | `VOICE_SERVER_ARGS` | Extra voice server flags | advanced | `` | never | More flags for `speech-to-speech serve`, as a command line — a smaller speech model (`--stt_model_name openai/whisper-base`), a TTS speed. Never a key: it is on argv. |
 | `VOICE_SERVER_PORT` | Voice server port | advanced | `8765` | no | The port the local voice server binds, on 127.0.0.1. |
 | `VOICE_LLM_SERVER_PORT` | Voice LLM server port | advanced | `8091` | no | The port the voice LLM's own llama.cpp server binds, on 127.0.0.1, with `VOICE_LLM=here`. |
@@ -152,7 +152,7 @@ In the Mac app: the Phone tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
-| `ALLOWED_CALLERS` | Your phone numbers | key |  | never | Your phone numbers in E.164 (`+15551234567`), comma-separated. Every other caller is refused. This is the handsets one person picks up, not a guest list: a call Keryx places to any of them reached you. |
+| `ALLOWED_CALLERS` | Your phone numbers | key |  | never | Your phone numbers in E.164 (`+15551234567`), comma-separated. Every other caller is refused. These are your own phones, not a guest list: a call Keryx places to any of them counts as reaching you. |
 | `OWNER_NUMBER` | Number to ring first | key |  | never | Which of your numbers Keryx rings first; blank is the first of `ALLOWED_CALLERS`. |
 | `KERYX_PIN` | Phone PIN | key | (secret) | never | The phone PIN: 6 to 8 digits, asked for before anything is dispatched from a call. Not kept in the configuration files: it lives in `KERYX_HOME/pin`, written once by `keryx setup` or by the first call, and this variable, set in the environment, overrides that file. With no PIN anywhere nothing of yours is read out on the phone and every dispatch is refused. |
 | `PIN_FAILURE_LIMIT` | Wrong PINs before lockout | advanced | `10` | never | Wrong PINs, counted across every call, before PIN entry locks for everyone — the right PIN included. |

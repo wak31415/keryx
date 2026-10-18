@@ -57,7 +57,7 @@ enum LocalRefusal: Equatable {
     /// The refusal `message` is, when it is one of these.
     static func of(_ message: String) -> LocalRefusal? {
         let text = message.lowercased()
-        if text.contains("a call is going on") { return .liveCall }
+        if text.contains("a call is going on") || text.contains("a call is in progress") { return .liveCall }
         if text.contains("set up a local model first") || text.contains("choose and download a model first") {
             return .needsModel
         }
@@ -80,10 +80,10 @@ enum LocalRefusal: Equatable {
     }
 
     /// Under the model server's status: llama.cpp installed or not, and whether it starts at
-    /// login. "llama.cpp installed · starts at login".
+    /// login. "llama.cpp installed, starts at login".
     static func serverCaption(_ llm: LLMServer) -> String {
         let program = llm.binary == nil ? "llama.cpp not installed; Start Model Server installs it" : "llama.cpp installed"
-        return [program, llm.unitInstalled ? "starts at login" : nil].compactMap { $0 }.joined(separator: " · ")
+        return [program, llm.unitInstalled ? "starts at login" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Where Local Models should be shown when asked to without saying where: the
@@ -129,6 +129,6 @@ enum LocalRefusal: Equatable {
     static func stopQuestion(assistant: String?) -> (title: String, message: String) {
         let voice = assistant.map { "\($0)'s voice" } ?? "The voice"
         return ("Stop the model server?",
-                "\(voice) on this Mac takes its words from it, and stops answering until it starts again.")
+                "\(voice) on this Mac uses it, and stops answering until it starts again.")
     }
 }

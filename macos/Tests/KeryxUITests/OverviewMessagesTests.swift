@@ -24,9 +24,9 @@ import KeryxPreview
     @Test func thePreviewsChecksAreFourPlainSentences() {
         let messages = OverviewMessages.of(PreviewData.doctor, status: nil, context: SetupContext(), assistant: "Lyra")
         #expect(messages.map(\.text) == [
-            "Lyra can't speak — add your OpenAI key",
-            "Claude isn't signed in, so tasks can't run",
-            "Calls can't reach you yet — connect your phone line",
+            "Add an OpenAI API key for the voice",
+            "Sign in to Claude to run sessions",
+            "Connect a phone line",
             "Email answers is on but Gmail isn't connected",
         ])
         #expect(messages.map(\.action) == [
@@ -63,7 +63,7 @@ import KeryxPreview
         status.version.running = "v0.1.0"
         status.version.checkout = "v0.1.0-3-gabc"
         let messages = OverviewMessages.of(report([]), status: status, context: SetupContext(), assistant: nil)
-        #expect(messages.map(\.text) == ["A restart will load the latest version"])
+        #expect(messages.map(\.text) == ["Restart to load the latest version"])
         #expect(messages.map(\.action) == [.restart])
         status.version.checkout = "v0.1.0"
         #expect(OverviewMessages.of(report([]), status: status, context: SetupContext(), assistant: nil).isEmpty)

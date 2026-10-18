@@ -20,7 +20,7 @@ public enum Wording {
         return name
     }
 
-    /// The menu state in a few lower-case words, for the window's subtitle ("Lyra · running").
+    /// The menu state in a few lower-case words, for the window's subtitle ("running").
     /// `nil` while Keryx is still being looked for.
     public static func shortStatus(_ state: MenuState) -> String? {
         switch state {

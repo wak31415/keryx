@@ -95,13 +95,13 @@ public struct MenuContent: View {
         return state.headline
     }
 
-    /// The lines under the state: "1 session running", "2 results not yet told".
+    /// The lines under the state: "1 session running", "2 results not yet reported".
     static func counts(_ status: StatusReport?) -> [String] {
         guard let tasks = status?.tasks, tasks.ok else { return [] }
         var lines: [String] = []
         if tasks.running > 0 { lines.append(tasks.running == 1 ? "1 session running" : "\(tasks.running) sessions running") }
         if tasks.unreported > 0 {
-            lines.append(tasks.unreported == 1 ? "1 result not yet told" : "\(tasks.unreported) results not yet told")
+            lines.append(tasks.unreported == 1 ? "1 result not yet reported" : "\(tasks.unreported) results not yet reported")
         }
         return lines
     }

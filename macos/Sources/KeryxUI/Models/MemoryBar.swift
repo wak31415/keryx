@@ -80,9 +80,9 @@ struct MemoryBar: View {
         }
     }
 
-    /// "Agent: Qwen3-Coder 30B-A3B · 25 GB", "Speech models · about 3 GB".
+    /// "Agent: Qwen3-Coder 30B-A3B (25 GB)", "Speech models (about 3 GB)".
     static func legend(_ share: MemoryShares.Share) -> String {
-        "\(share.title) · \(share.approximate ? "about " : "")\(Formatting.gigabytes(share.gigabytes))"
+        "\(share.title) (\(share.approximate ? "about " : "")\(Formatting.gigabytes(share.gigabytes)))"
     }
 
     /// Each share's segment, as a part of `available` drawn `total` wide — of the shares

@@ -80,7 +80,7 @@ private struct KitSheet: View {
                 LabeledDot(tone: .error, text: "Failed")
                 LabeledDot(tone: .inactive, text: "Stopped")
             }
-            Text("\(Formatting.gigabytes(18.6)) · \(Formatting.cost(3.41)) · \(Formatting.relative(Date(timeIntervalSinceNow: -7200)))")
+            Text("\(Formatting.gigabytes(18.6)), \(Formatting.cost(3.41)), \(Formatting.relative(Date(timeIntervalSinceNow: -7200)))")
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 panel {

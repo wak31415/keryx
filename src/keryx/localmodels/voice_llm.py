@@ -60,13 +60,13 @@ VOICE_STEP = "voice_llm"
 #: What `models start --voice-llm` says, first, while there is no model it could serve.
 NOT_READY = "Choose and download the voice LLM's model first."
 #: Said, refusing, while a call is live on the voice server a switch would restart.
-LIVE_CALL = ("A call is going on, and switching the voice's words restarts the voice server, "
-             "which would cut it off: try again once the line is clear.")
+LIVE_CALL = ("A call is in progress, and switching the voice LLM restarts the voice server, "
+             "which would end it: try again when it ends.")
 #: Said when the settings a failed switch replaced could not be saved back.
 NOT_PUT_BACK = "Keryx could not put the voice LLM's settings back."
 #: Said while the voice runs here and would be left with no words at all.
-NO_WORDS_LEFT = ("The local agent has no model, so the voice here would have no words: "
-                 "set one up first.")
+NO_WORDS_LEFT = ("The local agent has no model, so the voice here would have no language "
+                 "model: set one up first.")
 
 
 class Report(server.Report, Protocol):
@@ -562,8 +562,8 @@ def shared(
                    platform=platform, message="Saving the voice LLM: the local agent's model"):
         return FAILED
     if model is None:
-        report.warn("The local agent has no model yet: a voice here would have no words "
-                    "until it has one.", detail=voice.NO_WORDS_HINT)
+        report.warn("The local agent has no model yet: a voice here would have no language "
+                    "model until it has one.", detail=voice.NO_WORDS_HINT)
     report.done("shared", model, agent.base_url if agent is not None else None,
                 voice_restarted=_voice_running(settings, probes),
                 voice_restart_needed=_voice_waiting(settings, probes))

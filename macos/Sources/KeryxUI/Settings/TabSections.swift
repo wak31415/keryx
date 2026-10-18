@@ -58,13 +58,13 @@ struct ApprovalCallsSection: View {
         }
     }
 
-    /// "When a prompt has waited 5 minutes · at most 4 an hour", once the approvals have
+    /// "When a Claude Code prompt has waited 5 minutes, at most 4 an hour", once the approvals have
     /// loaded and while the calls are not paused.
     private var caption: String? {
         guard let report = model.approvals.value, !paused.wrappedValue else { return nil }
         let minutes = Int((report.escalateAfterS / 60).rounded())
         let wait = minutes == 1 ? "1 minute" : "\(minutes) minutes"
-        return "When a Claude Code prompt has waited \(wait) · at most \(report.maxPerHour) an hour"
+        return "When a Claude Code prompt has waited \(wait), at most \(report.maxPerHour) an hour"
     }
 
     private func write(_ on: Bool) {
@@ -96,7 +96,7 @@ struct MemorySection: View {
                         }
                     }
                 } else if model.memory.value != nil {
-                    Text("Nothing yet — \(who) starts it after the first call")
+                    Text("Created after the first call")
                         .foregroundStyle(.secondary)
                 } else if let path = model.status.value?.paths.memory {
                     Text((path as NSString).lastPathComponent)

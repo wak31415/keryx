@@ -231,7 +231,7 @@ def _pick_model(
         rows.append((entry.title, f"{entry.size_gb} GB", f"{entry.memory_gb:.0f} GB",
                      "yes" if fits else "no", entry.note))
         choices.append(Choice(
-            entry.key, f"{entry.title} ({entry.size_gb} GB)", hint=" · ".join(marks),
+            entry.key, f"{entry.title} ({entry.size_gb} GB)", hint=", ".join(marks),
             disabled=None if fits else f"needs {entry.memory_gb:.0f} GB",
         ))
     ui.table(("Model", "Download", "Needs", "Fits", ""), rows)
@@ -471,7 +471,7 @@ def _voice_words(ctx: SetupContext, machine: Hardware) -> dict[str, str] | None:
         else:
             why = None
         options.append(Choice(
-            entry.key, f"{entry.title}, on a server of its own", hint=" · ".join(
+            entry.key, f"{entry.title}, on a server of its own", hint=", ".join(
                 mark for mark, on in (("recommended", entry is pick), ("downloaded",
                                       is_downloaded(settings.cache_dir, entry))) if on),
             disabled=why,

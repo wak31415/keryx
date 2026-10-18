@@ -232,8 +232,7 @@ def test_here_wants_a_local_model_for_its_words(settings, root):
 
     assert code == voice.REFUSED == 2
     assert log.lines == [("error", voice.NO_WORDS, voice.NO_WORDS_HINT, None)] and saved == []
-    assert voice.NO_WORDS == ("Set up a local model first: the voice server takes its words "
-                              "from it.")
+    assert voice.NO_WORDS == "Set up a local model first: the voice server uses it."
     assert voice.NO_WORDS_HINT == "`keryx models use NAME` sets one up"
 
 

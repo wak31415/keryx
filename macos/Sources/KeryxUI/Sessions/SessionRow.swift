@@ -63,7 +63,7 @@ struct SessionRow: View {
 
     private var accessibilityStatus: String {
         var words = [SessionWording.statusTitle(task)]
-        if unread { words.append("not yet told") }
+        if unread { words.append("not yet reported") }
         return words.joined(separator: ", ")
     }
 }

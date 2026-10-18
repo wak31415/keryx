@@ -51,7 +51,7 @@ import KeryxPreview
         #expect(model.status.updatedAt != nil)
         #expect(!model.status.isLoading)
         #expect(model.doctor.value == PreviewData.doctor)
-        #expect(model.menuState == .attention("2 results not yet told"))
+        #expect(model.menuState == .attention("2 results not yet reported"))
     }
 
     @Test func notFoundStopsBeforeAnyCommand() async {

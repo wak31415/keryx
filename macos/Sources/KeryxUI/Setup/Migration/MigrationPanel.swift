@@ -52,7 +52,7 @@ struct MigrationSections: View {
                 WizardSection(title: "What Moves") { ErrorText(readError.said("Keryx couldn't say what moves.")) }
             } else {
                 WizardSection(title: "What Moves") {
-                    StatusLine(tone: .working, text: "Looking at what Jarvis left…")
+                    StatusLine(tone: .working, text: "Reading Jarvis's files…")
                 }
             }
             progress(model.migrationRun)
@@ -96,12 +96,12 @@ struct MigrationSections: View {
     }
 
     private func conflicts(_ plan: MigrationPlan) -> some View {
-        WizardSection(title: "Needs Your Decision") {
+        WizardSection(title: "Conflicts") {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(plan.conflicts.enumerated()), id: \.offset) { _, conflict in
                     ErrorText(StreamFailure(conflict.message, detail: conflict.detail))
                 }
-                Text("Nothing moves until it is settled. Check Again once it is.")
+                Text("Nothing moves until these are resolved. Then choose Check Again.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

@@ -135,7 +135,7 @@ package struct PhoneLineFrame: View {
     // MARK: - 2 · The number
 
     @ViewBuilder private func number(_ steps: PhoneSteps, assistant: String) -> some View {
-        let title = "2  \(assistant)'s Number"
+        let title = "2  Phone Number"
         if steps.numberDone, !changing.contains(2) {
             FoldedSection(title: title, summary: steps.savedNumber.map(PhoneDisplay.format) ?? "") { changing.insert(2) }
         } else {
@@ -180,7 +180,7 @@ package struct PhoneLineFrame: View {
         if steps.reachDone, !changing.contains(3) {
             FoldedSection(title: "3  Reaching This Mac",
                           summary: [steps.tunnelKind.map(PhoneSteps.tunnelName), steps.savedHost]
-                              .compactMap { $0 }.joined(separator: " · ")) {
+                              .compactMap { $0 }.joined(separator: ", ")) {
                 changing.insert(3)
             }
         } else {
@@ -289,7 +289,7 @@ package struct PhoneLineFrame: View {
 
     @ViewBuilder private func pointHere(_ steps: PhoneSteps) -> some View {
         if steps.pointedHere {
-            FoldedSection(title: "4  Point the Number Here", summary: "Its calls come to this Mac")
+            FoldedSection(title: "4  Point the Number Here", summary: "Points to this Mac")
         } else {
             WizardSection(title: "4  Point the Number Here") {
                 if !(steps.numberDone && steps.reachDone) {

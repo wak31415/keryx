@@ -51,7 +51,7 @@ import KeryxPreview
 
     @Test func thePickerOffersTheAccountsNumbersAndTheSavedOne() {
         let choices = PhoneWording.choices(PreviewData.phoneNumbers.numbers, saved: "+15550001111")
-        #expect(choices.map(\.label) == ["Office · +1 555 000 1111", "Keryx · +1 555 000 2222"])
+        #expect(choices.map(\.label) == ["Office (+1 555 000 1111)", "Keryx (+1 555 000 2222)"])
         #expect(choices.map(\.pointsHere) == [false, true])
         let foreign = PhoneWording.choices(PreviewData.phoneNumbers.numbers, saved: "+15550009999")
         #expect(foreign.first?.number == "+15550009999")
@@ -71,7 +71,7 @@ import KeryxPreview
 
     @Test func theWebhooksSayWhereCallsGo() {
         #expect(PhoneWording.webhooks(PreviewData.phoneWebhooksMatching).tone == .ok)
-        #expect(PhoneWording.webhooks(PreviewData.phoneWebhooks).text == "+15550001111's calls go elsewhere")
+        #expect(PhoneWording.webhooks(PreviewData.phoneWebhooks).text == "+15550001111 points elsewhere")
         #expect(PhoneWording.webhooks(PreviewData.phoneWebhooksUnset, titles: ["TWILIO_NUMBER": "Twilio number"]).hint
             == "There's no “Twilio number” saved.")
         var unasked = PreviewData.phoneWebhooks

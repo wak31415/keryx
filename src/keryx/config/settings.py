@@ -619,17 +619,17 @@ class Settings(BaseSettings):
     )
     voice_server_stt: str = setting(
         "parakeet-tdt",
-        "How the local voice server hears: speech-to-speech's `--stt` (`parakeet-tdt`, "
-        "`whisper`, …).",
+        "The local voice server's speech-to-text model: speech-to-speech's `--stt` "
+        "(`parakeet-tdt`, `whisper`, …).",
         title="Speech-to-text model",
         group="voice_model", advanced=False,
     )
     voice_llm: VoiceLlmSource = setting(
         "shared",
-        "Where the words of a voice running here come from: `shared` is the local agent's "
-        "model on its server, `here` a model of the voice's own (`VOICE_LLM_MODEL`) on a "
-        "server of its own on this machine, `remote` a server elsewhere "
-        "(`VOICE_LLM_BASE_URL`) — a box of yours, or a cloud's Responses API.",
+        "The language model a voice running here uses: `shared` is the local agent's model "
+        "on its server, `here` a model of the voice's own (`VOICE_LLM_MODEL`) on a server of "
+        "its own on this machine, `remote` a server elsewhere (`VOICE_LLM_BASE_URL`) — one of "
+        "yours, or a provider's Responses API.",
         title="Voice LLM",
         group="voice_model", advanced=False,
     )
@@ -643,7 +643,7 @@ class Settings(BaseSettings):
     )
     voice_llm_base_url: str | None = setting(
         None,
-        "With `VOICE_LLM=remote`, the server the voice's words go to, as its `…/v1` address "
+        "With `VOICE_LLM=remote`, the voice LLM's server, as its `…/v1` address "
         "(`https://api.openai.com/v1` for OpenAI's).",
         title="Voice LLM server URL",
         group="voice_model", advanced=False,
@@ -658,13 +658,14 @@ class Settings(BaseSettings):
     )
     voice_server_tts: str = setting(
         "kokoro",
-        "How the local voice server speaks: speech-to-speech's `--tts` (`kokoro`, `qwen3`, …).",
+        "The local voice server's text-to-speech model: speech-to-speech's `--tts` (`kokoro`, "
+        "`qwen3`, …).",
         title="Text-to-speech model",
         group="voice_model", advanced=False,
     )
     voice_server_voice: str = setting(
         "af_heart",
-        "The Kokoro voice the local voice server speaks in (`af_heart`, `bm_george`, …; "
+        "The Kokoro voice the local voice server uses (`af_heart`, `bm_george`, …; "
         "`keryx models list` shows them). A voice server elsewhere is sent it too, once it "
         "is set.",
         title="Kokoro voice",
@@ -750,15 +751,15 @@ class Settings(BaseSettings):
 
     owner_name: str | None = setting(
         None,
-        'What the assistant calls you in the prompts it is handed; blank is "the owner". Only a '
-        "name: the rest of what it knows about you is its memory.",
+        'Your name, as the assistant uses it; blank is "the owner". Only a name: everything '
+        "else the assistant knows about you is in its memory.",
         title="Your name",
         group="profile", advanced=False,
     )
     allowed_callers: Annotated[list[str], NoDecode] = setting(
         description="Your phone numbers in E.164 (`+15551234567`), comma-separated. Every "
-        "other caller is refused. This is the handsets one person picks up, not a guest "
-        "list: a call Keryx places to any of them reached you.",
+        "other caller is refused. These are your own phones, not a guest list: a call Keryx "
+        "places to any of them counts as reaching you.",
         title="Your phone numbers",
         group="callers", advanced=False,
         default_factory=list,

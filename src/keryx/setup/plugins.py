@@ -68,7 +68,7 @@ def run_section(ctx: SetupContext) -> None:
         disabled = None
         if name == "check_email" and not claude_ready:
             disabled = "needs the Claude extra: uv sync --extra claude"
-        hint = spec.summary + (" · recommended" if spec.default and not on[name] else "")
+        hint = spec.summary + (" (recommended)" if spec.default and not on[name] else "")
         checked = on[name] or (first and spec.default and disabled is None)
         choices.append(Choice(name, f"{spec.title} ({name})", hint=hint, checked=checked,
                               disabled=disabled))

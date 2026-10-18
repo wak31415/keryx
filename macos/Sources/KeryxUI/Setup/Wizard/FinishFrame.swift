@@ -175,12 +175,12 @@ package struct FinishFrame: View {
         switch row {
         case .voice:
             switch model.voice.value?.kind {
-            case .here?: return "Speaks on this Mac."
-            case .server?: return "Speaks through your voice server."
-            default: return "Speaks through OpenAI."
+            case .here?: return "On this Mac."
+            case .server?: return "Your voice server."
+            default: return "OpenAI Realtime."
             }
         case .work:
-            return "\(Wording.agent(facts.text("AGENT_BACKEND") ?? "claude")) does the work."
+            return "\(Wording.agent(facts.text("AGENT_BACKEND") ?? "claude"))."
         case .phone:
             return facts.text("TWILIO_NUMBER").map { "Answers on \(PhoneDisplay.format($0))." } ?? "Connected."
         case .service:
@@ -190,13 +190,13 @@ package struct FinishFrame: View {
         }
     }
 
-    /// "the phone" or "the voice and the work": what a blocked step waits for.
+    /// "the phone" or "the voice and the agent": what a blocked step waits for.
     private func waiting(_ step: SetupStep?, plan: SetupPlan?) -> String {
         let names = waitingFor(step, plan: plan).map { id -> String in
             switch id {
             case "phone": "the phone"
             case "voice": "the voice"
-            case "agents": "the work"
+            case "agents": "the agent"
             case "owner": "your details"
             case "migrate": "the move"
             default: plan?.step(id).map { WizardWording.stepTitle($0).lowercased() } ?? id
@@ -254,7 +254,7 @@ package struct FinishFrame: View {
             if model.voiceLLMRun.phase == .cancelling { return Line(tone: .working, text: VoiceLLMWording.stopping) }
             if case let .running(activity)? = model.voiceLLMRun.phase {
                 let sizes = activity.progress.flatMap { RunSteps.sizes(done: $0.done, total: $0.total) }
-                return Line(tone: .working, text: VoiceWording.running(activity.message) + (sizes.map { " · \($0)" } ?? ""),
+                return Line(tone: .working, text: VoiceWording.running(activity.message) + (sizes.map { " — \($0)" } ?? ""),
                             fraction: activity.progress?.fraction, cancel: { stop(voiceLLMStep) })
             }
             if let failure = model.voiceLLMRun.failure {
@@ -267,7 +267,7 @@ package struct FinishFrame: View {
             }
             if case let .running(activity)? = model.voiceDownloadRun.phase {
                 let sizes = activity.progress.flatMap { RunSteps.sizes(done: $0.done, total: $0.total) }
-                return Line(tone: .working, text: "Downloading the speech models" + (sizes.map { " · \($0)" } ?? ""),
+                return Line(tone: .working, text: "Downloading the speech models" + (sizes.map { " — \($0)" } ?? ""),
                             fraction: activity.progress?.fraction, cancel: { stop(.downloadSpeech) })
             }
             if let failure = model.voiceDownloadRun.failure {
@@ -330,7 +330,7 @@ package struct FinishFrame: View {
                     take(next)
                 }))
             }
-            return Line(tone: .working, text: "Getting ready on this Mac…")
+            return Line(tone: .working, text: "Setting up on this Mac…")
         }
         return nil
     }
@@ -359,7 +359,7 @@ package struct FinishFrame: View {
         let title = model.models.value?.models.first { $0.name == name }?.title ?? name
         switch model.downloads.active[name] {
         case let .running(done, total)?:
-            return Line(tone: .working, text: "Downloading \(title) · \(RunSteps.sizes(done: done, total: total) ?? "")",
+            return Line(tone: .working, text: "Downloading \(title) — \(RunSteps.sizes(done: done, total: total) ?? "")",
                         fraction: total > 0 ? Double(done) / Double(total) : nil, cancel: { stop(.download(name)) })
         case let .failed(failure)?:
             return Line(tone: .problem, text: failure.message, failure: failure,
@@ -490,7 +490,7 @@ package struct FinishFrame: View {
                     Divider().padding(.leading, 64)
                     extra("Brief \(who) on Your Projects", "folder", step: "projects", facts) { projectsOpen = true }
                     Divider().padding(.leading, 64)
-                    extra("Let Keryx File Its Own Bugs", "ladybug", step: "issues", facts) {
+                    extra("Turn On Issue Reports", "ladybug", step: "issues", facts) {
                         open(.connect(integration: "github"))
                     }
                 }

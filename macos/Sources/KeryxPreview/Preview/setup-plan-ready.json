@@ -247,7 +247,7 @@
       "title": "Issue reports",
       "required": false,
       "state": "optional",
-      "why": "Off until you choose: Keryx can file its own bug reports and your ideas.",
+      "why": "Off until you turn it on: files bug reports and feature requests on GitHub.",
       "blocked_by": [],
       "walked": false,
       "deferrable": false,

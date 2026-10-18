@@ -751,17 +751,17 @@ import KeryxTestSupport
         #expect(CheckingRules.ending(ready, pointed: false) == .notPointed)
         #expect(CheckingRules.ending(ready, pointed: nil) == .ready, "not asked: not held back")
         #expect(WizardWording.notPointed(number: "+15550001111")
-            == "Everything is set up, but your number still rings its old address. Point it at this Mac "
-            + "from Phone in the sidebar, then ring +1 555 000 1111.")
+            == "Everything is set up, but your number still points to its old address. Point it to this Mac "
+            + "in Settings › Phone, then call +1 555 000 1111.")
     }
 
     // MARK: - Words
 
     @Test func welcomeSaysHowFarThereIsToGo() {
         #expect(WizardWording.welcome(mode: .firstRun, resuming: false, left: 6, frames: 6, assistant: "Lyra")
-            .hasSuffix("Six short steps and you're set."))
+            .hasSuffix("Setup takes six short steps."))
         #expect(WizardWording.welcome(mode: .firstRun, resuming: false, left: 6, frames: 3, assistant: "Lyra")
-            .hasSuffix("Three short steps and you're set."))
+            .hasSuffix("Setup takes three short steps."))
         #expect(WizardWording.welcome(mode: .firstRun, resuming: true, left: 3, frames: 4, assistant: "Lyra")
             == "Pick up where you left off. Three things are still to set.")
         #expect(WizardWording.welcome(mode: .firstRun, resuming: true, left: 1, frames: 2, assistant: "Lyra")
@@ -783,8 +783,8 @@ import KeryxTestSupport
 
     @Test func readyNamesTheNumberAndThePinStillToChoose() {
         #expect(WizardWording.ready("Lyra", number: "+15550100100", pinSet: true)
-            == "Lyra can take your first call. Ring +1 555 010 0100 from your phone. Lyra will say hello and ask a little about you.")
-        #expect(WizardWording.ready("Lyra", number: nil, pinSet: false).hasSuffix("and ask you to choose a PIN."))
+            == "Lyra is ready for your first call. Call +1 555 010 0100 from your phone. On the first call, Lyra asks a few questions about you.")
+        #expect(WizardWording.ready("Lyra", number: nil, pinSet: false).hasSuffix("and asks you to choose a PIN."))
     }
 
     @Test func everyFrameAndStateIsInTheCatalog() {
@@ -901,9 +901,9 @@ import KeryxTestSupport
     }
 
     @Test func phoneNumbersInThePickerAreGroupedToo() {
-        #expect(PhoneWording.label(PreviewData.phoneNumbers.numbers[0]) == "Office · +1 555 000 1111")
+        #expect(PhoneWording.label(PreviewData.phoneNumbers.numbers[0]) == "Office (+1 555 000 1111)")
         #expect(WizardWording.sharedWords(tight: false, assistant: "Lyra")
-            == "Lyra thinks with the work model, so answers come a little slower.")
+            == "Uses the agent's model, so Lyra replies a little more slowly.")
         #expect(FixAction("service:install")?.action(SetupContext()).title == "Start Keryx")
     }
 

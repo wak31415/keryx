@@ -204,12 +204,12 @@ struct ClusterTableRows: View {
         commit(next)
     }
 
-    /// "ada@login.cluster.example.edu · signed in": whether its master is up now.
+    /// "ada@login.cluster.example.edu, connected": whether its master is up now.
     private func sshDetail(_ alias: String) -> String {
         guard let found = hosts?.hosts.first(where: { $0.alias.lowercased() == alias }) else {
             return "Not in your SSH config"
         }
         let login = found.user.isEmpty ? found.hostname : "\(found.user)@\(found.hostname)"
-        return "\(login) · \(found.masterAlive ? "connection open" : "no open connection")"
+        return "\(login), \(found.masterAlive ? "connected" : "not connected")"
     }
 }

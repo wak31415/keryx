@@ -27,9 +27,9 @@ import KeryxPreview
     @Test func footerCountsSessionsAndCostWithoutHousekeeping() {
         let usage = PreviewData.usage
         #expect(SessionWording.footer(usage, housekeeping: false, locale: us)
-            == "Last 30 days: 22 sessions · $47.77 estimated")
+            == "Last 30 days: 22 sessions, $47.77 estimated")
         #expect(SessionWording.footer(usage, housekeeping: true, locale: us)
-            == "Last 30 days: 31 sessions · $47.77 estimated")
+            == "Last 30 days: 31 sessions, $47.77 estimated")
     }
 
     @Test func footerLeavesOutACostNobodyEstimated() {
@@ -42,7 +42,7 @@ import KeryxPreview
     @Test func rowBylineNamesTheAgentProjectAndWhen() {
         let task = tasks[1]
         let byline = SessionWording.rowByline(task, now: task.createdAt.addingTimeInterval(7200), locale: us)
-        #expect(byline == "Claude · keryx · 2 hours ago")
+        #expect(byline == "Claude in keryx, 2 hours ago")
     }
 
     // MARK: - The timeline
@@ -50,7 +50,7 @@ import KeryxPreview
     @Test func headerBylineSaysWhereItWasAsked() {
         let task = tasks[2]
         let byline = SessionWording.headerByline(task, now: task.startedAt!.addingTimeInterval(7200), locale: us)
-        #expect(byline == "Claude · keryx · started 2 hours ago · via phone")
+        #expect(byline == "Claude in keryx, started 2 hours ago via phone")
         #expect(SessionWording.modelHelp(task) == "Claude ran on claude-opus-5-5")
         #expect(SessionWording.channel("local") == "on this Mac")
         #expect(SessionWording.channel(nil) == nil)
@@ -65,8 +65,8 @@ import KeryxPreview
     }
 
     @Test func usageIsTokensAndAnEstimate() {
-        #expect(SessionWording.usage(tasks[2], locale: us) == "48K in · 6.1K out · $1.84 estimated")
-        #expect(SessionWording.usage(tasks[4], locale: us) == "12K in · 980 out · $0.31 estimated")
+        #expect(SessionWording.usage(tasks[2], locale: us) == "48K in, 6.1K out, $1.84 estimated")
+        #expect(SessionWording.usage(tasks[4], locale: us) == "12K in, 980 out, $0.31 estimated")
         #expect(SessionWording.usage(tasks[1], locale: us) == nil)
     }
 

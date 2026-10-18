@@ -34,7 +34,7 @@ enum OverviewMessages {
             messages.append(OverviewMessage(section: check.section, text: text, action: action(check)))
         }
         if let status, AboutSection.pending(status) != nil {
-            messages.append(OverviewMessage(section: "version", text: "A restart will load the latest version",
+            messages.append(OverviewMessage(section: "version", text: "Restart to load the latest version",
                                             action: .restart))
         }
         return messages
@@ -52,20 +52,20 @@ enum OverviewMessages {
         let fix = FixAction(check.fix)
         switch check.section {
         case "voice":
-            return fix == .secret("OPENAI_API_KEY") ? "\(who) can't speak — add your OpenAI key"
-                : "\(who) can't speak yet — finish the voice settings"
+            return fix == .secret("OPENAI_API_KEY") ? "Add an OpenAI API key for the voice"
+                : "Finish setting up the voice"
         case "agents":
-            if case let .signIn(provider)? = fix { return "\(SignInWording.name(provider)) isn't signed in, so tasks can't run" }
-            return "Tasks can't run yet — finish the agent settings"
+            if case let .signIn(provider)? = fix { return "Sign in to \(SignInWording.name(provider)) to run sessions" }
+            return "Finish setting up the coding agent"
         case "local":
-            return "The local model isn't ready yet"
+            return "Finish setting up the local model"
         case "owner":
-            return fix == .pin ? "Callers can't be trusted yet — set a PIN" : "Keryx doesn't know who may call yet"
+            return fix == .pin ? "Set a phone PIN" : "Add the phone numbers that may call"
         case "phone":
             switch fix {
-            case .phoneWebhooks?: return "Calls to your number go elsewhere — point it here"
-            case .phoneTunnel? where !check.unset: return "Calls can't reach this Mac — check the tunnel"
-            default: return "Calls can't reach you yet — connect your phone line"
+            case .phoneWebhooks?: return "Point your Twilio number to this Mac"
+            case .phoneTunnel? where !check.unset: return "Check the tunnel: calls can't reach this Mac"
+            default: return "Connect a phone line"
             }
         case "google":
             return "Google isn't connected for the agents"

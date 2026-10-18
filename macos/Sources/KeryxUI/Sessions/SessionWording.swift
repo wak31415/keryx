@@ -50,7 +50,7 @@ enum SessionWording {
         }
     }
 
-    /// "Last 30 days: 22 sessions · $47.77 estimated". The cost part is left out when no
+    /// "Last 30 days: 22 sessions, $47.77 estimated". The cost part is left out when no
     /// session was priced.
     static func footer(_ usage: UsageReport, housekeeping: Bool, locale: Locale = .autoupdatingCurrent) -> String {
         let rows = usage.projects.filter { housekeeping || $0.label != housekeepingLabel }
@@ -58,7 +58,7 @@ enum SessionWording {
         let costs = rows.compactMap(\.costUsd)
         var text = "Last \(usageDays) days: \(count == 1 ? "1 session" : "\(count) sessions")"
         if !costs.isEmpty {
-            text += " · \(Formatting.cost(costs.reduce(0, +), locale: locale)) estimated"
+            text += ", \(Formatting.cost(costs.reduce(0, +), locale: locale)) estimated"
         }
         return text
     }
@@ -78,28 +78,26 @@ enum SessionWording {
         return zip(titles, sections).filter { !$0.1.isEmpty }.map { (title: $0.0, sessions: $0.1) }
     }
 
-    /// "Claude · keryx · 2 hours ago", under a session in the list.
+    /// "Claude in keryx, 2 hours ago", under a session in the list.
     static func rowByline(_ task: TaskItem, now: Date = .now, locale: Locale = .autoupdatingCurrent) -> String {
-        var parts = [Wording.agent(task.agent)]
-        if let project = task.project, !project.isEmpty { parts.append(project) }
-        parts.append(Formatting.relative(task.createdAt, now: now, locale: locale))
-        return parts.joined(separator: " · ")
+        who(task) + ", " + Formatting.relative(task.createdAt, now: now, locale: locale)
+    }
+
+    /// "Claude in keryx": the agent, and the project when there is one.
+    static func who(_ task: TaskItem) -> String {
+        guard let project = task.project, !project.isEmpty else { return Wording.agent(task.agent) }
+        return "\(Wording.agent(task.agent)) in \(project)"
     }
 
     // MARK: - The timeline
 
-    /// "Claude · keryx · started 2 hours ago · via phone", under the session's title. The
+    /// "Claude in keryx, started 2 hours ago via phone", under the session's title. The
     /// model is the agent's tooltip (`modelHelp`).
     static func headerByline(_ task: TaskItem, now: Date = .now, locale: Locale = .autoupdatingCurrent) -> String {
-        var parts = [Wording.agent(task.agent)]
-        if let project = task.project, !project.isEmpty { parts.append(project) }
-        if let started = task.startedAt {
-            parts.append("started \(Formatting.relative(started, now: now, locale: locale))")
-        } else {
-            parts.append("asked \(Formatting.relative(task.createdAt, now: now, locale: locale))")
-        }
-        if let channel = channel(task.originChannel) { parts.append(channel) }
-        return parts.joined(separator: " · ")
+        var when = task.startedAt.map { "started \(Formatting.relative($0, now: now, locale: locale))" }
+            ?? "asked \(Formatting.relative(task.createdAt, now: now, locale: locale))"
+        if let channel = channel(task.originChannel) { when += " " + channel }
+        return who(task) + ", " + when
     }
 
     /// "Claude ran on claude-opus-5-5", for the byline's tooltip; `nil` when the CLI names no
@@ -157,13 +155,13 @@ enum SessionWording {
         return formatter.string(from: seconds)
     }
 
-    /// "48K in · 6.1K out · $1.84 estimated"; `nil` when nothing was measured.
+    /// "48K in, 6.1K out, $1.84 estimated"; `nil` when nothing was measured.
     static func usage(_ task: TaskItem, locale: Locale = .autoupdatingCurrent) -> String? {
         var parts: [String] = []
         if let input = task.inputTokens { parts.append("\(tokens(input, locale: locale)) in") }
         if let output = task.outputTokens { parts.append("\(tokens(output, locale: locale)) out") }
         if let cost = task.costUsd { parts.append("\(Formatting.cost(cost, locale: locale)) estimated") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     /// A token count to two significant figures: "48K", "6.1K", "980".

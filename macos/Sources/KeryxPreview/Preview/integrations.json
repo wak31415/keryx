@@ -32,7 +32,7 @@
     {
       "id": "slack",
       "title": "Slack",
-      "description": "The bot that posts what you ask for in writing to your Slack DM.",
+      "description": "A Slack bot that sends you direct messages when you ask on a call.",
       "connected": true,
       "why": null,
       "secrets": [
@@ -52,7 +52,7 @@
     {
       "id": "github",
       "title": "GitHub",
-      "description": "Bugs and feature requests you report on a call, filed as GitHub issues with gh.",
+      "description": "Files the bugs and feature requests you report on a call as GitHub issues, with gh.",
       "connected": false,
       "why": "Issue reports are off.",
       "secrets": [],
@@ -67,7 +67,7 @@
     {
       "id": "openai-admin",
       "title": "OpenAI admin key",
-      "description": "An OpenAI admin key, which Billing reads what you spend on OpenAI with.",
+      "description": "An OpenAI admin key. Billing uses it to read your OpenAI spending.",
       "connected": false,
       "why": "No admin key yet.",
       "secrets": [
@@ -87,7 +87,7 @@
     {
       "id": "anthropic-admin",
       "title": "Anthropic admin key",
-      "description": "An Anthropic admin key, which Billing reads what the agents cost with.",
+      "description": "An Anthropic admin key. Billing uses it to read what the agents cost.",
       "connected": false,
       "why": "No admin key yet.",
       "secrets": [
