@@ -45,7 +45,7 @@ package struct ProjectContextSheet: View {
                 } else if let readError {
                     Section { ErrorText(readError.said("The question couldn't be read.")) }
                 } else {
-                    Section { StatusLine(tone: .working, text: "Reading what is kept already…") }
+                    Section { StatusLine(tone: .working, text: "Reading the existing briefs…") }
                 }
                 if let failure {
                     Section { ErrorText(failure.said("Nothing was kept.")) }
@@ -169,7 +169,7 @@ package struct ProjectContextSheet: View {
         }
         if !draft.dropped.isEmpty {
             Section {
-                Text("Left out, past what a call reads: \(Wording.list(draft.dropped)).")
+                Text("Left out because a call reads only so much: \(Wording.list(draft.dropped)).")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

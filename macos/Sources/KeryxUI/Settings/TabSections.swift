@@ -96,7 +96,7 @@ struct MemorySection: View {
                         }
                     }
                 } else if model.memory.value != nil {
-                    Text("Nothing yet — \(who) starts it after the first call")
+                    Text("Created after the first call")
                         .foregroundStyle(.secondary)
                 } else if let path = model.status.value?.paths.memory {
                     Text((path as NSString).lastPathComponent)

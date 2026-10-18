@@ -26,29 +26,29 @@ package enum WizardWording {
         }
         let steps = WizardNumbers.word(max(frames, 1))
         let short = frames == 1 ? "short step" : "short steps"
-        return "\(assistant) answers your calls, talks things through, and hands the work to a coding agent "
-            + "on this Mac. \(steps) \(short) and you're set."
+        return "\(assistant) answers your phone calls and hands tasks to a coding agent on this Mac. "
+            + "Setup takes \(steps.lowercased()) \(short)."
     }
 
     package static func welcomeButton(resuming: Bool) -> String { resuming ? "Continue Setup" : "Get Started" }
 
     /// What a new owner will need, said before they start.
-    package static let welcomeNeeds = "You'll need an OpenAI key, a Claude or ChatGPT plan, and a Twilio account "
-        + "with a number. The phone can wait."
+    package static let welcomeNeeds = "You need an OpenAI API key, a Claude or ChatGPT plan, and a Twilio account "
+        + "with a phone number. You can set up the phone later."
 
     package static let needsUpdatingTitle = "Keryx Needs Updating"
     package static let needsUpdating = "The Keryx on this Mac is older than this app and has no setup wizard. "
         + "Update Keryx, then open setup again."
     package static let notFoundTitle = "Keryx Wasn't Found"
-    package static let notFound = "This app drives a copy of Keryx installed on this Mac, and couldn't find one. "
-        + "Point it at the keryx command, or install Keryx first."
+    package static let notFound = "Keryx for Mac needs Keryx installed on this Mac, and couldn't find it. "
+        + "Locate the keryx command, or install Keryx first."
     package static let checkingThisMac = "Checking this Mac…"
 
     // MARK: - Move Your Files
 
     package static let moveTitle = "Move Your Files"
-    package static let moveSentence = "Keryx used to be called Jarvis, and its files are still where Jarvis kept "
-        + "them. Keryx moves them before anything else is set up."
+    package static let moveSentence = "Keryx was previously called Jarvis. Its files move to Keryx's folders "
+        + "before setup continues."
 
     /// The plan in three lines at most: what moves, the service, the old folder.
     package static func moveSummary(_ plan: MigrationPlan) -> [String] {
@@ -82,7 +82,7 @@ package enum WizardWording {
     package static func moveBlocked(_ plan: MigrationPlan) -> String? {
         guard plan.conflicts.isEmpty, !plan.ready, !plan.nothingToDo else { return nil }
         if let calls = plan.liveCalls, calls > 0 {
-            return "A call is going on, and moving the files would cut it off. Try again once the line is clear."
+            return "Moving the files would end the call in progress. Try again when it ends."
         }
         return nil
     }
@@ -90,17 +90,17 @@ package enum WizardWording {
     // MARK: - About You
 
     package static let aboutTitle = "About You"
-    package static let aboutSentence = "Your name, the numbers you call from, and the PIN that proves it's you."
+    package static let aboutSentence = "Your name, your phone numbers and your PIN."
     /// Under Your Phone.
-    package static func callersCaption(_ assistant: String) -> String { "\(assistant) answers only these." }
+    package static func callersCaption(_ assistant: String) -> String { "\(assistant) answers calls from these numbers only." }
     package static let ownerPlaceholder = "the owner"
-    package static func ringsThisOne(_ assistant: String) -> String { "\(assistant) rings this one" }
+    package static func ringsThisOne(_ assistant: String) -> String { "\(assistant) calls this number first" }
 
     // MARK: - Models
 
-    package static let modelsTitle = "Voice and Work"
+    package static let modelsTitle = "Voice and Agent"
     package static func modelsSentence(_ assistant: String) -> String {
-        "Where \(assistant)'s voice runs, and who does the work. Either can be in the cloud or on this Mac."
+        "Where \(assistant)'s voice and the coding agent run: in the cloud or on this Mac."
     }
 
     package static func voicePlace(_ place: VoicePlace) -> String {
@@ -113,9 +113,9 @@ package enum WizardWording {
 
     package static func voiceCaption(_ place: VoicePlace, tight: Bool) -> String {
         switch place {
-        case .openai: "The most natural voice, quickest to answer — about 6 to 11 cents a minute"
-        case .thisMac: tight ? "Tight on this Mac — three open models, slower to answer"
-            : "Three open models that hear, think and speak — free and private, slower"
+        case .openai: "Most natural and fastest. About 6 to 11 cents a minute."
+        case .thisMac: tight ? "Three open models. Slower, and memory is tight on this Mac."
+            : "Three open models. Free and private, but slower."
         case .elsewhere: "A voice server of your own"
         }
     }
@@ -133,23 +133,23 @@ package enum WizardWording {
         switch place {
         case .claude: "On your Claude plan, or an API key"
         case .codex: "On your ChatGPT plan, or an API key"
-        case .thisMac: "A model on this Mac — free, wants 32 GB or more"
+        case .thisMac: "A model on this Mac. Free; needs 32 GB of memory or more."
         case .elsewhere: "Ollama, llama.cpp, vLLM or LM Studio"
         }
     }
 
-    package static let speechToSpeech = "One model listens and answers in its own voice."
-    package static let threeModels = "Hear, think, speak: three models, so a small fast one can do the talking."
+    package static let speechToSpeech = "One speech-to-speech model."
+    package static let threeModels = "Speech to text, a language model and text to speech. A small language model keeps replies fast."
     package static func sharedWords(tight: Bool, assistant: String) -> String {
-        tight ? "Not enough memory for two; \(assistant) will be slower to answer."
-            : "\(assistant) thinks with the work model, so answers come a little slower."
+        tight ? "Not enough memory for a second model, so \(assistant) replies more slowly."
+            : "Uses the agent's model, so \(assistant) replies a little more slowly."
     }
-    package static let sameAsWork = "The work model"
+    package static let sameAsWork = "The agent's model"
     /// "Thinks" while the voice's words come from elsewhere, chosen in Voice.
     package static let asSetNow = "As Set in Settings"
     package static let loading = "Loading…"
     package static let chooseModel = "Choose a Model"
-    package static let keptWords = "Its words stay as they are set in Settings › Voice."
+    package static let keptWords = "Keeps the language model set in Settings › Voice."
 
     /// "Apple silicon, 36 GB": this Mac, as the models see it.
     package static func machine(_ hardware: Hardware) -> String {
@@ -185,8 +185,8 @@ package enum WizardWording {
     // MARK: - PIN
 
     package static func pinCaption(_ assistant: String) -> String {
-        "6 to 8 digits, keyed in on a call before \(assistant) acts for you. Until a PIN exists, \(assistant) "
-            + "reads nothing of yours out on the phone."
+        "6 to 8 digits, entered on a call before \(assistant) acts on a request. Until a PIN is set, "
+            + "\(assistant) doesn't read out any of your information."
     }
     package static let pinNow = "Choose It Now"
     package static let pinLater = "Set It on My First Call"
@@ -196,7 +196,7 @@ package enum WizardWording {
     /// A PIN Keryx was started with (`KERYX_PIN`): what the wizard says of it, with no word
     /// of an environment or a terminal.
     package static let pinStartedWithTitle = "Set Before Keryx Started"
-    package static let pinStartedWith = "Keryx was started with a PIN already chosen, and that one wins. "
+    package static let pinStartedWith = "Keryx was started with a PIN, which takes precedence. "
         + "To choose a different PIN here, start Keryx without it."
     package static let pinStartedWithBadTitle = "Keryx's PIN Doesn't Work"
     package static let pinStartedWithBad = "Keryx was started with a PIN that isn't 6 to 8 digits, so the phone "
@@ -233,16 +233,16 @@ package enum WizardWording {
     // MARK: - Checking and Ready
 
     package static let checkingTitle = "Checking"
-    package static let checkingSentence = "Making sure everything works."
+    package static let checkingSentence = "Checking each part of the setup."
     package static let readyTitle = "You're Ready"
     package static let nearlyTitle = "Nearly Ready"
 
     package static func ready(_ assistant: String, number: String?, pinSet: Bool) -> String {
-        let ring = number.map { "Ring \(PhoneDisplay.format($0)) from your phone." }
-            ?? "Ring your Twilio number from your phone."
-        let then = pinSet ? "\(assistant) will say hello and ask a little about you."
-            : "\(assistant) will say hello, ask a little about you, and ask you to choose a PIN."
-        return "\(assistant) can take your first call. \(ring) \(then)"
+        let ring = number.map { "Call \(PhoneDisplay.format($0)) from your phone." }
+            ?? "Call your Twilio number from your phone."
+        let then = pinSet ? "On the first call, \(assistant) asks a few questions about you."
+            : "On the first call, \(assistant) asks a few questions about you and asks you to choose a PIN."
+        return "\(assistant) is ready for your first call. \(ring) \(then)"
     }
 
     package static func nearlyReady(serviceWaits: Bool) -> String {
@@ -254,16 +254,16 @@ package enum WizardWording {
 
     /// Everything set up, but the number still rings its old address.
     package static func notPointed(number: String?) -> String {
-        let then = number.map { ", then ring \(PhoneDisplay.format($0))" } ?? ""
-        return "Everything is set up, but your number still rings its old address. Point it at this Mac "
-            + "from Phone in the sidebar\(then)."
+        let then = number.map { ", then call \(PhoneDisplay.format($0))" } ?? ""
+        return "Everything is set up, but your number still points to its old address. Point it to this Mac "
+            + "in Settings › Phone\(then)."
     }
 
     /// A row's title: the four by name, any other step by the plan's title.
     package static func checkRow(_ row: CheckRow, plan: SetupPlan?) -> String {
         switch row {
         case .voice: "Voice"
-        case .work: "Work"
+        case .work: "Agent"
         case .phone: "Phone"
         case .service: answeringCalls
         case let .step(id):

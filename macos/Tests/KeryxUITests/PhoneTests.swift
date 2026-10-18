@@ -71,7 +71,7 @@ import KeryxPreview
 
     @Test func theWebhooksSayWhereCallsGo() {
         #expect(PhoneWording.webhooks(PreviewData.phoneWebhooksMatching).tone == .ok)
-        #expect(PhoneWording.webhooks(PreviewData.phoneWebhooks).text == "+15550001111's calls go elsewhere")
+        #expect(PhoneWording.webhooks(PreviewData.phoneWebhooks).text == "+15550001111 points elsewhere")
         #expect(PhoneWording.webhooks(PreviewData.phoneWebhooksUnset, titles: ["TWILIO_NUMBER": "Twilio number"]).hint
             == "There's no “Twilio number” saved.")
         var unasked = PreviewData.phoneWebhooks

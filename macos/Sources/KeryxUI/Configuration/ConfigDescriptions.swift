@@ -28,11 +28,11 @@ enum ConfigDescriptions {
             "Where a call's voice runs: OpenAI Realtime, the speech pipeline on this Mac, or a Realtime server "
             + "elsewhere. Blank is worked out from VOICE_BASE_URL.",
         "VOICE_PIPELINE":
-            "How a call's voice is built: one model that hears and speaks, or three — speech to text, an LLM and "
-            + "text to speech, as on this Mac. Blank is the only one the voice's mode offers today.",
+            "How a call's voice is built: one speech-to-speech model, or three — speech to text, a language model "
+            + "and text to speech, as on this Mac. Blank is the only one the voice's mode offers today.",
         "LOCAL_AGENT_BASE_URL":
-            "The server a local agent's model runs on — this Mac's model server, Ollama, LM Studio or a box of "
-            + "yours — as its address. Blank is no local agent.",
+            "The address of the server a local agent's model runs on: this Mac's model server, Ollama, LM Studio "
+            + "or another server of yours. Blank is no local agent.",
         "LOCAL_AGENT_MODEL": "The model a local agent's task runs on, by its server's own name for it.",
         "LOCAL_AGENT_API_KEY":
             "The key that server asks for, if it asks for one. Your Anthropic and OpenAI keys are never sent there.",
@@ -42,10 +42,10 @@ enum ConfigDescriptions {
         "VOICE_LLM_MODEL":
             "The voice LLM's model: on this Mac, one from Settings › Agents › Local or a GGUF file's path; on a server elsewhere, "
             + "that server's own name for it. Not read while the voice shares the local agent's model.",
-        "VOICE_SERVER_STT": "How the local voice server hears: the speech-to-text model it runs.",
-        "VOICE_SERVER_TTS": "How the local voice server speaks: the text-to-speech model it runs.",
+        "VOICE_SERVER_STT": "The local voice server's speech-to-text model.",
+        "VOICE_SERVER_TTS": "The local voice server's text-to-speech model.",
         "VOICE_SERVER_VOICE":
-            "The Kokoro voice the local voice server speaks in. A voice server elsewhere is sent it too, once it is set.",
+            "The Kokoro voice the local voice server uses. A voice server elsewhere is sent it too, once it is set.",
         "VOICE_SERVER_ARGS":
             "More options for the local voice server, such as a smaller speech model or a speaking speed. "
             + "Never a key: other programs on this Mac can read them.",

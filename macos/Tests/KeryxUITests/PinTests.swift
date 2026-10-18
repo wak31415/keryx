@@ -60,7 +60,7 @@ import KeryxPreview
         let none = PinWording.banner(status(nil, set: false, open: true), assistant: "Lyra")
         #expect(none.title == "No PIN Is Set")
         #expect(none.text.hasPrefix("The first call may set one"))
-        #expect(none.text.contains("Lyra reads nothing of yours"))
+        #expect(none.text.contains("Lyra doesn't read out your information"))
         #expect(PinWording.banner(status(nil, set: false, open: false), assistant: nil).text.hasPrefix("No call can set one."))
         #expect(PinWording.banner(status("environment", set: false), assistant: "Lyra").tone == .blocked)
         #expect(PinWording.banner(status("jarvis", set: true), assistant: "Lyra").text.contains("where Jarvis kept it"))

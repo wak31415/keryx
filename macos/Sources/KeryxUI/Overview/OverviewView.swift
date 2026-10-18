@@ -192,7 +192,7 @@ private struct ServiceSection: View {
         guard tasks.ok else { return "Unknown" }
         var parts: [String] = []
         if tasks.running > 0 { parts.append("\(tasks.running) running") }
-        if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet told") }
+        if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet reported") }
         return parts.joined(separator: ", ")
     }
 
@@ -227,13 +227,13 @@ private struct MessagesSection: View {
     @State private var failure: KeryxError?
 
     var body: some View {
-        Section("Needs Your Attention") {
+        Section("Needs Attention") {
             if let doctor = model.doctor.value {
                 let messages = OverviewMessages.of(doctor, status: status, context: SetupContext(model),
                                                    assistant: Wording.assistant(status))
                 if messages.isEmpty {
                     Label {
-                        Text("Nothing — Keryx is set up")
+                        Text("No issues")
                     } icon: {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     }

@@ -20,9 +20,9 @@ import KeryxPreview
         status.tasks.running = 1
         status.tasks.unreported = 2
         let state = menuState(location: Loadable(value: .fixture, updatedAt: nil), status: status, statusError: nil)
-        #expect(state == .attention("2 results not yet told"))
+        #expect(state == .attention("2 results not yet reported"))
         #expect(MenuContent.stateLine(state, status: status) == "Keryx is running")
-        #expect(MenuContent.counts(status) == ["1 session running", "2 results not yet told"])
+        #expect(MenuContent.counts(status) == ["1 session running", "2 results not yet reported"])
 
         status.restart.state = "failed"
         let failed = menuState(location: Loadable(value: .fixture, updatedAt: nil), status: status, statusError: nil)

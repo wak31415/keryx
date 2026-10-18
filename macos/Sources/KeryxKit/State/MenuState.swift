@@ -116,7 +116,7 @@ public func menuState(location: Loadable<KeryxLocation>, status: StatusReport?,
     }
     let unreported = status.tasks.unreported
     if unreported > 0 {
-        return .attention(unreported == 1 ? "1 result not yet told" : "\(unreported) results not yet told")
+        return .attention(unreported == 1 ? "1 result not yet reported" : "\(unreported) results not yet reported")
     }
     if status.tasks.running > 0 { return .working(status.tasks.running) }
     return .idle

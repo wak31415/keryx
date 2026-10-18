@@ -126,13 +126,13 @@ enum PhoneWording {
         }
         let number = report.number ?? "The number"
         if report.matches {
-            return Line(tone: .ok, text: "\(number)'s calls come to this Mac")
+            return Line(tone: .ok, text: "\(number) points to this Mac")
         }
         if report.current == nil {
             return Line(tone: .warning, text: "Couldn't ask Twilio where \(number)'s calls go",
                         hint: "Point Here is offered once Twilio answers")
         }
-        return Line(tone: .warning, text: "\(number)'s calls go elsewhere",
+        return Line(tone: .warning, text: "\(number) points elsewhere",
                     hint: "Point Here sends them to this Mac")
     }
 
@@ -190,7 +190,7 @@ enum PhoneWording {
     static func tunnel(_ tunnel: PhoneTunnel) -> Line {
         guard let kind = tunnel.kind else {
             return Line(tone: .warning, text: "Not installed",
-                        hint: "cloudflared or ngrok puts this Mac where Twilio can reach it")
+                        hint: "cloudflared or ngrok lets Twilio reach this Mac")
         }
         return Line(tone: .ok, text: "Installed", hint: kind)
     }

@@ -126,7 +126,7 @@ struct SessionTimeline: View {
                 .frame(maxWidth: .infinity)
         }
         if task.told == false {
-            Label("Reading it here doesn't count as being told — \(assistant) will still tell you on the phone.",
+            Label("\(Wording.capitalised(assistant)) still reports this result on your next call.",
                   systemImage: "phone")
                 .font(.callout)
                 .foregroundStyle(.secondary)

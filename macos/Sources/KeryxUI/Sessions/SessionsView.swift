@@ -130,7 +130,7 @@ public struct SessionsView: View {
         } else {
             ContentUnavailableView(
                 "No Sessions", systemImage: "bubble.left.and.text.bubble.right",
-                description: Text("When you ask \(assistant) for something on a call, the agent session appears here."))
+                description: Text("Sessions started from your calls to \(assistant) appear here."))
         }
     }
 
