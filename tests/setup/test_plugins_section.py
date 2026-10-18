@@ -7,6 +7,7 @@ The ssh hosts are made up and answered by `FakeWorld`; nothing here reads a real
 import tomllib
 
 import pytest
+from google_token import signed_in
 
 from keryx import plugins
 from keryx.agents import registry
@@ -104,12 +105,12 @@ def test_email_signed_in_already_asks_nothing_and_turns_it_on(make_ctx):
     ConfigStore().set({"GOOGLE_OAUTH_CLIENT_ID": "cid", "GOOGLE_OAUTH_CLIENT_SECRET": "cs"})
     ctx = make_ctx([("Which plugins", ["check_email"])])
     ctx.settings.ensure_dirs()
-    token_path(ctx.settings).write_text("{}")
+    signed_in(ctx.settings)
 
     section.run_section(ctx)
 
     assert ctx.ui.done()
-    assert "Gmail: signed in" in ctx.ui.lines("success")
+    assert "Google: signed in" in ctx.ui.lines("success")
     assert on(ctx, "check_email")
 
 
@@ -120,7 +121,7 @@ def test_email_not_signed_in_is_left_off(make_ctx):
     section.run_section(ctx)
 
     assert not on(ctx, "check_email")
-    assert any("keryx auth login gmail" in line for line in ctx.ui.lines("note"))
+    assert any("keryx auth login google" in line for line in ctx.ui.lines("note"))
 
 
 # --- billing -----------------------------------------------------------------------------
@@ -169,17 +170,17 @@ def test_a_plugin_left_unticked_is_turned_off_after_a_yes(make_ctx):
     assert plugins.off_path(ctx.settings, "check_billing").exists()
 
 
-def test_turning_email_off_can_take_the_sign_in_with_it(make_ctx):
+def test_turning_email_off_keeps_the_google_sign_in_agents_may_use(make_ctx):
     ctx = make_ctx([])
     ctx.settings.ensure_dirs()
-    token_path(ctx.settings).write_text("{}")
+    signed_in(ctx.settings)
     plugins.install(ctx.settings, "check_email")
-    ctx.ui.answers = [("Which plugins", []), ("Turn off Email answers", True),
-                      ("delete the Gmail sign-in", True)]
+    ctx.ui.answers = [("Which plugins", []), ("Turn off Email answers", True)]
 
     section.run_section(ctx)
 
-    assert not on(ctx, "check_email") and not token_path(ctx.settings).exists()
+    assert ctx.ui.done()
+    assert not on(ctx, "check_email") and token_path(ctx.settings) is not None
 
 
 def test_a_no_leaves_it_on(make_ctx):

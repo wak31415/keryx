@@ -2,10 +2,12 @@
 section show them: one card each, connected or not.
 
 Not a client, unlike the rest of this package: it reads what already says whether each is
-connected and connects nothing. The two Google sign-ins are `keryx auth`'s own entries
-(`setup.auth.sign_in`), a key is whether the settings hold it (never its value), and GitHub
-is `ISSUE_REPORTING` plus `issues.gh_status` — asked only while reports are on, as `doctor`
-asks it, so the page costs what `keryx auth status` does without `--smoke`.
+connected and connects nothing. Google is its one sign-in's token (`gmail.token_path`,
+which `keryx auth status` reads too), a key is whether the settings hold it (never its
+value), and GitHub is `ISSUE_REPORTING` plus `issues.gh_status` — asked only while reports
+are on, as `doctor` asks it, so the page costs what `keryx auth status` does without
+`--smoke`. Google's card also edits `GOOGLE_WORKSPACE_MCP`, which signing in never turns
+on: it gives every agent the workspace-mcp server, a choice of its own.
 
 Connecting and disconnecting are the commands that exist already (`config set KEY --stdin`,
 `config unset`, `auth login`, `auth logout`); `secrets`, `settings` and `signin` say which a
@@ -42,7 +44,7 @@ class Integration:
     settings: tuple[str, ...] = ()
     #: The sign-in that connects it: an `auth login` name, or `gh` (its own login).
     signin: str | None = None
-    #: Whether it signs in through Google's OAuth client, which the two Google cards share.
+    #: Whether it signs in through Google's OAuth client.
     google_client: bool = False
 
 
@@ -50,16 +52,10 @@ INTEGRATIONS: dict[str, Integration] = {
     one.id: one
     for one in (
         Integration(
-            "google", "Google for agents", "Google for agents",
-            "Gmail and Calendar for every agent's tasks through Google's workspace server, "
-            "which Codex needs and Claude has connectors of its own for.",
-            settings=("GOOGLE_WORKSPACE_MCP", "USER_GOOGLE_EMAIL"), signin="google-workspace",
+            "google", "Google", "Google",
+            "Gmail and Calendar for Email answers and for agents' tasks.",
+            settings=("GOOGLE_WORKSPACE_MCP", "USER_GOOGLE_EMAIL"), signin="google",
             google_client=True,
-        ),
-        Integration(
-            "gmail", "Gmail", "Gmail",
-            "A read-only look at your mailbox, which Email answers reads on a call.",
-            signin="gmail", google_client=True,
         ),
         Integration(
             "slack", "Slack", "Slack",
@@ -92,27 +88,14 @@ def _is_set(settings: Settings, key: str) -> bool:
 
 
 def _google(settings: Settings, gh: GhProbe, spec: Integration) -> State:
-    from keryx.agents.registry import without_google
-    from keryx.setup.auth import sign_in
+    from keryx.integrations.gmail import legacy_token, token_path
 
-    if not settings.google_workspace_mcp:
-        if without := without_google(settings):
-            return False, f"Off, so {' and '.join(without)} tasks have no Gmail or Calendar."
-        return False, "Off: Claude's tasks use Claude's own Gmail and Calendar connectors."
-    if settings.google_oauth_client() is None:
-        return False, NO_CLIENT
-    if sign_in("google-workspace", settings)["state"] != "ok":
-        return False, NOT_SIGNED_IN
-    return True, None
-
-
-def _gmail(settings: Settings, gh: GhProbe, spec: Integration) -> State:
-    from keryx.setup.auth import sign_in
-
-    if sign_in("gmail", settings)["state"] == "ok":
+    if token_path(settings) is not None:
         return True, None
     if settings.google_oauth_client() is None:
         return False, f"Not signed in. {NO_CLIENT}"
+    if legacy_token(settings).is_file():
+        return False, "Sign in again: Gmail and Calendar are one sign-in now."
     return False, NOT_SIGNED_IN
 
 
@@ -141,7 +124,6 @@ def _github(settings: Settings, gh: GhProbe, spec: Integration) -> State:
 
 _STATES: dict[str, Callable[[Settings, GhProbe, Integration], State]] = {
     "google": _google,
-    "gmail": _gmail,
     "slack": _secrets("No bot token yet."),
     "github": _github,
     "openai-admin": _secrets("No admin key yet."),

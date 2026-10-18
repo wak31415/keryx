@@ -112,30 +112,32 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   touched). Cancel counts only before the first step: from the service's stop on, the run
   holds SIGTERM off and finishes, saying so, because a migration left half way leaves the
   service stopped; the app does not offer Cancel once a step has come
-- Sign-ins: `uv run keryx auth login claude|codex|gmail|google-workspace [--headless]
-  [--client-file PATH] [--callback-url URL]` (gmail is two steps: a link, then the address
-  the browser landed on), `uv run keryx auth status [--json] [--smoke]`, `uv run keryx auth
+- Sign-ins: `uv run keryx auth login claude|codex|google [--headless]
+  [--client-file PATH] [--callback-url URL]` (google is two steps: a link, then the address
+  the browser landed on; one sign-in and one token for Gmail and Calendar — see "One Google
+  sign-in"; `gmail` and `google-workspace` are read as `google` for one release),
+  `uv run keryx auth status [--json] [--smoke]`, `uv run keryx auth
   smoke claude|codex|local [--json]` (`auth status --smoke`'s one real task on one agent —
   `agents.run_smoke`, as the service — told as it runs, `setup/smoke_stream.py`: refused as
   an `error` while it is not installed or not signed in; `--json` is a `step` (`dispatch`,
   then `answering`), then one of `done` (`ok`, `summary`, `detail`), `error`, `cancelled`;
   exit 0 passed, 1 failed or refused, 2 no such agent, 130 stopped), `uv run keryx auth
-  logout gmail|google-workspace [--json]` (the owner's alone: removes the tokens that one
-  sign-in stored — never the OAuth client file, never the other sign-in)
+  logout google [--json]` (the owner's alone: removes the token the Google sign-in stored,
+  and the old Gmail one — never the OAuth client file)
 - The same sign-ins from the Mac app: `uv run keryx auth login NAME [--client-file PATH]
   --json` (`keryx/setup/auth_stream.py`), one JSON-lines stream each: `open` (`url`, and
-  Codex's `code`), Claude's `code` (the one line it then reads on stdin, as gmail reads the
-  address), then one ending. Claude's drives `claude setup-token` behind a pty
+  Codex's `code`), Claude's `code` (the one line it then reads on stdin, as google reads the
+  address), then one ending, `done` naming `google` whichever name was asked. Claude's drives `claude setup-token` behind a pty
   (`setup/terminal.py`) and stores the token it prints as `CLAUDE_CODE_OAUTH_TOKEN`; that
   screen carries the token, so it is never echoed, logged or quoted in an error — only fixed
   sentences, and a screen that no longer parses says "use an API key instead". A link is
   opened only when it is https on exactly the vendor's host (no user info, no port, nothing
   a browser reads differently), and every login child runs with no secret of Keryx's in its
-  environment, whatever the case of its name (`keryx/child_env.py`, the workspace-mcp
-  server's too); so does every operational child — speech-to-speech's download, the package
+  environment, whatever the case of its name (`keryx/child_env.py`, the agents'
+  workspace-mcp server's too); so does every operational child — speech-to-speech's download, the package
   installers, the checkout's unit installer — which keeps only the Hugging Face tokens
 - The accounts Keryx connects to, as the Mac app's Integrations section shows them: `uv run
-  keryx integrations [--json]` (google, gmail, slack, github, openai-admin, anthropic-admin:
+  keryx integrations [--json]` (google, slack, github, openai-admin, anthropic-admin:
   connected or not, `why` in the app's words, the secrets — set or not — and settings each
   card edits, its sign-in, and the plugins that use it; only reads, and asks `gh` only while
   issue reports are on; `keryx/integrations/accounts.py`)
@@ -391,9 +393,10 @@ remember:
   `cluster`, `gmail`, `slack`, `web_search`): the *clients*, each behind one voice tool —
   `web_search` behind a built-in, the rest behind a plugin, which is where the tool is
   built. Their builders take explicit values, never a plugin's file. `accounts` is the one
-  that is not a client: the accounts `keryx integrations` lists, composed from `auth`'s
-  Google entries, the settings and `issues.gh_status`, with `used_by` read from each
-  plugin's `needs`.
+  that is not a client: the accounts `keryx integrations` lists, composed from the one
+  Google token (`gmail.token_path`), the settings and `issues.gh_status`, with `used_by`
+  read from each plugin's `needs`. `gmail` also owns where that token is (`token_for`, in
+  workspace-mcp's own naming).
 - **config** — `config/` is the settings and where they live: `settings` (every field with
   a `description`, a `title`, a `group`, `advanced` and a default `service_writable`,
   declared with `setting(...)`; the title is the sentence-case name the Mac app shows in
@@ -491,7 +494,7 @@ remember:
   windows, by window id. `tests/test_macos_contract.py` holds the JSON contract — the keys
   the Swift decoders require from each command, with their JSON types, and the events,
   ending and exit codes of its streams (`models pull`, `voice use here`, `voice download`,
-  `models start`, the four `auth login NAME` and `auth smoke NAME`, `voice llm
+  `models start`, the three `auth login NAME` and `auth smoke NAME`, `voice llm
   shared|here|remote` and `models start --voice-llm`, each `--json`; `AWAITING` and
   `AWAITING_KEYS` hold what the CLI prints that the app has yet to name, empty today), and
   the constants the app draws from a CLI figure it does not print (`constants.speech_gb`,
@@ -1049,6 +1052,32 @@ is how that shows up.
 A prompt that arrives while they are already on a call that could answer it is announced into
 that call rather than ringing them a second time. `uv run keryx approvals` is the audit trail and
 `--disable` is the kill switch, which is a file so it works without a restart.
+
+## One Google sign-in
+
+Gmail and Calendar are one sign-in and one token, shared by the `check_email` plugin and the
+agents' `workspace-mcp` server (`setup/google.py`). Four rulings:
+
+- **One token, in the server's own place and shape.** `keryx auth login google` is Keryx's
+  PKCE flow in two steps (works from a phone, a headless machine included), asking for
+  exactly the scopes `workspace-mcp --tools gmail calendar` requires (`google.SCOPES`), and
+  refusing a consent that did not grant them all. It writes the token once, with
+  `write_private`, to `DATA_DIR/google/<quote(address, safe="@._-")>.json` in google-auth's
+  `Credentials` shape, the address from the ID token, and saves it as `USER_GOOGLE_EMAIL`,
+  so the server and `check_email` read one file (`gmail.token_path`: that address's file,
+  else the first address there, as `--single-user` picks). A token the server wrote itself
+  is used as it is. The old `DATA_DIR/gmail_token.json` is no longer read and not deleted;
+  `doctor` and the card say to sign in again, and `auth logout google` removes it too.
+- **The server is pinned exactly** (`GOOGLE_MCP_ARGS`), because the scope list and the file
+  shape are its. A new version is a check of both, not a bump.
+- **Signing in never turns `GOOGLE_WORKSPACE_MCP` on.** That setting is "give every agent
+  the server", asked on its own by the wizard and edited on the app's Google card: a
+  Claude-only owner who wants Email answers must not hand the server to every task.
+- **The token is not read-only; `check_email` is.** The token carries send, modify and
+  Calendar. `HttpGmail` is GET only and asks for `gmail.readonly` on every refresh, so the
+  access token it holds cannot write; it reads the file twice before calling it broken,
+  since the server rewrites it in place. The approval policy refuses anything naming
+  `keryx/google`. Never call the sign-in read-only anywhere the owner reads it.
 
 ## Billing reads, and only reads
 

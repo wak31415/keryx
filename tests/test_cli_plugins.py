@@ -143,14 +143,14 @@ def test_set_takes_the_whole_clusters_table(settings_stub):
 
 
 def test_set_says_why_a_plugin_that_is_on_does_not_load(settings_stub, monkeypatch):
-    plugins.install(settings_stub, "check_email")  # installed, and refused: no Gmail sign-in
+    plugins.install(settings_stub, "check_email")  # installed, and refused: no Google sign-in
 
     result = runner.invoke(app, ["plugins", "set", "check_email", "effort=high", "--json"])
 
     assert result.exit_code == 0, result.output
     document = json.loads(result.stdout)
     assert document["on"] is False
-    assert document["message"] == "Settings saved. Connect Gmail in Integrations first."
+    assert document["message"] == "Settings saved. Connect Google in Integrations first."
 
 
 @pytest.mark.parametrize(

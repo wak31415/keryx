@@ -12,9 +12,11 @@ import logging
 import stat
 import sys
 from datetime import datetime
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from google_token import signed_in
 
 from keryx.integrations import gmail
 from keryx.integrations.gmail import (
@@ -455,6 +457,46 @@ async def test_the_access_token_is_refreshed_once_and_reused(tmp_path):
     assert b"refresh_token=rtoken" in seen[0].content
 
 
+async def test_every_refresh_asks_for_read_only_gmail_alone(tmp_path):
+    """The token on disk also carries send, modify and Calendar for the agents' server: the
+    access token this client holds is narrowed to reading mail."""
+    seen: list[httpx.Request] = []
+    client = httpx.AsyncClient(transport=transport([ok_token()], [httpx.Response(200)], seen))
+    scopes = ["https://www.googleapis.com/auth/gmail.send", gmail.SCOPE]
+
+    await HttpGmail(token_file(tmp_path, scopes=scopes), client=client).get("profile")
+
+    form = parse_qs(seen[0].content.decode())
+    assert form["scope"] == ["https://www.googleapis.com/auth/gmail.readonly"]
+
+
+async def test_a_token_file_caught_half_rewritten_is_read_again(tmp_path, monkeypatch):
+    """workspace-mcp rewrites the file in place: a read that does not parse waits a moment
+    and reads once more, and a file still broken is not configured."""
+    path = token_file(tmp_path)
+    whole = path.read_text()
+    path.write_text(whole[:10])
+
+    async def finished_writing(seconds):
+        path.write_text(whole)
+
+    monkeypatch.setattr(gmail.asyncio, "sleep", finished_writing)
+    seen: list[httpx.Request] = []
+    client = httpx.AsyncClient(transport=transport([ok_token()], [httpx.Response(200)], seen))
+
+    assert await HttpGmail(path, client=client).get("profile") == {}
+    assert b"refresh_token=rtoken" in seen[0].content
+
+    async def still_writing(seconds):
+        pass
+
+    path.write_text(whole[:10])
+    monkeypatch.setattr(gmail.asyncio, "sleep", still_writing)
+    with pytest.raises(EmailError) as raised:
+        await HttpGmail(path).get("profile")
+    assert raised.value.code == "not_configured"
+
+
 async def test_an_expired_access_token_is_refreshed(tmp_path):
     clock = [0.0]
     seen: list[httpx.Request] = []
@@ -629,21 +671,43 @@ async def test_a_cancelled_runner_kills_its_process():
 
 
 def test_no_sign_in_means_no_tool(settings):
-    assert "keryx auth login gmail" in email_problem(settings)
+    assert "keryx auth login google" in email_problem(settings)
+
+
+def test_the_old_gmail_sign_in_alone_is_not_signed_in_and_is_kept(settings):
+    legacy = settings.data_dir / "gmail_token.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("{}")
+
+    assert token_path(settings) is None
+    assert "sign in to Google again" in email_problem(settings)
+    assert legacy.is_file()
+
+
+def test_the_token_is_user_google_emails_file_else_the_first_address(settings):
+    """As workspace-mcp's `--single-user` picks: `USER_GOOGLE_EMAIL`'s file only, or with
+    none set the first address there — so its own earlier sign-in is used as it is."""
+    assert token_path(settings) is None
+    second = signed_in(settings, "zed@example.com")
+    first = signed_in(settings, "amy@example.com")
+    (first.parent / "oauth_states.json").write_text("{}")  # not an address: not a sign-in
+
+    assert token_path(settings) == first
+    settings.user_google_email = "zed@example.com"
+    assert token_path(settings) == second
+    settings.user_google_email = "nobody@example.com"
+    assert token_path(settings) is None  # never another account's
 
 
 def test_no_claude_cli_means_no_tool(settings, monkeypatch):
-    token_path(settings).parent.mkdir(parents=True, exist_ok=True)
-    token_path(settings).write_text("{}")
+    signed_in(settings)
     monkeypatch.setattr("keryx.agents.registry.installed", lambda agent, settings=None: False)
 
     assert "claude CLI is not installed" in email_problem(settings)
 
 
 def test_a_sign_in_and_a_cli_is_the_tool_with_its_token_kept_private(settings, monkeypatch):
-    path = token_path(settings)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{}")
+    path = signed_in(settings)
     path.chmod(0o644)
     monkeypatch.setattr("keryx.agents.registry.installed", lambda agent, settings=None: True)
     spec = gmail_backend_with_cli(monkeypatch)

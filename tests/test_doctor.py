@@ -60,10 +60,8 @@ def healthy(tmp_path, monkeypatch, every_agent_installed):
 
     credentials = tmp_path / "keryx" / "google"
     credentials.mkdir(parents=True, mode=0o700)
-    (credentials / "credentials.json").write_text("{}")
-    (credentials / "credentials.json").chmod(0o600)
-    (tmp_path / "keryx" / "gmail_token.json").write_text("{}")
-    (tmp_path / "keryx" / "gmail_token.json").chmod(0o600)
+    (credentials / "sam@example.com.json").write_text("{}")
+    (credentials / "sam@example.com.json").chmod(0o600)
 
     settings = Settings(
         _env_file=None,
@@ -612,7 +610,7 @@ def test_google_credentials_only_warn_when_the_oauth_client_is_configured(health
     checks = run_doctor_checks(healthy)
     check = by_name(checks)["Google for agents"]
     assert (check.ok, check.severity) == (False, "soft")
-    assert "keryx auth login google-workspace" in check.text
+    assert "keryx auth login google" in check.text
     assert has_hard_failure(checks) is False
 
 
@@ -713,7 +711,7 @@ def test_a_plugin_that_is_on_and_refused_says_why(healthy):
         ("send_to_slack", "SLACK_BOT_TOKEN is set but send_to_slack is off, so PIN-lockout "
                           "alerts are not going to Slack"),
         ("check_billing", "OPENAI_ADMIN_KEY is set but check_billing is off"),
-        ("check_email", "a Gmail sign-in is set but check_email is off"),
+        ("check_email", "a Google sign-in is set but check_email is off"),
     ],
 )
 def test_a_secret_set_for_a_plugin_that_is_off_is_a_warning(healthy, name, says):
@@ -1312,12 +1310,12 @@ FIXED = [
     (_with(owner_name=None), "owner name", "setting:OWNER_NAME"),
     (_with(service_manager="none"), "background process", "setting:SERVICE_MANAGER"),
     (_secret_in_config, "config.toml", "secret:TWILIO_AUTH_TOKEN"),
-    (_google_signed_out, "Google for agents", "signin:google-workspace"),
+    (_google_signed_out, "Google for agents", "signin:google"),
     (_with(google_workspace_mcp=True, google_oauth_client_id=None,
            google_oauth_client_secret=None), "Google for agents", "integration:google"),
     (_projects_root_gone, "projects root", "setting:PROJECTS_ROOT"),
     (_plugin_refused, "cluster_stats", "plugin:cluster_stats"),
-    (_email_signed_out, "check_email", "signin:gmail"),
+    (_email_signed_out, "check_email", "signin:google"),
     (_slack_unconnected, "send_to_slack", "integration:slack"),
     (_with(issue_reporting=True, keryx_checkout=Path("/nowhere")), "issue reports",
      "setting:KERYX_CHECKOUT"),
@@ -1492,7 +1490,7 @@ def test_google_signed_in_says_so_and_where_in_the_hint(healthy):
         healthy.model_copy(update={"google_workspace_mcp": True})))["Google for agents"]
 
     assert (check.ok, check.detail) == (True, "signed in")
-    assert check.hint == str(healthy.data_dir / "google")
+    assert check.hint == str(healthy.data_dir / "google" / "sam@example.com.json")
 
 
 def test_the_terminal_still_reads_the_command_after_the_detail(healthy):
@@ -1502,7 +1500,7 @@ def test_the_terminal_still_reads_the_command_after_the_detail(healthy):
     assert format_check(check) == (
         f"⚠️  check_email: {check.detail} — {check.hint}"
     )
-    assert "keryx auth login gmail" in check.hint
+    assert "keryx auth login google" in check.hint
     assert Check("a", True, hint="only a hint").text == "only a hint"
 
 

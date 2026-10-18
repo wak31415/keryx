@@ -14,7 +14,7 @@ from keryx.integrations import accounts
 def integrations_command(
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON and nothing else.")] = False,
 ) -> None:
-    """The accounts Keryx connects to — Google, Gmail, Slack, GitHub, the admin keys — and
+    """The accounts Keryx connects to — Google, Slack, GitHub, the admin keys — and
     whether each is connected. Only reads; a secret's value is never shown."""
     settings = _configure_readonly()
     found = accounts.integrations(settings)

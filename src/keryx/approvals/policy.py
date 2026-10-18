@@ -71,6 +71,7 @@ DENY_SUBSTRINGS = (
     "secrets.toml",
     "client_secret",
     "gmail_token",
+    "keryx/google",  # DATA_DIR/google: the one Google sign-in's token, send scopes and all
     ".pem",
     ".key",
     "id_rsa",

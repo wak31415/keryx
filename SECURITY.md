@@ -388,7 +388,18 @@ in a file of their own for the same reason.
 
 Keryx's other directories are owner-only too: the data (`~/.local/share/keryx`: transcripts,
 tasks, the memory, and sign-in tokens), the state (`~/.local/state/keryx`: logs and the
-approval socket), and the cache. `keryx doctor` warns when:
+approval socket), and the cache.
+
+The Google sign-in is one token, in `~/.local/share/keryx/google/`, for Email answers and
+for the agents' `workspace-mcp` server alike. So it carries what the server needs: reading,
+sending and changing mail, and the calendar. It is not read-only, even when only the
+`check_email` plugin uses it. That plugin's client only reads (a GET and nothing else), and
+asks Google for an access token narrowed to reading mail each time it refreshes. Whoever
+can read that directory can send mail as you, so the approval bridge never offers a command
+that names it. `keryx auth logout google` removes it. Signing in does not give the agents
+the server: `GOOGLE_WORKSPACE_MCP` does, and it is off until you turn it on.
+
+`keryx doctor` warns when:
 
 - any of these can be read by anyone else (`--fix` tightens the permissions and changes
   nothing else);

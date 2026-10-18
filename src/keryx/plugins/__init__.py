@@ -11,7 +11,7 @@ an ordinary custom tool (`keryx.tools.custom`): two files in `DATA_DIR/tools`,
   wizard edits in place.
 
 Its secrets are not in that file: a token or an admin key stays in `secrets.toml` through
-the store (`keryx config set KEY --stdin`), and a Gmail sign-in in its own token file.
+the store (`keryx config set KEY --stdin`), and the Google sign-in in its own token file.
 
 `PLUGINS` is the table everything else reads, in the style of `agents.registry.BACKENDS`:
 what each is called, what the wizard asks (`important`; the rest stay in the file, with
@@ -152,10 +152,10 @@ PLUGINS: dict[str, Plugin] = {
             Key("effort", "choice", "low", "How hard it thinks", choices=("low", "medium", "high"),
                 title="Effort"),
         ),
-        needs=("gmail",),
+        needs=("google",),
         description=(
-            "Answers questions about your email on a call in about five seconds, from a "
-            "read-only look at Gmail."
+            "Answers questions about your email on a call in about five seconds. It only "
+            "reads Gmail."
         ),
         loads_only_when_ready=True,
         module="email",
@@ -691,14 +691,14 @@ def was_offered(settings: "Settings", store: "ConfigStore", name: str) -> bool:
     """Whether the tool was offered before it was a plugin: what `--from-settings` moves.
 
     Retired settings for it, or for the two that took none, what made them appear: a Gmail
-    sign-in, an admin key.
+    sign-in (the old one, or Google's), an admin key.
     """
     if from_retired(name, retired_in(store)):
         return True
     if name == "check_email":
-        from keryx.integrations.gmail import token_path
+        from keryx.integrations.gmail import legacy_token, token_path
 
-        return token_path(settings).is_file()
+        return token_path(settings) is not None or legacy_token(settings).is_file()
     if name == "check_billing":
         return bool(settings.openai_admin_key or settings.anthropic_admin_key)
     return False
@@ -772,7 +772,7 @@ def command_line_values(name: str, assignments: list[str]) -> dict[str, Any]:
             known = ", ".join(k for k, spec_key in keys.items() if spec_key.kind != "table")
             hint = "; its secrets: " + ", ".join(spec.secrets) if spec.secrets else ""
             if name == "check_email":
-                hint = "; the Gmail sign-in is `keryx auth login gmail`"
+                hint = "; the Google sign-in is `keryx auth login google`"
             raise PluginConfigError(f"{name} has no setting {key!r} (it has {known}{hint})")
         values[key] = value
     cleaned = clean(name, values)

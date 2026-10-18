@@ -123,9 +123,9 @@ checked is marked, and listed under "possible".
 Two of those are worth knowing before you switch:
 
 - **Gmail and Calendar.** Claude gets them from its claude.ai connectors, which live on the
-  Anthropic account. Codex has none, so with Codex enabled, connect Google for agents in
-  `uv run keryx setup` (or `keryx auth login google-workspace`); `doctor` warns until you
-  have.
+  Anthropic account. Codex has none, so with Codex enabled, sign in to Google in
+  `uv run keryx setup` (or `keryx auth login google`) and turn on `GOOGLE_WORKSPACE_MCP`,
+  which signing in does not do; `doctor` warns until you have.
 - **The approval bridge** (`keryx approvals`) is for Claude Code sessions on your own
   screen that stop and ask you something. It has nothing to do with which agent Keryx
   dispatches to, and it stays Claude Code only.

@@ -231,10 +231,6 @@ class FakeWorld:
         async def gmail_address(settings):
             return self.gmail
 
-        def workspace(settings, echo):
-            self.calls.append(("workspace",))
-            return True
-
         def record(kind, code):
             def run(argv):
                 self.calls.append((kind, list(argv)))
@@ -262,7 +258,6 @@ class FakeWorld:
             run_script=record("script", self.script_code),
             headless=lambda: self.headless,
             gmail_address=gmail_address,
-            workspace_signin=workspace,
             http_post=post,
             ssh_hosts=lambda: self.calls.append(("ssh_hosts",)) or list(self.ssh_hosts),
             ssh_master_alive=lambda alias: self.calls.append(("master", alias))

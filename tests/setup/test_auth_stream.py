@@ -1,4 +1,4 @@
-"""`keryx auth login NAME --json`'s four sign-ins, driven with fakes.
+"""`keryx auth login NAME --json`'s three sign-ins, driven with fakes.
 
 No agent's CLI runs here: a scripted child prints what `claude setup-token` and `codex login
 --device-auth` print (the shapes are the ones the bundled CLIs were seen to print, see
@@ -6,6 +6,7 @@ No agent's CLI runs here: a scripted child prints what `claude setup-token` and 
 under test is the one with teeth: the token reaches the store and never the output.
 """
 
+import base64
 import dataclasses
 import io
 import json
@@ -33,7 +34,6 @@ from keryx.setup.auth_stream import (
 )
 from setup.auth_fakes import (
     CANARY,
-    CONSENT,
     DEVICE_AUTH,
     DEVICE_CODE,
     DEVICE_URL,
@@ -442,7 +442,7 @@ def test_a_codex_sign_in_nobody_finishes_times_out(settings, agents, clock):
     assert clock.now >= auth_stream.CODEX_TIMEOUT_S
 
 
-# --- gmail --------------------------------------------------------------------------------
+# --- google -------------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -453,12 +453,17 @@ def client_file(tmp_path):
 
 
 def accepted(url, data, timeout):
-    return type("R", (), {"status_code": 200, "json": lambda self: {"refresh_token": "r"}})()
+    claims = base64.urlsafe_b64encode(json.dumps({"email": "ada@example.com"}).encode())
+    body = {"refresh_token": "r", "id_token": f"h.{claims.decode().rstrip('=')}.s"}
+    return type("R", (), {"status_code": 200, "json": lambda self: body})()
 
 
-def test_gmail_opens_the_link_and_finishes_with_the_address_in_one_stream(
-    settings, client_file
+@pytest.mark.parametrize("name", ["google", "gmail", "google-workspace"])
+def test_google_opens_the_link_and_finishes_with_the_address_in_one_stream(
+    settings, client_file, name
 ):
+    """`gmail` and `google-workspace` are read as `google` for one release, and the stream
+    names `google` whichever was asked for. The agents' server is not turned on."""
     run = Run()
     pending = {}
 
@@ -466,49 +471,50 @@ def test_gmail_opens_the_link_and_finishes_with_the_address_in_one_stream(
         def get(self, timeout):
             url = run.lines[0]["url"]
             pending["state"] = url.split("state=")[1].split("&")[0]
-            return (f"http://localhost:1/?state={pending['state']}&code=c"
-                    "&scope=https://www.googleapis.com/auth/gmail.readonly\n")
+            return f"http://localhost:1/?state={pending['state']}&code=c\n"
 
-    code = run("gmail", settings, lines=Address(), client_file=client_file, post=accepted)
+    code = run(name, settings, lines=Address(), client_file=client_file, post=accepted)
 
     assert code == 0, run.lines
     assert run.lines[0]["event"] == "open"
     assert run.lines[0]["url"].startswith(google.AUTH_URL)
-    assert ending(run) == {"event": "done", "name": "gmail",
-                           "message": ending(run)["message"]}
-    assert token_path(settings).is_file()
-    assert ConfigStore().stored()["GOOGLE_CLIENT_SECRETS_FILE"].endswith(
-        google.GOOGLE_CLIENT_FILE)
+    assert ending(run) == {"event": "done", "name": "google",
+                           "message": "Signed in to Google as ada@example.com."}
+    stored = ConfigStore().stored()
+    assert stored["USER_GOOGLE_EMAIL"] == "ada@example.com"
+    assert "GOOGLE_WORKSPACE_MCP" not in stored
+    assert token_path(settings.model_copy(update={"user_google_email": "ada@example.com"}))
+    assert stored["GOOGLE_CLIENT_SECRETS_FILE"].endswith(google.GOOGLE_CLIENT_FILE)
 
 
-def test_gmail_with_no_address_stops(settings, client_file):
+def test_google_with_no_address_stops(settings, client_file):
     run = Run()
 
-    assert run("gmail", settings, client_file=client_file) == 1
+    assert run("google", settings, client_file=client_file) == 1
     assert ending(run)["message"] == NO_ADDRESS
 
 
-def test_gmail_waiting_too_long_times_out(settings, client_file):
+def test_google_waiting_too_long_times_out(settings, client_file):
     run = Run()
 
-    assert run("gmail", settings, lines=FakeLines(waiting=True), client_file=client_file) == 1
+    assert run("google", settings, lines=FakeLines(waiting=True), client_file=client_file) == 1
     assert ending(run)["message"] == TIMED_OUT
 
 
-def test_gmail_with_the_wrong_address_says_what_google_flow_said(settings, client_file):
+def test_google_with_the_wrong_address_says_what_google_flow_said(settings, client_file):
     run = Run()
 
-    code = run("gmail", settings, lines=FakeLines("http://localhost:1/?state=x&code=c"),
+    code = run("google", settings, lines=FakeLines("http://localhost:1/?state=x&code=c"),
                client_file=client_file)
 
     assert code == 1
     assert "different sign-in" in ending(run)["message"]
 
 
-def test_gmail_without_a_client_says_how_to_get_one(settings):
+def test_google_without_a_client_says_how_to_get_one(settings):
     run = Run()
 
-    assert run("gmail", settings) == 1
+    assert run("google", settings) == 1
     assert ending(run) == {"event": "error", "message": google.NO_CLIENT, "detail": None}
 
 
@@ -517,54 +523,22 @@ def test_a_client_file_that_is_not_one_is_refused(settings, tmp_path):
     bad.write_text("{}")
     run = Run()
 
-    assert run("gmail", settings, client_file=bad) == 1
+    assert run("google", settings, client_file=bad) == 1
     assert "not a Google OAuth client file" in ending(run)["message"]
 
 
-# --- google-workspace ---------------------------------------------------------------------
-
-
-
-def test_google_workspace_opens_the_consent_link_then_waits_for_the_credentials(
-    settings, client_file
-):
-    ran = {}
-
-    def workspace(settings, *, echo, timeout_s):
-        ran["timeout_s"] = timeout_s
-        echo(google.INSTRUCTIONS)
-        echo(f"Authorization required. Open this URL: {CONSENT} and approve.")
-        echo(f"again: {CONSENT}")
-        echo("credentials written; checking the access they grant…")
-        return True
-
+def test_a_google_failure_is_redacted_where_it_is_said(settings, client_file):
     run = Run()
-    code = run("google-workspace", settings, client_file=client_file, workspace=workspace)
+    lines = FakeLines()
 
-    assert code == 0, run.lines
-    assert run.lines[0] == {"event": "open", "url": CONSENT}
-    assert [line["event"] for line in run.lines] == ["open", "done"]
-    assert ConfigStore().stored()["GOOGLE_WORKSPACE_MCP"] is True
-    assert ran["timeout_s"] == auth_stream.LOGIN_TIMEOUT_S
+    def landed(timeout):
+        state = run.lines[0]["url"].split("state=")[1].split("&")[0]
+        return f"http://localhost:1/?state={state}&error=cs\n"
 
+    lines.get = landed
 
-def test_google_workspace_that_fails_says_why(settings, client_file):
-    def workspace(settings, *, echo, timeout_s):
-        raise google.GoogleSetupError("no new credentials appeared")
-
-    run = Run()
-
-    assert run("google-workspace", settings, client_file=client_file, workspace=workspace) == 1
-    assert ending(run) == {"event": "error", "message": "no new credentials appeared",
-                           "detail": None}
-
-
-def test_the_real_workspace_flow_is_the_default(settings):
-    """Without a client it refuses before starting anything: the wizard's own refusal."""
-    run = Run()
-
-    assert run("google-workspace", settings) == 1
-    assert ending(run)["message"] == google.NO_CLIENT
+    assert run("google", settings, lines=lines, client_file=client_file) == 1
+    assert ending(run)["message"] == "Google said: [redacted]"  # "cs" is the client's secret
 
 
 def test_a_name_that_is_not_a_sign_in_is_refused(settings):
@@ -618,33 +592,3 @@ def test_a_codex_terminal_that_fails_under_it_has_changed(settings, agents, cloc
     assert ending(run) == {"event": "error", "message": CODEX_CHANGED, "detail": None}
 
 
-def test_a_workspace_server_refusal_is_a_sentence_and_its_words_redacted(
-    settings, client_file, monkeypatch
-):
-    """The workspace-mcp server's own words can quote the OAuth client's secret, read here
-    from the client file and from no setting: the app is told a sentence, and the words
-    only redacted, as the detail."""
-    monkeypatch.setenv("HF_TOKEN", "hf_planted_token_0003")
-
-    def workspace(settings, *, echo, timeout_s):
-        raise google.WorkspaceRefused("the server refused: bad client cs-client-secret-0001 "
-                                      "token hf_planted_token_0003")
-
-    client_file.write_text('{"installed": {"client_id": "cid", '
-                           '"client_secret": "cs-client-secret-0001"}}')
-    run = Run()
-
-    assert run("google-workspace", settings, client_file=client_file, workspace=workspace) == 1
-    event = ending(run)
-    assert event["message"] == auth_stream.WORKSPACE_REFUSED
-    assert event["detail"] == ("the server refused: bad client [redacted] token [redacted]")
-
-
-def test_any_other_google_failure_is_redacted_where_it_is_said(settings, client_file):
-    def workspace(settings, *, echo, timeout_s):
-        raise google.GoogleSetupError("Google said: cs")
-
-    run = Run()
-
-    assert run("google-workspace", settings, client_file=client_file, workspace=workspace) == 1
-    assert ending(run)["message"] == "Google said: [redacted]"  # "cs" is the client's secret

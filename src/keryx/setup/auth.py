@@ -1,17 +1,18 @@
 """`keryx auth`: every sign-in Keryx needs, one command family.
 
-`login` takes a name — `claude`, `codex`, `gmail`, `google-workspace` — and does that one
-sign-in on this terminal; `status` reports all of them, read from the same `doctor` checks
-the wizard reads, so the three can never disagree about whether something is signed in.
-Gmail has no check of its own since it became a plugin's, so its state is its token file,
-the one thing `check_email` reads. `logout` undoes the two Google sign-ins: the files each
-left, never the OAuth client (configuration both share) and never the other's.
+`login` takes a name — `claude`, `codex`, `google` — and does that one sign-in on this
+terminal; `status` reports all of them, read from the same `doctor` checks the wizard
+reads, so the three can never disagree about whether something is signed in. Google's state
+is its token file, the one thing both `check_email` and the agents' workspace-mcp server
+read. `logout google` removes that token, never the OAuth client (configuration).
+`gmail` and `google-workspace`, the two Google sign-ins before there was one, are read as
+`google` for one release (`ALIASES`).
 
-Gmail is the one in two steps: without `--callback-url` it prints a consent link, and with
+Google is the one in two steps: without `--callback-url` it prints a consent link, and with
 it, it finishes. That is so a coding agent can relay the link to the person and the address
 they land on back, and so it works on a machine with no browser at all.
 
-`keryx auth login NAME --json` is the same four for the Mac app, as streams
+`keryx auth login NAME --json` is the same three for the Mac app, as streams
 (`keryx.setup.auth_stream`), built on `agent_cli` and `use_client_file` here.
 """
 
@@ -27,25 +28,32 @@ from keryx.agents.registry import BACKENDS, install_command
 from keryx.config import Settings
 from keryx.config.permissions import OWNER
 from keryx.config.store import ConfigStore
-from keryx.doctor import Check, google_check, run_doctor_checks
+from keryx.doctor import Check, run_doctor_checks
+from keryx.integrations.gmail import legacy_token, token_dir, token_path
 from keryx.setup import agents, google
 
 Echo = Callable[[str], None]
 
-#: Every sign-in, and the doctor checks that say whether it is done. The two Google ones
-#: are `sign_in`'s, which needs no other check run.
+#: Every sign-in, and the doctor checks that say whether it is done. Google's is
+#: `sign_in`'s, which needs no other check run.
 SIGN_INS = {
     "openai": ("OPENAI_API_KEY",),
     "claude": ("Claude Code agent",),
     "codex": ("Codex agent",),
     "local": ("Local model agent",),
-    "gmail": (),
-    "google-workspace": ("Google for agents",),
+    "google": (),
     "twilio": ("Twilio credentials",),
 }
-LOGINS = ("claude", "codex", "gmail", "google-workspace")
+LOGINS = ("claude", "codex", "google")
 #: The sign-ins `logout` can undo: the ones whose tokens Keryx keeps itself.
-LOGOUTS = ("gmail", "google-workspace")
+LOGOUTS = ("google",)
+#: The two Google sign-ins before there was one, read as it for one release; never written.
+ALIASES = {"gmail": "google", "google-workspace": "google"}
+
+
+def canonical(name: str) -> str:
+    """`name`, or the sign-in an old name of one now is."""
+    return ALIASES.get(name, name)
 
 
 class AuthError(RuntimeError):
@@ -80,41 +88,38 @@ def status(
 
 
 def sign_in(name: str, settings: Settings) -> dict[str, Any]:
-    """`status`'s entry for one Google sign-in, without the rest of `doctor`: it is fast."""
-    if name == "google-workspace":
-        return _entry(name, [google_check(settings)])
-    if name != "gmail":
+    """`status`'s entry for the Google sign-in, without the rest of `doctor`: it is fast."""
+    if canonical(name) != "google":
         raise AuthError(f"{name!r} is not a Google sign-in; one of: {', '.join(LOGOUTS)}")
-    path = google.token_path(settings)
-    if path.is_file():
-        return {"state": "ok", "detail": f"signed in (read-only); {path}"}
-    return {"state": "missing", "detail": "not signed in — `keryx auth login gmail`"}
+    if (path := token_path(settings)) is not None:
+        return {"state": "ok", "detail": f"signed in; {path}"}
+    if legacy_token(settings).is_file():
+        return {"state": "missing", "detail": "the old Gmail sign-in is no longer read — "
+                "`keryx auth login google`"}
+    return {"state": "missing", "detail": "not signed in — `keryx auth login google`"}
 
 
 def logout(name: str, settings: Settings) -> list[Path]:
-    """Remove what the Google sign-in `name` stored, and nothing else. Returns what went.
+    """Remove what the Google sign-in stored, and nothing else. Returns what went.
 
-    Gmail is its token and a sign-in still waiting for its second step; Google for agents
-    is `workspace-mcp`'s credentials directory, whole (a link to one is unlinked, never
-    followed). The OAuth client in `KERYX_HOME` is configuration, and stays.
+    That is the token directory, whole (a link to one is unlinked, never followed), a
+    sign-in still waiting for its second step, and the old Gmail sign-in's token. The OAuth
+    client in `KERYX_HOME` is configuration, and stays.
     """
-    if name == "gmail":
-        removed = []
-        for path in (google.token_path(settings), settings.data_dir / google.PENDING_FILE):
-            if path.is_file() or path.is_symlink():
-                path.unlink()
-                removed.append(path)
-        return removed
-    if name != "google-workspace":
+    if canonical(name) != "google":
         raise AuthError(f"nothing called {name!r} to sign out of; one of: {', '.join(LOGOUTS)}")
-    credentials = google.credentials_dir(settings)
+    removed = []
+    for path in (legacy_token(settings), settings.data_dir / google.PENDING_FILE):
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+            removed.append(path)
+    credentials = token_dir(settings)
     if credentials.is_symlink() or credentials.is_file():
         credentials.unlink()
-        return [credentials]
-    if not credentials.is_dir():
-        return []
-    removed = sorted(path for path in credentials.rglob("*") if not path.is_dir())
-    shutil.rmtree(credentials)
+        return [*removed, credentials]
+    if credentials.is_dir():
+        removed += sorted(path for path in credentials.rglob("*") if not path.is_dir())
+        shutil.rmtree(credentials)
     return removed
 
 
@@ -148,19 +153,25 @@ def login(
     if name in BACKENDS:
         _agent_login(name, settings, options=options, echo=echo, run_login=run_login)
         return
+    if canonical(name) != "google":
+        raise AuthError(f"nothing called {name!r} to sign in to; one of: {', '.join(LOGINS)}")
     if options.client_file is not None:
         settings = use_client_file(settings, store, options.client_file)
         echo(f"Google client saved to {settings.google_client_secrets_file}")
     try:
-        if name == "gmail":
-            _gmail(settings, store, options=options, echo=echo, post=post)
-        elif name == "google-workspace":
-            store.set({"GOOGLE_WORKSPACE_MCP": True}, actor=OWNER)
-            google.run_google_setup(settings, echo=echo)
-        else:
-            raise AuthError(f"nothing called {name!r} to sign in to; one of: {', '.join(LOGINS)}")
-    except google.GoogleSetupError as exc:  # Google's or its server's words: redacted
+        _google(settings, store, options=options, echo=echo, post=post)
+    except google.GoogleSetupError as exc:  # Google's words: redacted
         raise AuthError(google.redacted(str(exc), settings)) from None
+
+
+def finish_google(settings: Settings, store: ConfigStore, redirected_to: str,
+                  post: Callable[..., Any] | None) -> tuple[Path, str]:
+    """The Google sign-in's second step, and its address saved as `USER_GOOGLE_EMAIL` so
+    the server and `check_email` both read the file it wrote."""
+    path, address = google.finish_signin(settings, redirected_to, post=post)
+    if address != settings.user_google_email:
+        store.set({"USER_GOOGLE_EMAIL": address}, actor=OWNER)
+    return path, address
 
 
 def use_client_file(settings: Settings, store: ConfigStore, source: Path) -> Settings:
@@ -206,7 +217,7 @@ def _agent_login(
         )
 
 
-def _gmail(
+def _google(
     settings: Settings,
     store: ConfigStore,
     *,
@@ -216,12 +227,13 @@ def _gmail(
 ) -> None:
     if options.callback_url is None:
         url = google.start_signin(settings)
-        echo("Open this link on any device and approve read-only Gmail access:\n")
+        echo("Open this link on any device and approve Gmail and Calendar access:\n")
         echo(url)
         echo(
             "\nYou will land on a page that does not load. Copy its whole address, then run"
-            "\n  keryx auth login gmail --callback-url '<that address>'"
+            "\n  keryx auth login google --callback-url '<that address>'"
         )
         return
-    path = google.finish_signin(settings, options.callback_url, post=post)
-    echo(f"signed in; saved to {path} (read-only). Restart Keryx to offer check_email.")
+    path, address = finish_google(settings, store, options.callback_url, post)
+    echo(f"signed in as {address}; saved to {path}. Email answers read it from the next call; "
+         "agents get it while GOOGLE_WORKSPACE_MCP is on.")

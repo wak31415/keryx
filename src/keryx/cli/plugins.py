@@ -122,7 +122,7 @@ def plugins_install(
 
     With no values, a settings file already edited by hand (and a `--template` draft) is
     what is turned on. A secret is never taken here: `keryx config set KEY --stdin`, or
-    `keryx auth login gmail`. It is offered from the next call; no restart.
+    `keryx auth login google`. It is offered from the next call; no restart.
     """
     _owner_only("install a plugin")
     settings = _configure_readonly()

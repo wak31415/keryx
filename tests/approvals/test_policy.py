@@ -94,6 +94,7 @@ def test_a_hook_that_does_not_say_whether_it_trimmed_is_never_eligible(
         "/home/w/project/.env",
         "/home/w/project/secrets/token.txt",
         "/home/w/certs/server.pem",
+        "/home/w/.local/share/keryx/google/w@example.com.json",  # the one Google token
     ],
 )
 def test_secret_shaped_paths_are_never_eligible(settings, path):

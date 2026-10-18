@@ -274,7 +274,7 @@ def test_build_options_wires_the_google_mcp_server_when_it_is_asked_for(settings
     assert google["type"] == "stdio"
     assert google["command"] == "uvx"
     assert google["args"] == [
-        "workspace-mcp",
+        "workspace-mcp==1.25.0",
         "--tools",
         "gmail",
         "calendar",

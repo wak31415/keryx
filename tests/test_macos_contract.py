@@ -35,7 +35,6 @@ import httpx
 import pytest
 from cli_patch import patch_cli
 from setup.auth_fakes import (
-    CONSENT,
     DEVICE_AUTH,
     SIGN_IN,
     TOKEN_SHOWN,
@@ -51,7 +50,7 @@ from keryx.cli import app
 from keryx.config import Settings
 from keryx.config.store import ConfigStore
 from keryx.continuity.memory import memory_path
-from keryx.integrations.gmail import token_path
+from keryx.integrations.gmail import token_for
 from keryx.issues import GhStatus
 from keryx.localmodels import (
     catalog,
@@ -86,9 +85,8 @@ NULLABLE = "|null"
 PULL = "models pull --json"
 VOICE_HERE = "voice use here --json"
 MODELS_START = "models start --json"
-#: The four sign-ins the app drives, each its own stream.
-AUTH_LOGINS = {name: f"auth login {name} --json"
-               for name in ("claude", "codex", "gmail", "google-workspace")}
+#: The three sign-ins the app drives, each its own stream.
+AUTH_LOGINS = {name: f"auth login {name} --json" for name in ("claude", "codex", "google")}
 VOICE_DOWNLOAD = "voice download --json"
 MIGRATE = "migrate --yes --json"
 #: The project-context draft: `--explore` or `--folder PATH` is added to it.
@@ -118,7 +116,7 @@ COMMANDS = {
     "models stop --json",
     "setup plan --json", "setup mark STEP --json", "pin --json", "pin set --json",
     "config verify KEY --json",
-    "integrations --json", "auth logout google-workspace --json", "auth logout gmail --json",
+    "integrations --json", "auth logout google --json",
     "plugins install NAME --json", "plugins remove NAME --json", "plugins set NAME --json",
     "phone numbers --json", "phone webhooks --json", "phone webhooks --apply --json",
     "phone tunnel --json", "plugins list --json", "tools --json", "plugins hosts --json",
@@ -967,20 +965,12 @@ def _google_client(settings) -> list[str]:
 
 
 def _signed_in(settings):
-    return lambda settings, redirected_to, *, post=None: token_path(settings)
-
-
-def _consented(settings, *, echo, timeout_s):
-    echo(f"Open {CONSENT} to authorize")
-    return True
+    return lambda settings, redirected_to, *, post=None: (
+        token_for(settings, "ada@example.com"), "ada@example.com")
 
 
 def _interrupted(*args, **kwargs):
     raise KeyboardInterrupt  # what the SIGTERM handler turns the app's Cancel into
-
-
-def _refused(*args, **kwargs):
-    raise google.GoogleSetupError("no new credentials appeared")
 
 
 #: Each way a sign-in ends, per name: how to arrange it (returning extra argv and stdin), its
@@ -999,25 +989,16 @@ SIGN_INS = {
         (lambda mp, s: _child(mp, [DEVICE_AUTH, KeyboardInterrupt()]) or ([], ""),
          "cancelled", 130),
     ],
-    "gmail": [
+    "google": [
         (lambda mp, s: mp.setattr(google, "finish_signin", _signed_in(s))
          or (_google_client(s), "http://localhost:1/?code=c\n"), "done", 0),
         (lambda mp, s: (_google_client(s), ""), "error", 1),
         (lambda mp, s: mp.setattr(google, "finish_signin", _interrupted)
          or (_google_client(s), "http://localhost:1/?code=c\n"), "cancelled", 130),
     ],
-    "google-workspace": [
-        (lambda mp, s: mp.setattr(google, "run_google_setup", _consented)
-         or (_google_client(s), ""), "done", 0),
-        (lambda mp, s: mp.setattr(google, "run_google_setup", _refused)
-         or (_google_client(s), ""), "error", 1),
-        (lambda mp, s: mp.setattr(google, "run_google_setup", _interrupted)
-         or (_google_client(s), ""), "cancelled", 130),
-    ],
 }
 #: The events each sign-in has besides its endings.
-SIGN_IN_EVENTS = {"claude": {"open", "code"}, "codex": {"open"}, "gmail": {"open"},
-                  "google-workspace": {"open"}}
+SIGN_IN_EVENTS = {"claude": {"open", "code"}, "codex": {"open"}, "google": {"open"}}
 
 
 def sign_in_stream(name: str) -> dict:

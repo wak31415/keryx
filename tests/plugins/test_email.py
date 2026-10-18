@@ -3,9 +3,10 @@
 import dataclasses
 
 import pytest
+from google_token import signed_in
 
 from keryx import plugins
-from keryx.integrations.gmail import MESSAGES, EmailError, EmailReader, token_path
+from keryx.integrations.gmail import MESSAGES, EmailError, EmailReader
 from keryx.plugins.email import check_email_tool
 from keryx.tools.builtin_common import PIN_REQUIRED_MESSAGE
 from keryx.trust import TrustLevel
@@ -95,11 +96,11 @@ def test_the_schema_asks_for_the_question_and_offers_two_days(settings):
 def test_not_signed_in_the_file_is_refused_with_the_command(settings):
     turn_on(settings, NAME)
 
-    assert refusal(settings, NAME) == "not signed in to Gmail: `keryx auth login gmail`"
+    assert refusal(settings, NAME) == "not signed in to Google: `keryx auth login google`"
 
 
 def test_signed_in_without_the_claude_cli_it_says_how_to_get_it(settings, monkeypatch):
-    token_path(settings).write_text("{}")
+    signed_in(settings)
     monkeypatch.setattr("keryx.agents.registry.installed", lambda agent, settings=None: False)
     turn_on(settings, NAME)
 
@@ -107,7 +108,7 @@ def test_signed_in_without_the_claude_cli_it_says_how_to_get_it(settings, monkey
 
 
 def test_signed_in_with_the_cli_it_loads_with_its_model_and_effort(settings, monkeypatch):
-    token_path(settings).write_text("{}")
+    signed_in(settings)
     monkeypatch.setattr("keryx.agents.registry.installed", lambda agent, settings=None: True)
     from keryx.agents.registry import BACKENDS
 
