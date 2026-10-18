@@ -36,7 +36,8 @@ def test_a_model_on_this_machine_is_downloaded_served_and_tried(make_ctx, world)
     assert settings.local_agent_model == CODER.key
     assert settings.local_agent_api == "anthropic-messages"
     assert settings.agent_backend == "local" and "local" in settings.enabled_agents
-    assert ("download", CODER.url) in world.calls
+    # `keryx models pull`'s own steps, never a copy of them.
+    assert world.calls.index(("pull", CODER.key)) < world.calls.index(("download", CODER.url))
     assert ctx.ui.progressed[-1] == CODER.size
     [installer] = scripts(world)
     assert installer[0].endswith(("install-systemd.sh", "install-launchd.sh"))
