@@ -245,6 +245,11 @@ public final class AppModel {
     /// What `voiceLLMRun` was last asked to choose, for its steps and Try Again — a typed
     /// key never kept: it is `.stored` here once it has been sent.
     public private(set) var voiceLLMChoice: VoiceLLMChoice?
+    /// What Settings › Voice is applying, while it runs and once it failed: the screen's
+    /// controls show it whichever screen was shown meanwhile.
+    public private(set) var voiceApply: VoiceApply?
+    /// The local agent on this Mac being applied in Settings › Agents, as `voiceApply`.
+    public private(set) var agentApply: AgentApply?
     /// Starting the voice LLM's own server here (`keryx models start --voice-llm`).
     public let voiceLLMServerRun: StreamRun<ModelServerStarted>
     /// Downloading the voice's speech models (`keryx voice download`).
@@ -725,6 +730,8 @@ public final class AppModel {
 
     /// Speaks through OpenAI Realtime from the next restart.
     public func useVoiceOpenAI() async -> KeryxError? {
+        voiceApply = VoiceApply(mode: .openai)
+        defer { voiceApply = nil }
         var restartNeeded = false
         if let error = await perform({ restartNeeded = try await $0.useVoiceOpenAI().restartNeeded },
                                      writing: .voice) {
@@ -741,6 +748,8 @@ public final class AppModel {
     /// answer, not an error. A typed key reaches the CLI on its stdin; `.clear` removes the
     /// stored one.
     public func useVoiceServer(url: String, key: ServerKey, keepAnyway: Bool) async -> Result<VoiceServerResult, KeryxError> {
+        voiceApply = VoiceApply(mode: .server, address: url)
+        defer { voiceApply = nil }
         var answer: VoiceServerResult?
         if let error = await perform({
             answer = try await $0.useVoiceServer(url: url, key: key, keepAnyway: keepAnyway)
@@ -1314,37 +1323,66 @@ public final class AppModel {
     public func applyVoiceHere(settings: [String: String], previous: [String: String], llm: VoiceLLMChoice?,
                                setUp: Bool, startServer: Bool? = nil,
                                runtime: String? = nil) async -> Result<Bool, KeryxError> {
+        let kept: VoiceLLMChoice? = if case let .remote(url, name, .typed) = llm {
+            .remote(url: url, model: name, key: .stored)
+        } else { llm }
+        let record = VoiceApply(mode: .here, settings: settings, llm: kept, setsUp: setUp || !settings.isEmpty)
+        // What the last setup left is not this one's to show.
+        if record.setsUp, !voiceSetup.isBusy, !modelServerRun.isBusy {
+            dismissThisMacSetup()
+            thisMacSetup = nil
+        }
+        if llm != nil { voiceLLMRun.dismiss() }
+        voiceApply = record
         var written: [String] = []
-        func undo() async -> Result<Bool, KeryxError> {
+        func undo() async {
             for key in written.reversed() {
                 if let old = previous[key] { _ = await set(key: key, to: old, restart: false) }
             }
+        }
+        // Put back; kept to be shown when a part of it failed, gone when it was cancelled.
+        func failed() async -> Result<Bool, KeryxError> {
+            await undo()
+            var broke = llm != nil && voiceLLMRun.failure != nil
+                || thisMacSetup?.startsServer == true && modelServerRun.failure != nil
+            if case .failed = voiceSetup.phase { broke = true }
+            if broke { voiceApply?.failed = true } else { voiceApply = nil }
             return .success(false)
         }
         for key in settings.keys.sorted() {
             if let error = await set(key: key, to: settings[key]!, restart: false) {
-                _ = await undo()
+                await undo()
+                voiceApply?.failed = true
+                voiceApply?.error = error
                 return .failure(error)
             }
             written.append(key)
         }
         var restarted = false
         if let llm {
-            voiceLLMRun.dismiss()
-            guard chooseVoiceLLM(llm) else { return await undo() }
+            guard chooseVoiceLLM(llm) else { return await failed() }
             await voiceLLMRun.settled()
             while voiceLLMSettling { try? await Task.sleep(for: .milliseconds(20)) }
-            guard let done = voiceLLMRun.result else { return await undo() }
+            guard let done = voiceLLMRun.result else { return await failed() }
             restarted = done.voiceRestarted
         }
         if setUp || (!settings.isEmpty && !restarted) {
             setUpThisMac(startServer: startServer, runtime: runtime)
             await modelServerRun.settled()
             await voiceSetup.settled()
-            guard case .finished = voiceSetup.phase else { return await undo() }
+            guard case .finished = voiceSetup.phase else { return await failed() }
         }
         await refresh(.voice, .config)
+        voiceApply = nil
         return .success(true)
+    }
+
+    /// Puts away an apply that failed (`voiceApply`), and the runs that say why.
+    public func dismissVoiceApply() {
+        guard voiceApply?.failed == true else { return }
+        voiceApply = nil
+        dismissThisMacSetup()
+        voiceLLMRun.dismiss()
     }
 
     /// Settings › Agents › Local on this Mac's Apply: each part only once the one before has
@@ -1354,14 +1392,42 @@ public final class AppModel {
     /// start (its run says why) and the work stays where it was; a write's error when a write
     /// failed.
     public func useLocalAgentHere(model name: String?, start: Bool) async -> Result<Bool, KeryxError> {
-        if let name, let error = await use(model: name, defaultAgent: false) { return .failure(error) }
-        if start {
-            guard runModelServer() else { return .failure(.refused(Self.modelServerBusy)) }
-            await modelServerRun.settled()
-            guard modelServerRun.result != nil else { return .success(false) }
+        agentApply = AgentApply(model: name, starts: start)
+        // What the last start left is not this one's to show.
+        if start { modelServerRun.dismiss() }
+        func failed(_ error: KeryxError?) {
+            agentApply?.failed = true
+            agentApply?.error = error
         }
-        if let error = await useAgent("local") { return .failure(error) }
+        if let name, let error = await use(model: name, defaultAgent: false) {
+            failed(error)
+            return .failure(error)
+        }
+        if start {
+            guard runModelServer() else {
+                agentApply = nil
+                return .failure(.refused(Self.modelServerBusy))
+            }
+            await modelServerRun.settled()
+            guard modelServerRun.result != nil else {
+                // Cancelled, it is no failure to show.
+                if modelServerRun.failure != nil { failed(nil) } else { agentApply = nil }
+                return .success(false)
+            }
+        }
+        if let error = await useAgent("local") {
+            failed(error)
+            return .failure(error)
+        }
+        agentApply = nil
         return .success(true)
+    }
+
+    /// Puts away a local agent's apply that failed (`agentApply`), and the run that says why.
+    public func dismissAgentApply() {
+        guard agentApply?.failed == true else { return }
+        agentApply = nil
+        modelServerRun.dismiss()
     }
 
     /// The voice on this Mac takes its words from the local agent's model (`VOICE_LLM`

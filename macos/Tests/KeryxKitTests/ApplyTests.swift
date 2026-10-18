@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import KeryxKit
 import KeryxPreview
+import KeryxTestSupport
 
 /// Settings' Apply: each part only once the one before has worked, and a failure leaves what
 /// was in use as it was.
@@ -107,5 +108,105 @@ import KeryxPreview
         #expect(outcome == .success(false))
         #expect(!client.calls.contains { $0.hasPrefix("config set AGENT_BACKEND") })
         #expect(model.modelServerRun.failure != nil)
+    }
+
+    // MARK: - Held by the model, not the screen
+
+    /// A voice setup held open until `gate` is finished; Cancel finishes it too.
+    static func held() -> (setup: @Sendable (String?) -> VoiceSetupStream,
+                           gate: AsyncThrowingStream<VoiceSetupEvent, Error>.Continuation) {
+        let (stream, gate) = AsyncThrowingStream<VoiceSetupEvent, Error>.makeStream()
+        return ({ _ in VoiceSetupStream(stream, stop: { gate.finish() }) }, gate)
+    }
+
+    /// The screen going away and coming back mid-Apply draws itself from the model: the
+    /// target is there, as written, until the run ends.
+    @Test func anApplyInFlightKeepsItsTargetUntilItEnds() async {
+        let (setup, gate) = Self.held()
+        let client = StubClient { $0.voiceHere = setup }
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        let apply = Task {
+            await model.applyVoiceHere(settings: ["VOICE_SERVER_VOICE": "af_bella"], previous: Self.previous,
+                                       llm: nil, setUp: false)
+        }
+        #expect(await Waiting.until { model.voiceSetup.isRunning })
+        #expect(model.voiceApply == VoiceApply(mode: .here, settings: ["VOICE_SERVER_VOICE": "af_bella"], setsUp: true))
+        #expect(model.voiceApply?.running == true)
+        gate.yield(.done(baseURL: "http://127.0.0.1:8765/v1"))
+        gate.finish()
+        #expect(await apply.value == .success(true))
+        #expect(model.voiceApply == nil, "in use now: the screen shows what is")
+    }
+
+    /// A key typed for a voice LLM elsewhere reaches the CLI and is never held.
+    @Test func aTypedKeyIsNeverHeld() async {
+        let (stream, gate) = AsyncThrowingStream<VoiceLLMEvent, Error>.makeStream()
+        let client = StubClient { $0.voiceLLM = { _ in VoiceLLMStream(stream, stop: { gate.finish() }) } }
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        let apply = Task {
+            await model.applyVoiceHere(settings: [:], previous: Self.previous,
+                                       llm: .remote(url: "https://api.openai.com/v1", model: "gpt-5-mini",
+                                                    key: .typed("sk-typed")), setUp: false)
+        }
+        #expect(await Waiting.until { model.voiceLLMRun.isRunning })
+        #expect(model.voiceApply?.llm == .remote(url: "https://api.openai.com/v1", model: "gpt-5-mini", key: .stored))
+        model.voiceLLMRun.cancel()
+        #expect(await apply.value == .success(false))
+        #expect(model.voiceApply == nil, "a cancel is no failure to keep")
+    }
+
+    @Test func aFailedApplyStaysToBeTriedAgainOrPutBack() async {
+        let client = StubClient { $0.voiceHere = Self.setup([.error("The speech models could not be downloaded.")]) }
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        _ = await model.applyVoiceHere(settings: ["VOICE_SERVER_STT": "whisper"], previous: Self.previous,
+                                       llm: nil, setUp: true)
+        #expect(model.voiceApply?.failed == true)
+        #expect(model.voiceApply?.settings == ["VOICE_SERVER_STT": "whisper"], "the controls stay on it")
+        model.dismissVoiceApply()
+        #expect(model.voiceApply == nil)
+        #expect(model.voiceSetup.phase == nil, "put back, its run with it")
+    }
+
+    @Test func aCancelledApplyLeavesNothingHeld() async {
+        let (setup, _) = Self.held()
+        let client = StubClient { $0.voiceHere = setup }
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        let apply = Task {
+            await model.applyVoiceHere(settings: [:], previous: Self.previous, llm: nil, setUp: true)
+        }
+        #expect(await Waiting.until { model.voiceSetup.isRunning })
+        model.cancelThisMacSetup()
+        #expect(await apply.value == .success(false))
+        #expect(model.voiceApply == nil)
+    }
+
+    @Test func theLocalAgentsApplyIsHeldUntilItEnds() async {
+        let (stream, gate) = AsyncThrowingStream<ModelServerEvent, Error>.makeStream()
+        let client = StubClient { $0.modelServer = { _ in ModelServerStream(stream, stop: { gate.finish() }) } }
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        let apply = Task { await model.useLocalAgentHere(model: "gpt-oss-20b", start: true) }
+        #expect(await Waiting.until { model.modelServerRun.isRunning })
+        #expect(model.agentApply == AgentApply(model: "gpt-oss-20b", starts: true))
+        gate.yield(.done(ModelServerStarted(url: "http://127.0.0.1:8090/v1", servedModel: "gpt-oss-20b")))
+        gate.finish()
+        #expect(await apply.value == .success(true))
+        #expect(model.agentApply == nil)
+    }
+
+    @Test func aLocalAgentsApplyThatFailedStaysUntilPutBack() async {
+        let client = StubClient {
+            $0.modelServer = { _ in ModelServerStream(AsyncThrowingStream { $0.yield(.error("No answer.")); $0.finish() }) }
+        }
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        _ = await model.useLocalAgentHere(model: nil, start: true)
+        #expect(model.agentApply?.failed == true)
+        model.dismissAgentApply()
+        #expect(model.agentApply == nil && model.modelServerRun.phase == nil)
     }
 }
