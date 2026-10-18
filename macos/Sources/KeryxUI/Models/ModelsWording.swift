@@ -57,7 +57,7 @@ enum LocalRefusal: Equatable {
     /// The refusal `message` is, when it is one of these.
     static func of(_ message: String) -> LocalRefusal? {
         let text = message.lowercased()
-        if text.contains("a call is going on") { return .liveCall }
+        if text.contains("a call is going on") || text.contains("a call is in progress") { return .liveCall }
         if text.contains("set up a local model first") || text.contains("choose and download a model first") {
             return .needsModel
         }

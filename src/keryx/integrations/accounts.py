@@ -63,22 +63,22 @@ INTEGRATIONS: dict[str, Integration] = {
         ),
         Integration(
             "slack", "Slack", "Slack",
-            "The bot that posts what you ask for in writing to your Slack DM.",
+            "A Slack bot that sends you direct messages when you ask on a call.",
             secrets=("SLACK_BOT_TOKEN",),
         ),
         Integration(
             "github", "GitHub", "GitHub",
-            "Bugs and feature requests you report on a call, filed as GitHub issues with gh.",
+            "Files the bugs and feature requests you report on a call as GitHub issues, with gh.",
             settings=("ISSUE_REPORTING", "ISSUE_REPO"), signin="gh",
         ),
         Integration(
             "openai-admin", "OpenAI admin key", "the OpenAI admin key",
-            "An OpenAI admin key, which Billing reads what you spend on OpenAI with.",
+            "An OpenAI admin key. Billing uses it to read your OpenAI spending.",
             secrets=("OPENAI_ADMIN_KEY",),
         ),
         Integration(
             "anthropic-admin", "Anthropic admin key", "the Anthropic admin key",
-            "An Anthropic admin key, which Billing reads what the agents cost with.",
+            "An Anthropic admin key. Billing uses it to read what the agents cost.",
             secrets=("ANTHROPIC_ADMIN_KEY",),
         ),
     )

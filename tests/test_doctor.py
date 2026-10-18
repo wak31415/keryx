@@ -1567,7 +1567,7 @@ def test_a_voice_here_whose_words_have_no_setting_fails_and_says_which(
 
     assert (check.ok, check.severity, check.state) == (False, "hard", "missing")
     assert missing in check.hint and check.fix == fix
-    assert "words" in check.detail
+    assert check.detail.startswith("the voice LLM has no ")
 
 
 def test_a_voice_here_whose_words_are_set_or_shared_passes(healthy):
@@ -1585,8 +1585,8 @@ def test_a_voice_here_sharing_a_local_agent_with_no_model_fails(healthy, agent):
     check = by_name(run_doctor_checks(settings))["voice"]
 
     assert (check.ok, check.severity, check.state) == (False, "hard", "missing")
-    assert check.detail == ("The voice here takes its words from the local agent, which has "
-                            "no model yet.")
+    assert check.detail == ("The voice here uses the local agent's model, and the local agent "
+                            "has no model yet.")
     assert check.fix == "models:choose" and "keryx models use" in check.hint
 
 

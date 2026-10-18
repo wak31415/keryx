@@ -318,8 +318,8 @@ def _voice_checks(settings: Settings) -> list[Check]:
                         fix=fixes.setting("VOICE_BASE_URL"))]
     elif needs == local_voice.NEEDS_WORDS:
         # Shared with a local agent that has no model: the voice unit could never start.
-        checks = [Check("voice", False, "The voice here takes its words from the local "
-                        "agent, which has no model yet.", section="voice",
+        checks = [Check("voice", False, "The voice here uses the local agent's model, and "
+                        "the local agent has no model yet.", section="voice",
                         hint=local_voice.NO_WORDS_HINT, unset=True, fix="models:choose")]
     elif needs is not None:
         checks = [_no_words_check(settings, settings.voice_llm_refusal()
@@ -343,12 +343,12 @@ def _no_words_check(settings: Settings, refusal: str) -> Check:
     `keryx serve` refuses: a model of its own still to choose, or a server elsewhere still
     to name, or its model there."""
     if settings.voice_llm == "here":
-        detail, fix = "the voice here has no model of its own for its words", "voice:llm"
+        detail, fix = "the voice LLM has no model chosen", "voice:llm"
     elif not settings.voice_llm_base_url:
-        detail = "the voice here has no server named for its words"
+        detail = "the voice LLM has no server address"
         fix = fixes.setting("VOICE_LLM_BASE_URL")
     else:
-        detail = "the voice here has no model named for its words on its server"
+        detail = "the voice LLM has no model named on its server"
         fix = fixes.setting("VOICE_LLM_MODEL")
     return Check("voice", False, detail, section="voice", hint=refusal, unset=True, fix=fix)
 
@@ -622,7 +622,7 @@ def _voice_llm_checks(settings: Settings, reach: EndpointReach | None) -> list[C
     if not found.ok:
         checks.append(Check(
             name, False, "the voice's own server here is not answering" if own
-            else "the voice's words server is not answering", section="local",
+            else "the voice LLM's server is not answering", section="local",
             hint=redact_known(found.problem or "no answer", settings),
             fix="voice:llm" if own else fixes.setting("VOICE_LLM_BASE_URL")))
     elif found.models and words.model not in found.models:

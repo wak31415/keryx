@@ -105,7 +105,7 @@ STEPS: tuple[Step, ...] = (
     Step("google", "Google", "google"),
     Step("plugins", "Plugins", "plugins"),
     Step("issues", "Issue reports", "issues",
-         offer="Off until you choose: Keryx can file its own bug reports and your ideas."),
+         offer="Off until you turn it on: files bug reports and feature requests on GitHub."),
     Step("profile", "About you", "profile"),
     Step("projects", "Project context", "projects",
          offer="Optional: an agent can write a short brief of each of your projects."),

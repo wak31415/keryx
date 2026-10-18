@@ -130,8 +130,8 @@ extension ScreenCatalog {
             },
             Entry("voice-here-llm-live-call", size: tall) {
                 VoiceView(mode: .here, llm: .here).environment(choosingLLM(.events([
-                    .error(StreamFailure("A call is going on, and switching the voice's words restarts the voice "
-                        + "server, which would cut it off: try again once the line is clear.", detail: "1 live call(s)")),
+                    .error(StreamFailure("A call is in progress, and switching the voice LLM restarts the voice "
+                        + "server, which would end it: try again when it ends.", detail: "1 live call(s)")),
                 ])))
             },
             Entry("voice-here-llm-failed", size: tall) {
