@@ -163,7 +163,7 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         if let voice { arguments += ["--voice", voice] }
         arguments.append("--json")
         return events(arguments, parse: VoiceSetupEvent.parse, concludes: { $0.isTerminal },
-                      stoppedWithoutSaying: VoiceSetupEvent.stoppedWithoutSaying)
+                      stoppedWithoutSaying: VoiceSetupEvent.stoppedWithoutSaying, stopGrace: Self.putBackGrace)
     }
 
     /// `voice llm shared|here MODEL|remote URL --model M`, ending as `pull` does; no
@@ -189,6 +189,8 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
     /// How long a stopped `voice llm` is given before SIGKILL: stopped part way, it puts back
     /// the words it was replacing — the old server reinstalled, started and checked, the voice
     /// moved back — with Cancel held off, and the usual few seconds would cut that in half.
+    /// `voice use here` and `models start` get it too: stopped, each runs a service
+    /// uninstaller, and one cut short could remove the service file the next Set Up installs.
     public static let putBackGrace: Duration = .seconds(30)
 
     /// `value` after `flags` — and after `--` when it starts with "-", so it is never read
@@ -381,7 +383,7 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         var arguments = ["models", "start"]
         if let runtime { arguments.append("--runtime=" + runtime) }
         arguments.append("--json")
-        return events(arguments)
+        return events(arguments, stopGrace: Self.putBackGrace)
     }
 
     public func stopModelServer() async throws -> ServiceResult {

@@ -229,6 +229,22 @@ import KeryxPreview
         #expect(Self.words(fake.requests.last) == ["models", "start", "--runtime=ollama", "--json"])
     }
 
+    /// Cancelled part way, each runs the service uninstaller to undo itself, which needs
+    /// longer than the usual few seconds before SIGKILL: cut short, a leftover could
+    /// remove the service file the next Set Up installs.
+    @Test func settingUpTheVoiceAndStartingTheModelServerAreGivenTimeToUndoThemselves() async throws {
+        let fake = FakeRunner()
+        fake.lineResponder = { request in
+            request.arguments.contains("models") ? PreviewData.modelsStartLines
+                : [#"{"event": "done", "base_url": "http://127.0.0.1:8765/v1"}"#]
+        }
+        let client = CLIClient(location: .fixture, runner: fake)
+        for try await _ in client.startModelServer(runtime: nil) {}
+        #expect(fake.requests.last?.stopGrace == CLIClient.putBackGrace)
+        for try await _ in client.voiceHere(voice: nil) {}
+        #expect(fake.requests.last?.stopGrace == CLIClient.putBackGrace)
+    }
+
     @Test func aStreamEndingWithoutAnEndingThrowsItsWords() async throws {
         let fake = FakeRunner()
         fake.lineResponder = { _ in [#"{"event": "step", "step": "download", "message": "Downloading"}"#] }
