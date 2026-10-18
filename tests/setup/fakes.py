@@ -215,7 +215,7 @@ class FakeWorld:
     fetched: str | None = None
     #: How many calls the running Keryx has live (None: it is not answering).
     live: int | None = None
-    #: The model the voice LLM's own server says it serves, once started.
+    #: The model the model server, or the voice LLM's own, says it serves once started.
     serving: str | None = None
     calls: list[tuple] = field(default_factory=list)
 
@@ -272,8 +272,6 @@ class FakeWorld:
             gh_status=gh_status,
             hardware=lambda: self.machine,
             free_bytes=lambda path: self.free,
-            found_model=lambda entry: self.found_model,
-            download=self._download,
             llama_server=lambda cache: self.llama,
             install_llama_cpp=self._install_llama,
             ollama=lambda: self.ollama,
@@ -298,11 +296,23 @@ class FakeWorld:
             served=lambda url: self.calls.append(("served", url)) or (True, self.serving),
             which=lambda name: None,
             download_llama_cpp=lambda cache, machine, progress: "/cache/llama-server",
-            pull=lambda settings, name, report: self.calls.append(("pull", name)) or 0,
+            pull=self._pull,
             models=lambda endpoint: self.models,
             remote_models=lambda endpoint: self.calls.append(("models", endpoint.base_url))
             or self.models,
         )
+
+    def _pull(self, settings, name, report) -> int:
+        """`keryx models pull`'s own steps, on this world's disk, copies and download."""
+        from unittest import mock
+
+        from keryx.localmodels import download, hardware, pull
+
+        self.calls.append(("pull", name))
+        with mock.patch.object(download, "already_on_disk", lambda entry: self.found_model), \
+                mock.patch.object(download, "download", self._download), \
+                mock.patch.object(hardware, "free_bytes", lambda path: self.free):
+            return pull.pull(settings, name, report)
 
     def _download(self, url, dest, *, size, sha256, progress):
         self.calls.append(("download", url))

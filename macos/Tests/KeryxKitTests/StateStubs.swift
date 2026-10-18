@@ -36,13 +36,15 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         var voiceServer: Result<VoiceServerResult, KeryxError> = .success(PreviewClient.serverSaved)
         /// Awaited before each `config options` answer: a test's way to hold them.
         var optionsWait: @Sendable () async -> Void = {}
-        /// Awaited before `service install|uninstall|start` answers, to hold one mid-way.
+        /// Awaited before `service install|start` answers, to hold one mid-way.
         var serviceWait: @Sendable () async -> Void = {}
         /// Awaited before `service stop` answers: a gate of its own, so a test can hold a
         /// start and see whether a stop ran before it was let go.
         var stopServiceWait: @Sendable () async -> Void = {}
         /// Awaited before `models stop` answers, to hold one mid-way.
         var stopWait: @Sendable () async -> Void = {}
+        /// Awaited before `restart` answers, to hold one mid-way.
+        var restartWait: @Sendable () async -> Void = {}
         var voiceHere: @Sendable (String?) -> VoiceSetupStream = { _ in
             VoiceSetupStream(AsyncThrowingStream { $0.finish() })
         }
@@ -165,7 +167,11 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         try write("approvals \(enabled ? "--enable" : "--disable")")
     }
     func memory() async throws -> MemoryDocument { try answer("memory") { $0.memory } }
-    func restart(force: Bool) async throws { try write("restart\(force ? " --force" : "")") }
+    func restart(force: Bool) async throws {
+        let wait = lock.withLock { replies.restartWait }
+        await wait()
+        try write("restart\(force ? " --force" : "")")
+    }
     func options(key: String) async throws -> ConfigOptions {
         let wait = lock.withLock { replies.optionsWait }
         await wait()
@@ -214,12 +220,6 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         // A cancelled run throws, as the runner's does once it has stopped the group.
         try Task.checkCancellation()
         return try answer("service install") { $0.serviceResult }
-    }
-    func uninstallService() async throws -> ServiceResult {
-        let wait = lock.withLock { replies.serviceWait }
-        await wait()
-        try Task.checkCancellation()
-        return try answer("service uninstall") { $0.serviceResult }
     }
     func stopService(all: Bool, detached: Bool = false) async throws -> ServiceControlResult {
         let wait = lock.withLock { replies.stopServiceWait }

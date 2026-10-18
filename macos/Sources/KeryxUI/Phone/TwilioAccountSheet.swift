@@ -56,15 +56,7 @@ package struct TwilioAccountSheet: View {
                             }
                             .textSelection(.enabled)
                         }
-                        if let failure {
-                            Label {
-                                Text(failure.message)
-                                    .textSelection(.enabled)
-                            } icon: {
-                                Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                            }
-                            if let detail = failure.detail { DetailsDisclosure(detail) }
-                        }
+                        if let failure { ErrorText(failure) }
                         Text("Both are checked with Twilio before they're saved. The token is stored privately "
                             + "on this Mac; never shown again.")
                             .foregroundStyle(.secondary)

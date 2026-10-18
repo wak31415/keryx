@@ -4,23 +4,13 @@ import SwiftUI
 /// The row at the top of Configuration once a change is saved that the running service has
 /// yet to load: the same restart, with the same two confirmations, as the Overview's.
 struct RestartBanner: View {
-    @Environment(AppModel.self) private var model
     @State private var confirming = false
-    @State private var liveCalls: Int?
-    @State private var failure: KeryxError?
-    @State private var restarting = false
 
     var body: some View {
         Section {
             LabeledContent {
-                HStack(spacing: 8) {
-                    if restarting {
-                        ProgressView().controlSize(.small)
-                        Text("Restarting…").foregroundStyle(.secondary)
-                    }
-                    Button("Restart…") { confirming = true }
-                        .disabled(restarting || model.status.value?.service.installed == false)
-                }
+                RestartControl(confirming: $confirming,
+                               message: "Keryx restarts with your changes and comes back in a few seconds.")
             } label: {
                 Label {
                     Text("Restart Keryx to apply your changes")
@@ -29,10 +19,34 @@ struct RestartBanner: View {
                 }
             }
         }
+    }
+}
+
+/// Restart…: asked first (`message`), then again when calls are in progress, and off while
+/// one runs, while Keryx is starting or stopping, and without the service installed.
+/// `confirming` is the first question, so something else can ask it (an Overview message).
+struct RestartControl: View {
+    @Binding var confirming: Bool
+    let message: String
+
+    @Environment(AppModel.self) private var model
+    @State private var liveCalls: Int?
+    @State private var failure: KeryxError?
+    @State private var restarting = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if restarting {
+                ProgressView().controlSize(.small)
+                Text("Restarting…").foregroundStyle(.secondary)
+            }
+            Button("Restart…") { confirming = true }
+                .disabled(restarting || model.serviceChange != nil || model.status.value?.service.installed == false)
+        }
         .confirmationDialog("Restart Keryx?", isPresented: $confirming) {
             Button("Restart") { restart(force: false) }
         } message: {
-            Text("Keryx restarts with your changes and comes back in a few seconds.")
+            Text(message)
         }
         .confirmationDialog(liveCallsTitle, isPresented: Binding(
             get: { liveCalls != nil }, set: { if !$0 { liveCalls = nil } }

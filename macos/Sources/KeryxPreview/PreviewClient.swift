@@ -388,11 +388,6 @@ public struct PreviewClient: KeryxClient {
         return ServiceResult(ok: true, message: "installed dev.keryx.agent, dev.keryx.tunnel")
     }
 
-    public func uninstallService() async throws -> ServiceResult {
-        try check()
-        return ServiceResult(ok: true, message: "removed dev.keryx.agent, dev.keryx.tunnel")
-    }
-
     public func stopService(all: Bool, detached: Bool = false) async throws -> ServiceControlResult {
         try check()
         return ServiceControlResult(

@@ -1285,3 +1285,80 @@ def test_the_machine_asks_keryx_how_many_calls_are_live(monkeypatch, settings):
     monkeypatch.setattr("keryx.restart.health.health_probe", lambda settings: 4)
 
     assert voice.machine().live_calls(settings) == 4
+
+
+# --- a voice here that worked is put back, never removed -----------------------------------
+
+
+#: A voice already here, on a voice and port of its own, which answered before.
+WORKING = {**WORDS, "voice_mode_explicit": "here", "voice_server_voice": "af_heart",
+           "voice_server_port": 8765, "voice_base_url": "http://127.0.0.1:8765/v1"}
+
+
+def test_a_new_voice_that_does_not_come_up_puts_the_working_one_back(settings, root):
+    log = Log()
+    machine = FakeMachine(log, s2s="/b/s2s")
+    answers = iter(["no answer", None])  # the new voice does not answer; the old one does
+    machine.wait_for_server = lambda endpoint, kind, timeout: (
+        log.lines.append(("wait", kind, endpoint.base_url, timeout)) or next(answers))
+    script = str(root / "scripts" / "install-launchd.sh")
+
+    code, saved = run_here(settings.model_copy(update=WORKING), machine, log, root,
+                           chosen="bm_george", platform="darwin")
+
+    assert code == 1
+    assert [argv for (argv,) in log.of("script")] == [[script, "--voice"], [script, "--voice"]]
+    assert saved == [{"VOICE_SERVER_VOICE": "bm_george", "VOICE_SERVER_PORT": 8765},
+                     {"VOICE_SERVER_VOICE": "af_heart", "VOICE_SERVER_PORT": 8765}]
+    [(message, detail, _log)] = log.of("error")
+    assert "the voice it had answers again" in message and detail == "no answer"
+
+
+def test_a_working_voice_that_does_not_come_back_either_has_its_unit_removed(settings, root):
+    log = Log()
+    script = str(root / "scripts" / "install-launchd.sh")
+
+    code, _saved = run_here(settings.model_copy(update=WORKING),
+                            FakeMachine(log, s2s="/b/s2s", server_problem="no answer"), log,
+                            root, chosen="bm_george", platform="darwin")
+
+    assert code == 1
+    assert [argv for (argv,) in log.of("script")] == [
+        [script, "--voice"], [script, "--voice"], [script, "--voice", "--uninstall"]]
+    [(message, _detail, _log)] = log.of("error")
+    assert "did not come back either" in message
+
+
+def test_a_cancel_over_a_working_voice_puts_it_back_and_stays_a_cancel(settings, root):
+    log = Log()
+    saved: list[dict] = []
+    script = str(root / "scripts" / "install-launchd.sh")
+
+    with pytest.raises(KeyboardInterrupt):
+        voice.here(settings.model_copy(update=WORKING),
+                   FakeMachine(log, s2s="/b/s2s", server_problem=KeyboardInterrupt()),
+                   Recorder(log), choose_voice=lambda: "bm_george",
+                   save=lambda values: saved.append(dict(values)) or True, root=root,
+                   platform="darwin")
+
+    # The unit the new voice never answered on goes, and the old one's comes back.
+    assert [argv for (argv,) in log.of("script")][-1] == [script, "--voice"]
+    assert saved[-1] == {"VOICE_SERVER_VOICE": "af_heart", "VOICE_SERVER_PORT": 8765}
+
+
+def test_a_cancel_over_a_voice_here_that_was_not_answering_removes_the_unit(settings, root):
+    """`VOICE_MODE=here` with no server answering: nothing seen working is put back."""
+    log = Log()
+    saved: list[dict] = []
+    script = str(root / "scripts" / "install-launchd.sh")
+
+    with pytest.raises(KeyboardInterrupt):
+        voice.here(settings.model_copy(update=WORKING),
+                   FakeMachine(log, s2s="/b/s2s", server_problem=KeyboardInterrupt(),
+                               realtime="no answer"),
+                   Recorder(log), choose_voice=lambda: "bm_george",
+                   save=lambda values: saved.append(dict(values)) or True, root=root,
+                   platform="darwin")
+
+    assert [argv for (argv,) in log.of("script")][-1] == [script, "--voice", "--uninstall"]
+    assert saved == [{"VOICE_SERVER_VOICE": "bm_george", "VOICE_SERVER_PORT": 8765}]

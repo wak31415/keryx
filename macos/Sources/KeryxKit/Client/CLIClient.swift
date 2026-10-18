@@ -163,7 +163,7 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         if let voice { arguments += ["--voice", voice] }
         arguments.append("--json")
         return events(arguments, parse: VoiceSetupEvent.parse, concludes: { $0.isTerminal },
-                      stoppedWithoutSaying: VoiceSetupEvent.stoppedWithoutSaying)
+                      stoppedWithoutSaying: VoiceSetupEvent.stoppedWithoutSaying, stopGrace: Self.putBackGrace)
     }
 
     /// `voice llm shared|here MODEL|remote URL --model M`, ending as `pull` does; no
@@ -189,6 +189,8 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
     /// How long a stopped `voice llm` is given before SIGKILL: stopped part way, it puts back
     /// the words it was replacing — the old server reinstalled, started and checked, the voice
     /// moved back — with Cancel held off, and the usual few seconds would cut that in half.
+    /// `voice use here` and `models start` get it too: stopped, each runs a service
+    /// uninstaller, and one cut short could remove the service file the next Set Up installs.
     public static let putBackGrace: Duration = .seconds(30)
 
     /// `value` after `flags` — and after `--` when it starts with "-", so it is never read
@@ -346,10 +348,6 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         try await decode(["service", "install", "--json"], timeout: Self.installerTimeout)
     }
 
-    public func uninstallService() async throws -> ServiceResult {
-        try await decode(["service", "uninstall", "--json"], timeout: Self.installerTimeout)
-    }
-
     /// Every exit (0 ok, 1 a unit failed, 2 refused) prints the same document, so every one
     /// is decoded; `ok: false` is then thrown as a failure, same as any other command's.
     public func stopService(all: Bool, detached: Bool = false) async throws -> ServiceControlResult {
@@ -381,7 +379,7 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         var arguments = ["models", "start"]
         if let runtime { arguments.append("--runtime=" + runtime) }
         arguments.append("--json")
-        return events(arguments)
+        return events(arguments, stopGrace: Self.putBackGrace)
     }
 
     public func stopModelServer() async throws -> ServiceResult {

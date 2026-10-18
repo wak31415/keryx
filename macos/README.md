@@ -170,8 +170,8 @@ different settings from the service's, so the app looks in this order:
    `.venv/bin/keryx`, or else `uv run --project CHECKOUT --no-sync keryx`, never a plain
    `uv run`, which may sync the environment. `uv` is the plist's own, or the one in
    `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`.
-3. **The login shell**: the environment of a login `zsh`, then `command -v keryx` there,
-   then `~/.local/bin/keryx`.
+3. **The login shell**: the environment of a login `zsh`, then `keryx` on that environment's
+   `PATH`, then `~/.local/bin/keryx`.
 
 Each command runs in the checkout, because the CLI refuses to run while an old `.env` is in
 its working directory; with no checkout it runs in `/`, as launchd runs the service, and

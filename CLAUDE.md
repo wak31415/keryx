@@ -10,7 +10,7 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
 
 - Install: `uv sync` (every coding agent, via the default `agents` group); one agent only:
   `uv sync --no-group agents --extra codex` (or `claude`); with pip, `keryx[all|claude|codex]`
-- Run tests: `uv run pytest -q` (coverage: `uv run pytest -q --cov`, floor 96%)
+- Run tests: `uv run pytest -q` (coverage: `uv run pytest -q --cov`, floor 97%)
 - Lint: `uv run ruff check src tests`
 - Run the CLI: `uv run keryx --help`
 - Set a machine up: `uv run keryx setup [--all]` (the wizard: walks only the sections still
@@ -179,8 +179,9 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   [--json]` (runs the checkout's installer with those flags: `{"ok", "message"}`; exit 1 with
   the script's last error line, 2 with no checkout or service manager). `service install
   --llm|--voice` is refused, exit 2 (`{"ok": false, "message"}` with `--json`): `models
-  start` and `voice use here` own those units — install, start, check, and the unit removed
-  again when the server does not come up — so none is installed bare to restart for ever.
+  start` and `voice use here` own those units — install, start, check, and, when the server
+  does not come up, the working one it replaced put back, or else the unit removed — so none
+  is installed bare to restart for ever.
   `service stop|start [--all] [--json]` (the owner's alone, exit 2 under the service; the
   app's Quit and its launch) stop Keryx *and its tunnel* — which serves nothing else — and
   keep them from starting at login, without removing a unit file, so no installer runs and
@@ -224,8 +225,12 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   the same `localmodels/use.py`; a restart picks it up), `models start [--runtime
   llama|ollama] [--json]` (the chosen, downloaded model served here: llama.cpp installed
   when it is missing, the `--llm` unit, the wait for it, and a check that the server names
-  that model — through the wizard's own `localmodels/server.py`; a server that does not come
-  up, serves another model, or is cancelled while it loads has its unit removed first, and
+  that model — through the wizard's own `localmodels/server.py`, whose `busy` and `switch`
+  the wizard runs too; refused, exit 1, before anything is touched while a call is live on a
+  voice whose words it serves (`VOICE_LLM=shared`); a server that does not come up, serves
+  another model, or is cancelled while it loads puts back the model that was answering
+  before (`serving_before`), saved and served again with a Cancel held off, and only a
+  server with nothing to go back to has its unit removed, and
   `--runtime ollama` removes an installed llama.cpp unit once Ollama serves the model;
   `--json` is JSON lines — `step` (`runtime`, `unit`, `start`, `check`), `progress` while
   llama.cpp downloads, then exactly one of `done` (`url`, `served_model`), `error`,
@@ -254,9 +259,10 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   through the same `localmodels/voice.py`: install speech-to-speech, download its speech
   models when they are not in the cache — `voice download`'s own step, `progress` and all,
   and a download that stops installs no unit — then its unit, wait for it, then save it;
-  refused while the local model server its words come from does not answer, and a server
-  that does not come up, or whose start is cancelled, has its unit removed first — as does a
-  unit install that fails, times out or is cancelled — so no unit is left crash-looping;
+  refused while the local model server its words come from does not answer; a server that
+  does not come up, or whose start is cancelled — or a unit install that fails, times out or
+  is cancelled — puts back the voice here that was answering before the change, and only one
+  that was not has its unit removed, so no unit is left crash-looping;
   `--json` is JSON lines — a `step` before each slow one (`install`, `download`,
   `configure`, `unit`, `start`), `progress` while it downloads, then exactly one of `done`,
   `error`, `cancelled`; exit 2 for a refusal before anything is tried, 1 for what stopped
@@ -406,10 +412,10 @@ remember:
   plan`/`mark`: the wizard's `section_statuses` cut into the app's steps), and `guides/*.md`,
   which the wizard renders and the wiki links, so each set of instructions is written once.
 - **localmodels** — `localmodels/` is the model on this machine: `hardware` (the GPU, the
-  memory, the disk), `catalog` (the models offered, with verified files and checksums, the
+  memory, the disk), `catalog` (the models offered, each pinned to a Hugging Face `revision`, with verified files and checksums, the
   memory budget and what fits it, the recommendation, the owner's rule for a voice LLM, the
   Kokoro voices), `download`, `runtimes` (finding or installing
-  llama.cpp and speech-to-speech, both pinned), `servers` (each server's command line from
+  llama.cpp and speech-to-speech, both pinned; each llama.cpp archive checked against `LLAMA_CPP_SHA256` and unpacked aside before it is moved into place), `servers` (each server's command line from
   the settings, `free_port`, `wait_for`), `pull` (`keryx models pull`'s steps, told as a
   progress bar or as JSON lines; its `EventLines` is any stream that ends exactly once), `use`
   (the settings that make a model the local agent's — `llama_values`, `enable_local`, which
@@ -1166,7 +1172,7 @@ tests/b.py tests/plugins/c.py` handed `c.py` the root `settings`. `tests/repeate
   everything the owner asked for out loud rather than typed — the one thing `git log`
   cannot otherwise recover.
 - Clean and minimal over clever; TDD, with `uv run pytest -q` and
-  `uv run ruff check src tests` pristine before a commit. Coverage has a floor (96%) and it
+  `uv run ruff check src tests` pristine before a commit. Coverage has a floor (97%) and it
   is a ratchet: raise it when the measured number moves up, never lower it to pass.
 - All four of Keryx's directories are 0700 and the files under them 0600
   (`config.secure_dir` / `secure_file` / `write_private`). Anything new that writes there

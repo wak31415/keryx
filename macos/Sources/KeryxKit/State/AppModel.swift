@@ -382,10 +382,13 @@ public final class AppModel {
         }
     }
 
-    /// One poll: the stale-script sweep started, then what `parts(forPoll:)` says for this tick.
+    /// One poll: the stale-script sweep started, then what `parts(forPoll:)` says for this tick
+    /// — or, while no Keryx has been found, another look for one (installed since, or a login
+    /// shell or disk that was not ready at launch).
     private func pollTick() async {
         pollTicks += 1
         startSweep()
+        if client == nil { await locate(); return }
         for part in Self.parts(forPoll: pollTicks) { await refresh(part) }
         // The automatic start is tried again on every poll until it has been tried once: a
         // first status read that failed (a cold `uv run` at a login launch), or a plan read
@@ -681,8 +684,10 @@ public final class AppModel {
     }
 
     /// Restarts the service, then reads its status again a few seconds later. A refusal
-    /// because calls are in progress comes back as `.liveCalls`.
+    /// because calls are in progress comes back as `.liveCalls`; one while Keryx is being
+    /// started or stopped, or already restarting, as `serviceBusy`.
     public func restart(force: Bool) async -> KeryxError? {
+        guard serviceChange == nil, !writes.values.contains(.restart) else { return .refused(Self.serviceBusy) }
         if let error = await perform({ try await $0.restart(force: force) }, writing: .restart) { return error }
         configNeedsRestart = false
         try? await Task.sleep(for: timing.afterRestart)

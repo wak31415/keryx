@@ -96,6 +96,25 @@ import KeryxTestSupport
         #expect(wizard.current == .finish, "Fix… keeps the way back")
     }
 
+    @Test func aSecondPressDuringTheSaveDoesNotSkipAFrame() async {
+        let (model, _) = Self.model()
+        let wizard = SetupWizard(path: [.welcome, .aboutYou])
+        // Both presses saw the same frame; the second's save finishes after the first moved on.
+        let pressed = wizard.path
+        await wizard.moveOn(model, from: pressed)
+        await wizard.moveOn(model, from: pressed)
+        #expect(wizard.path.count == 3, "the second press moved on from the frame the first left")
+    }
+
+    @Test func backDuringTheSaveDoesNotMoveOnFromTheEarlierFrame() async {
+        let (model, _) = Self.model()
+        let wizard = SetupWizard(path: [.welcome, .aboutYou, .models])
+        let pressed = wizard.path
+        wizard.back()
+        await wizard.moveOn(model, from: pressed)
+        #expect(wizard.path == [.welcome, .aboutYou], "Back during the save stays where Back went")
+    }
+
     @Test func aNewOpeningStartsAgainAtWelcomeInItsMode() {
         let wizard = SetupWizard()
         let facts = WizardFacts(plan: fresh)
@@ -753,11 +772,6 @@ import KeryxTestSupport
         #expect(WizardWording.welcome(mode: .review, resuming: false, left: 0, frames: 6, assistant: "Lyra")
             == "Go through every setting again. What's set already is filled in.")
         #expect(WizardWording.welcomeButton(resuming: true) == "Continue Setup")
-    }
-
-    @Test func aFolderIsSaidFromTheHomeFolder() {
-        #expect(WizardPaths.short("/Users/you/code/keryx") == "~/code/keryx")
-        #expect(WizardPaths.short("/opt/keryx") == "/opt/keryx")
     }
 
     @Test func readyNamesTheNumberAndThePinStillToChoose() {

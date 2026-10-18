@@ -295,6 +295,43 @@ import KeryxPreview
         #expect(model.startFailure == nil)
     }
 
+    /// A restart from the menu or the banner while Keryx is being started is refused, never
+    /// run beside the start.
+    @Test func aRestartIsRefusedWhileKeryxIsStarting() async {
+        let gate = OptionsGate()
+        let client = StubClient {
+            $0.status = .success(Self.notInstalled)
+            $0.setupPlan = .success(Self.plan(service: "needed"))
+            $0.serviceWait = { await gate.wait() }
+        }
+        let model = makeModel(client: client)
+        await model.start()
+        defer { model.stop() }
+        #expect(await eventually { gate.held == 1 })
+        #expect(await model.restart(force: false) == .refused(AppModel.serviceBusy))
+        gate.open()
+        #expect(await eventually { model.serviceChange == nil })
+        #expect(!client.calls.contains("restart"))
+    }
+
+    /// A second press while a restart is under way is refused, never a second restart.
+    @Test func aSecondRestartIsRefusedWhileOneIsUnderWay() async {
+        let gate = OptionsGate()
+        let client = StubClient { $0.restartWait = { await gate.wait() } }
+        let model = makeModel(client: client, keepsAnswering: false)
+        await model.start()
+        defer { model.stop() }
+        let first = Task { await model.restart(force: false) }
+        #expect(await eventually { gate.held == 1 })
+        let second = Task { await model.restart(force: false) }
+        // Unguarded, the second is held at the gate too: let both go rather than hang.
+        _ = await eventually(timeout: .seconds(2)) { gate.held == 2 }
+        gate.open()
+        #expect(await second.value == .refused(AppModel.serviceBusy))
+        #expect(await first.value == nil)
+        #expect(client.calls.filter { $0 == "restart" }.count == 1)
+    }
+
     @Test func aClickGoesThroughTheSameRule() async {
         let client = StubClient {
             $0.status = .success(Self.notInstalled)

@@ -111,7 +111,7 @@ COMMANDS = {
     "tasks usage --json", "models list --json", "models use NAME --json",
     "config list --json", "config options KEY --json", "approvals --json", "memory --json",
     "voice --json", "voice use openai --json", "voice use server URL --json",
-    "service --json", "service install --json", "service uninstall --json",
+    "service --json", "service install --json",
     "service uninstall --voice-llm --json",
     "models stop --json",
     "setup plan --json", "setup mark STEP --json", "pin --json", "pin set --json",

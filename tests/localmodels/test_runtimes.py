@@ -54,6 +54,12 @@ def test_llama_cpp_is_unpacked_into_the_cache_and_found_there(tmp_path, monkeypa
         "cudart": tarball({"build/bin/libcudart.so.13": b""}),
     }
 
+    import hashlib
+
+    for name in llama_cpp_assets(CUDA, system="Linux", machine="x86_64"):
+        body = archives["cudart" if name.startswith("cudart-") else "llama"]
+        monkeypatch.setitem(runtimes.LLAMA_CPP_SHA256, name, hashlib.sha256(body).hexdigest())
+
     def get(url, dest):
         fetched.append(url)
         dest.write_bytes(archives["cudart" if "/cudart-" in url else "llama"])
@@ -73,9 +79,15 @@ def test_an_unsupported_system_or_an_odd_archive_is_a_sentence(tmp_path, monkeyp
     monkeypatch.setattr(runtimes, "which", lambda name: None)
     with pytest.raises(RuntimeError, match="no release build"):
         install_llama_cpp(tmp_path, CPU, get=lambda url, dest: None, system="Windows")
+    import hashlib
+
+    odd = tarball({"README": b""})
+    monkeypatch.setitem(runtimes.LLAMA_CPP_SHA256, f"llama-{B}-bin-ubuntu-x64.tar.gz",
+                        hashlib.sha256(odd).hexdigest())
     with pytest.raises(RuntimeError, match="no llama-server"):
         install_llama_cpp(tmp_path, CPU, system="Linux", machine="x86_64",
-                          get=lambda url, dest: dest.write_bytes(tarball({"README": b""})))
+                          get=lambda url, dest: dest.write_bytes(odd))
+    assert list(llama_cpp_dir(tmp_path).parent.iterdir()) == []
 
 
 def test_a_llama_server_on_path_wins(tmp_path, monkeypatch):
@@ -172,3 +184,47 @@ def test_a_loop_of_links_has_no_python(tmp_path):
     (tmp_path / "b").symlink_to(tmp_path / "a")
 
     assert runtimes.speech_to_speech_python(str(tmp_path / "a")) is None
+
+
+def test_every_build_keryx_installs_has_a_checksum():
+    for machine, system, arch in [(CUDA, "Linux", "x86_64"), (CUDA, "Linux", "aarch64"),
+                                  (CPU, "Linux", "x86_64"), (CPU, "Linux", "aarch64"),
+                                  (CPU, "Darwin", "arm64"), (CPU, "Darwin", "x86_64")]:
+        for name in llama_cpp_assets(machine, system=system, machine=arch):
+            assert len(runtimes.LLAMA_CPP_SHA256[name]) == 64, name
+
+
+def test_an_archive_whose_checksum_does_not_match_installs_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(runtimes, "which", lambda name: None)
+    name = f"llama-{B}-bin-ubuntu-x64.tar.gz"
+    monkeypatch.setitem(runtimes.LLAMA_CPP_SHA256, name, "0" * 64)
+
+    with pytest.raises(RuntimeError, match="checksum"):
+        install_llama_cpp(tmp_path, CPU, system="Linux", machine="x86_64",
+                          get=lambda url, dest: dest.write_bytes(
+                              tarball({"build/bin/llama-server": b"#!/bin/sh\n"})))
+
+    assert llama_server(tmp_path) is None
+    assert list(llama_cpp_dir(tmp_path).parent.iterdir()) == []  # nothing half-unpacked
+
+
+def test_a_download_cut_off_halfway_is_not_installed(tmp_path, monkeypatch):
+    """The CUDA build is two archives: the first unpacked, the second never arriving, is no
+    llama-server — so the next try installs it again rather than find half of it."""
+    import hashlib
+
+    monkeypatch.setattr(runtimes, "which", lambda name: None)
+    llama = tarball({"build/bin/llama-server": b"#!/bin/sh\n"})
+    monkeypatch.setitem(runtimes.LLAMA_CPP_SHA256, f"llama-{B}-bin-ubuntu-cuda-13.4-x64.tar.gz",
+                        hashlib.sha256(llama).hexdigest())
+
+    def get(url, dest):
+        if "/cudart-" in url:
+            raise httpx.ReadError("connection dropped")
+        dest.write_bytes(llama)
+
+    with pytest.raises(httpx.ReadError):
+        install_llama_cpp(tmp_path, CUDA, get=get, system="Linux", machine="x86_64")
+
+    assert llama_server(tmp_path) is None
+    assert list(llama_cpp_dir(tmp_path).parent.iterdir()) == []

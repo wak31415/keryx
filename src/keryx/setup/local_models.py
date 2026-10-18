@@ -35,16 +35,7 @@ from keryx.config import Settings
 from keryx.endpoints import Endpoint, warnings
 from keryx.localmodels import catalog, server, use, voice, voice_llm
 from keryx.localmodels.catalog import ModelEntry
-from keryx.localmodels.download import (
-    DISK_MARGIN_BYTES,
-    DownloadError,
-    adopt,
-    ensure_model_dir,
-    is_downloaded,
-    model_path,
-    models_dir,
-    remaining_bytes,
-)
+from keryx.localmodels.download import Progress, is_downloaded, models_dir
 from keryx.localmodels.hardware import Hardware
 from keryx.localmodels.runtimes import LLAMA_CPP_BUILD, which
 from keryx.localmodels.use import enable_local, llama_values, voice_llm_memory_gb
@@ -134,6 +125,10 @@ def _agent_here(ctx: SetupContext, machine: Hardware, *, voice_here: bool) -> No
                              allow_file=runtime == "llama")
     if entry is None and own is None:
         return
+    # A voice here that shares the model server would lose its words mid-call.
+    if server.busy(settings, ctx.probes, _Told(ctx)):
+        return
+    previous = None
     if runtime == "ollama":
         assert entry is not None
         ui.note(f"Pulling {entry.title} into Ollama ({entry.size_gb} GB).")
@@ -150,15 +145,15 @@ def _agent_here(ctx: SetupContext, machine: Hardware, *, voice_here: bool) -> No
             assert own is not None
             model, alias = own, own.rsplit("/", 1)[-1].removesuffix(".gguf")
         values = llama_values(settings, model, alias, free_port=ctx.probes.free_port)
+        previous = server.serving_before(settings, ctx.probes, alias)  # before it is saved
     llama_before = bool(settings.agent_server_model)
     if not ctx.save(values):
         return
     if runtime == "ollama":
         _retire_llama(ctx, installed=llama_before or ctx.probes.unit_installed("llm"))
     if runtime == "llama":
-        if not server.serve_here(ctx.settings, _Told(ctx), run_script=ctx.probes.run_script,
-                                 wait_for_server=ctx.probes.wait_for_server, root=repo_root(),
-                                 platform=sys.platform):
+        if server.switch(ctx.settings, ctx.probes, _Told(ctx), alias=alias, previous=previous,
+                         save=ctx.save, root=repo_root(), platform=sys.platform) is None:
             return
         ui.success("the model server is running")
     _use_local(ctx)
@@ -259,33 +254,34 @@ def _gguf(value: str) -> str | None:
 
 
 def _have_model(ctx: SetupContext, entry: ModelEntry) -> bool:
-    """The model on disk, downloaded or linked; False (said) when it could not be."""
-    ui, cache = ctx.ui, ctx.settings.cache_dir
-    if is_downloaded(cache, entry):
-        ui.success(f"{entry.title} is already downloaded")
+    """The model on disk, downloaded or linked, as `keryx models pull` does it; False (said)
+    when it could not be."""
+    if is_downloaded(ctx.settings.cache_dir, entry):
+        ctx.ui.success(f"{entry.title} is already downloaded")
         return True
-    found = ctx.probes.found_model(entry)
-    if found is not None:
-        adopt(cache, entry, found)
-        ui.success(f"{entry.title} was already downloaded, in {found.parent}: linked, not copied")
-        return True
-    dest = model_path(cache, entry)
-    need = remaining_bytes(cache, entry) + DISK_MARGIN_BYTES
-    free = ctx.probes.free_bytes(dest.parent)
-    if free < need:
-        ui.error(f"{entry.title} needs {need / 1e9:.1f} GB free on {dest.parent}, and there "
-                 f"is {free / 1e9:.1f} GB. Free some space, or pick a smaller model.")
-        return False
-    ensure_model_dir(cache, entry)
-    try:
-        with ui.progress(f"Downloading {entry.title}", entry.size) as advance:
-            ctx.probes.download(entry.url, dest, size=entry.size, sha256=entry.sha256,
-                                progress=advance)
-    except DownloadError as error:
-        ui.error(str(error))
-        return False
-    ui.success(f"downloaded {entry.title} to {dest}")
-    return True
+    return ctx.probes.pull(ctx.settings, entry.key, _Pulled(ctx)) == 0
+
+
+class _Pulled:
+    """`keryx models pull`'s steps (`pull.pull`), told the wizard's way: a progress bar, and
+    what stopped it."""
+
+    def __init__(self, ctx: SetupContext) -> None:
+        self._ui = ctx.ui
+
+    def error(self, message: str, *, detail: str | None = None) -> None:
+        self._ui.error(message)
+        if detail:
+            self._ui.note(detail)
+
+    def adopted(self, path: Path, found: Path) -> None:
+        self._ui.success(f"it was already downloaded, in {found.parent}: linked, not copied")
+
+    def done(self, path: Path) -> None:
+        self._ui.success(f"downloaded to {path}")
+
+    def downloading(self, title: str, total: int) -> AbstractContextManager[Progress]:
+        return self._ui.progress(f"Downloading {title}", total)
 
 
 def _agent_elsewhere(ctx: SetupContext) -> None:
