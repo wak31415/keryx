@@ -139,7 +139,7 @@ import KeryxPreview
         #expect(!ThisMacProgress.refused(.failed("no room")))
         #expect(!ThisMacProgress.refused(.running))
         #expect(VoiceWording.elsewhereDown("http://studio.local:8080/v1")
-            == "The voice takes its words from the model server at studio.local:8080. Start it there, then try again.")
+            == "The voice uses the model server at studio.local:8080. Start it there, then try again.")
     }
 
     @Test func noLocalModelPointsAtTheRecommendedOne() {
@@ -154,7 +154,7 @@ import KeryxPreview
     }
 
     @Test func theQuestionSaysWhenTheModelServerStartsFirst() {
-        #expect(VoiceWording.setUpMessage(startsServer: true).hasPrefix("The model server isn't running, so Keryx starts it first"))
+        #expect(VoiceWording.setUpMessage(startsServer: true).hasPrefix("Keryx first starts the model server"))
         #expect(VoiceWording.setUpMessage(startsServer: false).hasPrefix("Keryx installs a voice server"))
         var report = PreviewData.models
         #expect(VoiceWording.wordsServer(report)?.running == true)

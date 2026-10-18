@@ -199,22 +199,22 @@ struct VoiceLLMServerSection: View {
     /// Under the status: whether its service is installed and starts at login.
     static func caption(unit: UnitState?, llm: VoiceLLMStatus) -> String {
         let installed = unit?.installed ?? llm.unitInstalled
-        return installed ? "Its own llama.cpp server · starts at login" : "Its own llama.cpp server · not installed"
+        return installed ? "llama.cpp server, starts at login" : "llama.cpp server, not installed"
     }
 
     /// Under the model: in use by the voice, or left running while the voice's words come
     /// from elsewhere.
     static func modelCaption(_ llm: VoiceLLMStatus, voice: VoiceStatus?) -> String {
         guard llm.source == VoiceLLMSource.here.rawValue else {
-            return "Not the voice's words now: stop it to free its memory"
+            return "Not used by the voice. Stop it to free its memory."
         }
-        return voice?.kind == .here ? "The voice's words; chosen above" : "Chosen above, for a voice on this Mac"
+        return voice?.kind == .here ? "Used by the voice; chosen above" : "Chosen above, for a voice on this Mac"
     }
 
     /// While the voice has no model of its own here.
     static func notInUseTitle(_ voice: VoiceStatus?) -> String {
         switch voice?.llmSource {
-        case .remote?: "The voice's words come from a server elsewhere"
+        case .remote?: "The voice uses a server elsewhere"
         default: "The voice shares the local agent's model"
         }
     }
@@ -225,17 +225,17 @@ struct VoiceLLMServerSection: View {
     static func stopQuestion(assistant: String?, usedByVoice: Bool, liveCalls: Int) -> (title: String, message: String) {
         let name = assistant ?? "the assistant"
         guard usedByVoice else {
-            return ("Stop the voice LLM's server?", "The voice doesn't take its words from it now; stopping it frees its memory.")
+            return ("Stop the voice LLM server?", "The voice doesn't use it. Stopping it frees its memory.")
         }
         var message = "\(Wording.capitalised(name)) can't answer calls until it starts again."
         if liveCalls > 0 {
             message += liveCalls == 1 ? " A call is in progress, and \(name) stops answering in it."
                 : " \(liveCalls) calls are in progress, and \(name) stops answering in them."
         }
-        return ("Stop \(assistant.map { "\($0)'s" } ?? "the assistant's") thinking model?", message)
+        return ("Stop the voice LLM server?", message)
     }
 
-    static let notInUseDetail = "A model of its own answers faster: choose one above, under LLM."
+    static let notInUseDetail = "A dedicated model replies faster. Choose one above, under LLM."
     static let notDownloaded = "Its model isn't on this Mac yet: Download and Start fetches it, then starts it."
     static let chooseOnVoice = "Choose the voice's model above, under LLM: Use This Model downloads and starts it."
     static let failed = "The voice LLM's server didn't start"

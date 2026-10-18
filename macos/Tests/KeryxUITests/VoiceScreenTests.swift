@@ -91,28 +91,22 @@ import KeryxPreview
 
     @Test func theModesHaveTheirNames() {
         #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "Another Computer"])
-        #expect(VoiceWording.sectionTitle("Lyra") == "How Lyra Speaks")
-        #expect(VoiceWording.sectionTitle(nil) == "How the Assistant Speaks")
+        #expect(VoiceWording.sectionTitle == "Voice")
         #expect(VoiceMode.allCases.map(VoiceWording.primary) == ["Use Cloud Voice", "Set Up", "Check and Use"])
     }
 
     @Test func theFooterSaysWhatIsInUseUntilAnotherIsSaved() {
-        #expect(VoiceWording.footer(chosen: .openai, inUse: .openai).hasPrefix("In use now."))
+        #expect(VoiceWording.footer(chosen: .openai, inUse: .openai) == VoiceWording.detail(.openai))
         let other = VoiceWording.footer(chosen: .server, inUse: .openai)
-        #expect(other.contains("Nothing changes until you choose Check and Use"))
-        #expect(other.contains("OpenAI Realtime stays in use"))
+        #expect(other.hasSuffix("OpenAI Realtime stays in use until you choose Check and Use."))
     }
 
     /// Cloud is OpenAI; Local is This Mac or another computer. The control only shows a
-    /// branch, and the one in use says so.
+    /// branch, by its name alone: the one in use is said by its section's status row.
     @Test func cloudOrLocalIsReadFromTheMode() {
         #expect(!VoiceMode.openai.isLocal && VoiceMode.here.isLocal && VoiceMode.server.isLocal)
-        #expect(VoiceWording.branch(local: false, inUse: .openai) == "Cloud · In Use")
-        #expect(VoiceWording.branch(local: true, inUse: .openai) == "Local")
-        #expect(VoiceWording.branch(local: true, inUse: .server) == "Local · In Use")
-        #expect(VoiceWording.branch(local: false, inUse: nil) == "Cloud")
-        #expect(VoiceWording.place(.here, inUse: .here) == "This Mac · In Use")
-        #expect(VoiceWording.place(.server, inUse: .here) == "Another Computer")
+        #expect(VoiceWording.branch(local: false) == "Cloud")
+        #expect(VoiceWording.branch(local: true) == "Local")
         // Switching to Local opens on the local way in use, else This Mac.
         #expect(VoiceView.local(inUse: .server) == .server)
         #expect(VoiceView.local(inUse: .openai) == .here)
@@ -141,7 +135,7 @@ import KeryxPreview
         #expect(VoiceWording.hereState(here) == "Running at 127.0.0.1:8765")
         here.reachable = false
         #expect(VoiceWording.hereState(here) == "Not running")
-        #expect(VoiceWording.hereCaption(here).hasPrefix("Installed"))
+        #expect(VoiceWording.hereCaption(here) == "Starts at login")
         here.installed = false
         #expect(VoiceWording.hereState(here) == "Not running")
         #expect(VoiceWording.hereCaption(here) == "Not installed")

@@ -129,6 +129,6 @@ enum LocalRefusal: Equatable {
     static func stopQuestion(assistant: String?) -> (title: String, message: String) {
         let voice = assistant.map { "\($0)'s voice" } ?? "The voice"
         return ("Stop the model server?",
-                "\(voice) on this Mac takes its words from it, and stops answering until it starts again.")
+                "\(voice) on this Mac uses it, and stops answering until it starts again.")
     }
 }

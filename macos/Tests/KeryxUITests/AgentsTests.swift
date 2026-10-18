@@ -21,15 +21,16 @@ import KeryxPreview
         #expect(AgentsWording.place(baseURL: "http://studio.local:8000/v1") == .anotherComputer)
     }
 
-    @Test func eachBranchSaysWhetherItIsInUse() {
-        #expect(AgentsWording.branch(local: false, backend: "codex") == "Cloud · In Use")
-        #expect(AgentsWording.branch(local: true, backend: "codex") == "Local")
-        #expect(AgentsWording.branch(local: true, backend: "local") == "Local · In Use")
-        #expect(AgentsWording.place(.anotherComputer, backend: "local", inUse: .anotherComputer)
-            == "Another Computer · In Use")
-        #expect(AgentsWording.place(.thisMac, backend: "claude", inUse: .thisMac) == "This Mac")
-        #expect(AgentsWording.agent("codex", backend: "codex") == "Codex · In Use")
-        #expect(AgentsWording.agent("claude", backend: "codex") == "Claude")
+    /// A choice's label is its name alone: whether it is in use is the Use row's status.
+    @Test func eachBranchIsNamedWithoutItsStatus() {
+        #expect(AgentsWording.branch(local: false) == "Cloud")
+        #expect(AgentsWording.branch(local: true) == "Local")
+        #expect(AgentsWording.place(.anotherComputer) == "Another Computer")
+        #expect(AgentsWording.place(.thisMac) == "This Mac")
+        #expect(AgentsWording.name("codex") == "Codex")
+        #expect(AgentsWording.footer(shown: "claude", backend: "local")
+            == "Claude or Codex, on your subscription or with an API key. Local Agent stays in use until you choose Use Claude.")
+        #expect(AgentsWording.footer(shown: "local", backend: "local") == "A model you run, on this Mac or another computer.")
     }
 
     /// Another computer's address and key are its own rows, not Advanced's as well.

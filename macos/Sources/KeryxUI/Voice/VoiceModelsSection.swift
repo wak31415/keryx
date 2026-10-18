@@ -24,7 +24,7 @@ struct VoiceModelsSection: View {
         } header: {
             Text("Speech Models")
         } footer: {
-            Text("What the voice on this Mac hears and speaks with, chosen above.")
+            Text("The speech-to-text and text-to-speech models chosen above.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
