@@ -297,6 +297,9 @@ class Machine:
     def unit_installed(self, kind: str) -> bool:
         return self.unit
 
+    def live_calls(self, settings) -> int | None:
+        return None
+
     def llama_server(self, cache: Path) -> str | None:
         return self.llama
 
@@ -665,3 +668,85 @@ def test_llama_while_ollama_serves_the_model_says_so(tmp_path):
     assert kind == "error" and message == (
         f"Ollama serves {ENTRY.ollama}; there is no llama.cpp server to start.")
     assert "keryx models use NAME" in detail
+
+
+# --- a switch never cuts a call off, and never leaves nothing running ------------------------
+
+
+def test_a_live_call_on_a_voice_sharing_the_server_is_refused_before_anything(chosen, tmp_path):
+    log = Run()
+    machine = Machine(log)
+    machine.live_calls = lambda settings: 1
+    here_ = chosen.model_copy(update={"voice_mode_explicit": "here"})
+
+    code = start(here_, machine, log, tmp_path)
+
+    assert code == 1 and log.of("script") == []
+    assert endings(log) == [("error", server.LIVE_CALL, "1 live call(s)", None)]
+
+
+def _old_model_on_disk(settings) -> None:
+    from keryx.localmodels.download import model_path
+
+    path = model_path(settings.cache_dir, ENTRY)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as out:
+        out.truncate(ENTRY.size)
+
+
+def _switching(log, *, waits):
+    """The unit installed, serving the old model, and `waits` what each start answers."""
+    machine = Machine(log, unit=True, served=ENTRY.key)
+    answers = iter(waits)
+
+    def wait_for(endpoint, kind, timeout):
+        log.lines.append(("wait", kind, endpoint.base_url))
+        answer = next(answers)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    machine.wait_for_server = wait_for
+    return machine
+
+
+def test_a_new_model_that_does_not_come_up_puts_the_old_one_back(chosen, tmp_path):
+    log, saved = Run(), {}
+    _old_model_on_disk(chosen)
+
+    code = start(chosen, _switching(log, waits=["no answer", None]), log, tmp_path, saved=saved)
+
+    assert code == 1
+    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    assert [argv for (argv,) in log.of("script")] == [
+        [script, "--llm"], [script, "--llm", "--uninstall"], [script, "--llm"]]
+    assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}
+    [(_, message, detail, _where)] = endings(log)
+    assert message.endswith(f"The model it had, {ENTRY.title}, is running again.")
+    assert detail.startswith("no answer")
+
+
+def test_an_old_model_that_does_not_come_back_either_is_said(chosen, tmp_path):
+    log, saved = Run(), {}
+    _old_model_on_disk(chosen)
+
+    code = start(chosen, _switching(log, waits=["no answer", "still none"]), log, tmp_path,
+                 saved=saved)
+
+    assert code == 1
+    [(_, message, _detail, _where)] = endings(log)
+    assert message.endswith(f"The model it had, {ENTRY.title}, did not come back either.")
+    assert log.of("script")[-1][0][-1] == "--uninstall"
+
+
+def test_a_cancel_over_a_working_model_puts_it_back_and_stays_a_cancel(chosen, tmp_path):
+    log, saved = Run(), {}
+    _old_model_on_disk(chosen)
+
+    with pytest.raises(KeyboardInterrupt):
+        start(chosen, _switching(log, waits=[KeyboardInterrupt()]), log, tmp_path, saved=saved)
+
+    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    assert log.of("script")[-1] == ([script, "--llm"],)
+    assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}
+    assert not endings(log)
