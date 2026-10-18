@@ -32,6 +32,12 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         try await decode(["doctor", "--json"], acceptedExitCodes: [0, 1], timeout: .seconds(60))
     }
 
+    public func fixPermissions() async throws {
+        // Exit 1 is a hard check still failing after the fix, which the doctor read says.
+        let result = try await run(request(["doctor", "--fix"], timeout: .seconds(60)))
+        if result.exitCode != 1 { try check(result, command: "keryx doctor --fix") }
+    }
+
     public func tasks(includeInternal: Bool, limit: Int) async throws -> [TaskItem] {
         var arguments = ["tasks", "list", "--json", "--status", "all", "--limit", String(limit)]
         if includeInternal { arguments.append("--internal") }

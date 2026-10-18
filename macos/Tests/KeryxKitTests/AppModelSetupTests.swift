@@ -70,6 +70,15 @@ import KeryxPreview
         #expect(model.phoneWebhooks.value == PreviewData.phoneWebhooks)
     }
 
+    @Test func fixingPermissionsRunsTheDoctorsFixThenReadsItAgain() async {
+        let client = StubClient()
+        let model = await makeModel(client: client)
+        defer { model.stop() }
+        let mark = client.calls.count
+        #expect(await model.fixPermissions() == nil)
+        #expect(calls(client, after: mark) == ["doctor --fix", "doctor"])
+    }
+
     @Test func refreshingWhatIsShownAsksTwilioOnlyOnThePhone() async {
         let client = StubClient()
         let model = await makeModel(client: client)

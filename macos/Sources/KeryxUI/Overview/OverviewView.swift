@@ -2,17 +2,22 @@ import AppKit
 import KeryxKit
 import SwiftUI
 
-/// The first section of the window: whether Keryx is running, and what its setup still needs.
+/// The first section of the window: whether Keryx is answering calls, what needs the
+/// owner — a few plain sentences, each a click from the place that fixes it — and the
+/// latest sessions.
 public struct OverviewView: View {
     @Environment(AppModel.self) private var model
+    /// The restart's question, asked from the status card or from a message.
+    @State private var confirmingRestart = false
 
     public init() {}
 
     public var body: some View {
         StateView(model.status, section: "Overview", retry: { Task { await model.refresh(.status) } }) { status in
             Form {
-                ServiceSection(status: status)
-                SetupSection()
+                ServiceSection(status: status, confirmingRestart: $confirmingRestart)
+                MessagesSection(status: status) { confirmingRestart = true }
+                RecentSessionsSection()
             }
             .formStyle(.grouped)
         }
@@ -20,6 +25,7 @@ public struct OverviewView: View {
             // The status and the doctor are already polled; these are read here — the
             // settings for the titles doctor's details are said in.
             await model.refresh(.service)
+            if model.tasks.value == nil { await model.refresh(.tasks) }
             if model.config.value == nil { await model.refresh(.config) }
             // What the checks' buttons say: a PIN to set or change, a tunnel to install, a
             // plugin's and an account's names.
@@ -33,8 +39,9 @@ public struct OverviewView: View {
 private struct ServiceSection: View {
     let status: StatusReport
 
+    @Binding var confirmingRestart: Bool
+
     @Environment(AppModel.self) private var model
-    @State private var confirmingRestart = false
     @State private var liveCalls: Int?
     @State private var failure: KeryxError?
     @State private var restarting = false
@@ -83,16 +90,6 @@ private struct ServiceSection: View {
                         Button("Start") { start() }
                             .disabled(model.serviceChange != nil || model.finishingPreviousStop)
                             .help("Starts Keryx answering calls")
-                    }
-                }
-            }
-
-            if let tunnel = model.service.value?.units.tunnel, status.service.installed || tunnel.installed {
-                LabeledContent("Tunnel") {
-                    HStack(spacing: 6) {
-                        let line = ServiceWording.tunnel(tunnel)
-                        StatusDot(line.tone)
-                        Text(line.text)
                     }
                 }
             }
@@ -219,26 +216,50 @@ private struct ServiceSection: View {
     }
 }
 
-// MARK: - Setup
+// MARK: - Needs your attention
 
-private struct SetupSection: View {
+/// What needs the owner (`OverviewMessages`), each sentence a button to where it is fixed;
+/// "Keryx is set up" when nothing does.
+private struct MessagesSection: View {
+    let status: StatusReport
+    let restart: () -> Void
+
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    @State private var expanded: Set<String>?
-    /// A check's button, run by `FixPerformer`.
-    @State private var fixing: SetupAction?
+    @State private var working = false
+    @State private var failure: KeryxError?
 
     var body: some View {
-        Section("Setup Checklist") {
+        Section("Needs Your Attention") {
             if let doctor = model.doctor.value {
-                if doctor.ok {
+                let messages = OverviewMessages.of(doctor, status: status, context: SetupContext(model),
+                                                   assistant: Wording.assistant(status))
+                if messages.isEmpty {
                     Label {
-                        Text("Everything Keryx needs is set up")
+                        Text("Nothing — Keryx is set up")
                     } icon: {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     }
-                } else {
-                    needsAttention(doctor)
+                }
+                ForEach(messages) { message in
+                    if let title = OverviewMessages.button(message.action) {
+                        LabeledContent {
+                            Button(title) { run(message.action) }
+                                .disabled(working || (message.action == .start && model.serviceChange != nil))
+                        } label: {
+                            label(message)
+                        }
+                    } else {
+                        // The sentence is the way there, as in System Settings.
+                        Button { run(message.action) } label: {
+                            HStack {
+                                label(message)
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             } else if let error = model.doctor.error, !model.doctor.isLoading {
                 LabeledContent {
@@ -254,91 +275,63 @@ private struct SetupSection: View {
                 }
             }
         }
-        .performsFixes($fixing)
+        .errorAlert($failure)
     }
 
-    /// One of doctor's checks, with the button its `fix` names.
-    private func line(_ check: DoctorCheck, context: SetupContext) -> some View {
-        CheckLine(title: ChecklistWording.title(check), state: check.state, detail: ChecklistWording.detail(check),
-                  hint: check.hint, titles: titles, action: FixAction(check.fix)?.action(context, named: check.displayTitle,
-                                                             missing: check.state == "missing"),
-                  disabled: model.serviceChange != nil) { fixing = $0 }
-            // Under the disclosure's title, not under its chevron.
-            .padding(.leading, 12)
-    }
-
-    @ViewBuilder private func needsAttention(_ doctor: DoctorReport) -> some View {
-        let open = doctor.checks.filter { !$0.ok }
-        let passed = doctor.checks.filter(\.ok)
-        LabeledContent {
-            Button("Set Up Keryx…") {
-                SetupLaunch.open(.checklist, model: model)
-                openWindow(id: KeryxWindowID.setup)
-            }
-        } label: {
-            Label {
-                Text(open.count == 1 ? "1 thing needs attention" : "\(open.count) things need attention")
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            }
-        }
-        let context = SetupContext(model)
-        ForEach(Self.sections(of: open), id: \.self) { section in
-            DisclosureGroup(isExpanded: binding(section, default: true)) {
-                ForEach(open.filter { $0.section == section }) { line($0, context: context) }
-            } label: {
-                Text(Self.title(ofSection: section))
-            }
-        }
-        if !passed.isEmpty {
-            DisclosureGroup(isExpanded: binding("", default: false)) {
-                ForEach(passed) { line($0, context: context) }
-            } label: {
-                Text(passed.count == 1 ? "1 check passed" : "\(passed.count) checks passed")
-            }
+    private func label(_ message: OverviewMessage) -> some View {
+        Label {
+            Text(message.text)
+        } icon: {
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
         }
     }
 
-    /// The settings' titles, for doctor's details.
-    private var titles: [String: String] { Wording.titles(model.config.value) }
-
-    /// Whether a disclosure is open. Failing sections start open, the passed checks closed.
-    private func binding(_ key: String, default open: Bool) -> Binding<Bool> {
-        Binding {
-            expanded.map { $0.contains(key) } ?? open
-        } set: { isOpen in
-            var keys = expanded ?? Set(Self.sections(of: model.doctor.value?.checks.filter { !$0.ok } ?? []))
-            if isOpen { keys.insert(key) } else { keys.remove(key) }
-            expanded = keys
+    private func run(_ action: OverviewMessage.Action) {
+        switch action {
+        case let .request(request):
+            model.request(request)
+        case .restart:
+            restart()
+        case .start:
+            Task { if case let .failure(error) = await model.startAnswering() { failure = error } }
+        case .fixPermissions:
+            working = true
+            Task {
+                failure = await model.fixPermissions()
+                working = false
+            }
         }
     }
+}
 
-    /// Doctor's sections, in the order its checks first name them.
-    static func sections(of checks: [DoctorCheck]) -> [String] {
-        var seen: [String] = []
-        for check in checks where !seen.contains(check.section) { seen.append(check.section) }
-        return seen
-    }
+// MARK: - Recent sessions
 
-    /// The titles `keryx setup` gives its sections; one this build does not know is shown
-    /// as doctor names it.
-    static func title(ofSection section: String) -> String {
-        switch section {
-        case "import": "Storage"
-        case "voice": "Voice"
-        case "agents": "Coding Agents"
-        case "local": "Local Models"
-        case "settings": "Settings"
-        case "owner": "Owner and PIN"
-        case "phone": "Phone"
-        case "google": "Google"
-        case "plugins": "Plugins"
-        case "issues": "Issue Reports"
-        case "profile": "About You"
-        case "projects": "Project Context"
-        case "service": WizardWording.answeringCalls
-        case "security": "Security"
-        default: Wording.capitalised(section)
+/// The latest three sessions, each opening on Sessions.
+private struct RecentSessionsSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let tasks = model.tasks.value, !tasks.isEmpty {
+            Section {
+                ForEach(tasks.prefix(3)) { task in
+                    Button {
+                        model.selectedTaskID = task.id
+                        model.selection = .sessions
+                    } label: {
+                        SessionRow(task: task)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: {
+                HStack {
+                    Text("Recent Sessions")
+                    Spacer()
+                    Button("Show All") { model.selection = .sessions }
+                        .buttonStyle(.link)
+                        .font(.callout)
+                }
+            }
         }
     }
 }

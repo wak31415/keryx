@@ -7,6 +7,8 @@ public protocol KeryxClient: Sendable {
     func status() async throws -> StatusReport
     /// `ok == false` is an answer, not an error: what is missing is in the checks.
     func doctor() async throws -> DoctorReport
+    /// `keryx doctor --fix`: every secret file made owner-only. Nothing else.
+    func fixPermissions() async throws
     func tasks(includeInternal: Bool, limit: Int) async throws -> [TaskItem]
     func task(id: Int) async throws -> TaskDetail
     func usage(days: Int) async throws -> UsageReport

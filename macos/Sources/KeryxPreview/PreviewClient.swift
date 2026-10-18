@@ -171,6 +171,7 @@ public struct PreviewClient: KeryxClient {
 
     public func status() async throws -> StatusReport { try statusReply.get() }
     public func doctor() async throws -> DoctorReport { try doctorReply.get() }
+    public func fixPermissions() async throws { try check() }
     public func tasks(includeInternal: Bool, limit: Int) async throws -> [TaskItem] {
         try tasksReply.get().filter { includeInternal || !$0.internal }.prefix(limit).map { $0 }
     }

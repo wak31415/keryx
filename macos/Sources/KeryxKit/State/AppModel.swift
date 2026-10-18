@@ -664,6 +664,13 @@ public final class AppModel {
         return await writeSetting { try await $0.unset(keys: keys) }
     }
 
+    /// Makes Keryx's secret files owner-only (`doctor --fix`), then reads the doctor again.
+    public func fixPermissions() async -> KeryxError? {
+        if let error = await perform({ try await $0.fixPermissions() }, writing: .setting) { return error }
+        await refresh(.doctor)
+        return nil
+    }
+
     /// Turns the approval calls on or off (the kill switch; no restart needed).
     public func setEscalation(enabled: Bool) async -> KeryxError? {
         if let error = await perform({ try await $0.setEscalation(enabled: enabled) }, writing: .setting) {

@@ -136,6 +136,7 @@ final class StubClient: KeryxClient, @unchecked Sendable {
 
     func status() async throws -> StatusReport { try answer("status") { $0.status } }
     func doctor() async throws -> DoctorReport { try answer("doctor") { $0.doctor } }
+    func fixPermissions() async throws { try write("doctor --fix") }
     func tasks(includeInternal: Bool, limit: Int) async throws -> [TaskItem] {
         try answer("tasks list\(includeInternal ? " --internal" : "")") { $0.tasks }
     }
