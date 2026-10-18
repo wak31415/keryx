@@ -304,3 +304,8 @@ app draws without the CLI printing it: the speech models' 3 GB share of the memo
 | Keryx answering while the app is open: started by itself, stopped by Quit | Keryx's background item named Keryx, from a helper in the app (`SMAppService.agent`) |
 | Built from the checkout, installed in /Applications, signed with a local identity | A hosted relay sign-in |
 | Two `.icns` icons, one for macOS 26 and one for 14 and 15 | A signed and notarised download, with a layered `.icon` |
+
+GitHub and the Invertocat logo, shown on the GitHub card in Integrations, are trademarks of
+GitHub, Inc., used as its [logo guidelines](https://brand.github.com/foundations/logo) permit to
+say that Keryx integrates with GitHub. The other services keep a symbol in place of their
+logo, since their owners either forbid it or ask for approval first.

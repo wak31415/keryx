@@ -21,6 +21,14 @@ import KeryxPreview
         }
     }
 
+    /// Only a mark its owner lets an integration show is drawn, and it decodes; the rest
+    /// keep their symbol tile.
+    @Test func onlyGitHubShowsItsOwnMark() {
+        let marked = PreviewData.integrations.integrations.map(\.id).filter { IntegrationsWording.logo($0) != nil }
+        #expect(marked == ["github"])
+        #expect(Logo.github.size == CGSize(width: 98, height: 96))
+    }
+
     @Test func catalogHasEveryState() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["integrations-populated", "integrations-connected", "integrations-partial", "integrations-failure",
