@@ -153,7 +153,7 @@ import KeryxPreview
         #expect(ConfigWording.answer(.settings(.agents), config: nil)! == (nil, nil))
         #expect(ConfigWording.answer(.show(.tools), config: nil) == nil)
         #expect(ConfigWording.answer(.signIn(.claude), config: nil)! == (.signIn(.claude), nil))
-        #expect(ConfigWording.answer(.signIn(.gmail), config: nil) == nil, "Integrations answers that")
+        #expect(ConfigWording.answer(.signIn(.google), config: nil) == nil, "Integrations answers that")
     }
 
     @Test func settingsAnswersASettingWithItsKey() throws {

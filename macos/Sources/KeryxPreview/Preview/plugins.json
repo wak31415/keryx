@@ -44,13 +44,13 @@
       "installed": true,
       "tool_file": "/Users/you/.local/share/keryx/tools/check_email.py",
       "config_file": "/Users/you/.local/share/keryx/tools/check_email.toml",
-      "refused": "not signed in to Gmail: `keryx auth login gmail`",
+      "refused": "not signed in to Google: `keryx auth login google`",
       "settings": {
         "model": "claude-opus-5-5",
         "effort": "low"
       },
       "title": "Email answers",
-      "description": "Answers questions about your email on a call in about five seconds, from a read-only look at Gmail.",
+      "description": "Answers questions about your email on a call in about five seconds. It only reads Gmail.",
       "fields": [
         {
           "key": "model",
@@ -74,10 +74,10 @@
         }
       ],
       "needs": [
-        "gmail"
+        "google"
       ],
       "ready": false,
-      "why": "Connect Gmail in Integrations first."
+      "why": "Connect Google in Integrations first."
     },
     {
       "name": "check_billing",

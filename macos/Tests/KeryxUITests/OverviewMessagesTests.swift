@@ -27,11 +27,11 @@ import KeryxPreview
             "Lyra can't speak — add your OpenAI key",
             "Claude isn't signed in, so tasks can't run",
             "Calls can't reach you yet — connect your phone line",
-            "Email answers is on but Gmail isn't connected",
+            "Email answers is on but Google isn't connected",
         ])
         #expect(messages.map(\.action) == [
             .request(.setting(key: "OPENAI_API_KEY")), .request(.signIn(.claude)), .request(.phoneAccount),
-            .request(.signIn(.gmail)),
+            .request(.signIn(.google)),
         ])
     }
 

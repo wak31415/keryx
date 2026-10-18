@@ -17,8 +17,7 @@ import Testing
         #expect(AppRequest.setPin.destination == .settings)
         #expect(AppRequest.signIn(.claude).destination == .settings)
         #expect(AppRequest.signIn(.codex).destination == .settings)
-        #expect(AppRequest.signIn(.gmail).destination == .integrations)
-        #expect(AppRequest.signIn(.googleWorkspace).destination == .integrations)
+        #expect(AppRequest.signIn(.google).destination == .integrations)
         #expect(AppRequest.connect(integration: "google").destination == .integrations)
         #expect(AppRequest.setUpVoiceHere.destination == .settings)
         #expect(AppRequest.phoneAccount.destination == .settings)
@@ -37,7 +36,7 @@ import Testing
         #expect(AppRequest.phoneAccount.settingsTab == .phone)
         #expect(AppRequest.pointHere.settingsTab == .phone)
         #expect(AppRequest.setting(key: "X").settingsTab == nil, "the settings say which")
-        #expect(AppRequest.signIn(.gmail).settingsTab == nil)
+        #expect(AppRequest.signIn(.google).settingsTab == nil)
     }
 
     @Test func aRequestSelectsItsSectionAndTabAndWaitsToBeAnswered() {
@@ -65,9 +64,9 @@ import Testing
 
     @Test func answeringAnOlderRequestLeavesANewerOne() {
         let model = makeModel()
-        model.request(.signIn(.gmail))
+        model.request(.signIn(.google))
         model.request(.connect(integration: "google"))
-        model.didHandle(.signIn(.gmail))
+        model.didHandle(.signIn(.google))
         #expect(model.requested == .connect(integration: "google"))
         #expect(model.selection == .integrations)
     }

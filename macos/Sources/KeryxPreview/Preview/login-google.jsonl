@@ -1,0 +1,2 @@
+{"event": "open", "url": "https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=cid&redirect_uri=http%3A%2F%2Flocalhost%3A1&scope=openid+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar&state=example&code_challenge=example&code_challenge_method=S256&access_type=offline&prompt=consent"}
+{"event": "done", "name": "google", "message": "Signed in to Google as you@example.com."}

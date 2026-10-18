@@ -55,8 +55,8 @@ enum IntegrationsWording {
         return nil
     }
 
-    /// Everything Disconnect removes: its secrets and settings, and for the two Google
-    /// sign-ins their stored tokens. GitHub's Turn Off unsets only `ISSUE_REPORTING`, which is
+    /// Everything Disconnect removes: its secrets and settings, and for Google its stored
+    /// token. GitHub's Turn Off unsets only `ISSUE_REPORTING`, which is
     /// what turns reports off, and keeps a repository of the owner's choosing.
     static func disconnect(_ integration: Integration) -> IntegrationDisconnect {
         if integration.signin == "gh" { return IntegrationDisconnect(unset: [issueReportsKey], signOut: nil) }
@@ -133,8 +133,8 @@ enum IntegrationsWording {
         return "Add \(Wording.capitalised(noun.lowercased()))…"
     }
 
-    /// The Gmail card's button while the Google OAuth client is not saved: the sign-in sheet,
-    /// which asks for the file first.
+    /// Google's card's button while its OAuth client is not saved: the sign-in sheet, which
+    /// asks for the file first.
     static func needsClientFile(_ integration: Integration) -> Bool {
         integration.signInProvider != nil && integration.clientSaved == false && !integration.connected
     }
@@ -144,12 +144,18 @@ enum IntegrationsWording {
         integration.usedBy.map { ($0, plugins?.plugin($0)?.title ?? $0) }
     }
 
+    /// The settings a card shows as rows of its own: Google's switch that gives every agent
+    /// its server, which signing in does not turn on.
+    static func settingKeys(_ id: String) -> [String] {
+        id == "google" ? ["GOOGLE_WORKSPACE_MCP"] : []
+    }
+
     /// The settings a card keeps under its Advanced disclosure: Google's OAuth client and
-    /// its workspace server, GitHub's repository.
+    /// account, GitHub's repository.
     static func advancedKeys(_ id: String) -> [String] {
         switch id {
         case "google": ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRETS_FILE",
-                        "USER_GOOGLE_EMAIL", "GOOGLE_WORKSPACE_MCP"]
+                        "USER_GOOGLE_EMAIL"]
         case "github": [issueRepoKey]
         default: []
         }
@@ -183,11 +189,9 @@ enum IntegrationsWording {
         }
         var sentences: [String] = []
         switch integration.signInProvider {
-        case .googleWorkspace:
-            sentences.append("Agents' tasks lose Gmail and Calendar through Google's workspace server, "
-                + "and the stored sign-in is removed. Your Google OAuth client file stays.")
-        case .gmail:
-            sentences.append("The stored sign-in is removed. Your Google OAuth client file stays.")
+        case .google:
+            sentences.append("The stored sign-in is removed, and Google for agents is turned off. Your Google "
+                + "OAuth client file stays.")
         case .claude, .codex, nil:
             for secret in integration.secrets {
                 sentences.append("The \(secret.title) is removed from this Mac.")
@@ -223,8 +227,7 @@ enum IntegrationsWording {
     /// The symbol on the card's tile.
     static func symbol(_ id: String) -> String {
         switch id {
-        case "google": "calendar"
-        case "gmail": "envelope.fill"
+        case "google": "envelope.fill"
         case "slack": "number"
         case "openai-admin", "anthropic-admin": "key.fill"
         default: "link"
@@ -235,7 +238,6 @@ enum IntegrationsWording {
     static func tint(_ id: String) -> Color {
         switch id {
         case "google": .blue
-        case "gmail": .red
         case "slack": .purple
         case "openai-admin": .teal
         case "anthropic-admin": .orange
@@ -244,15 +246,15 @@ enum IntegrationsWording {
     }
 }
 
-/// Google's sign-ins share one OAuth client file of the owner's own.
+/// Google's sign-in uses an OAuth client file of the owner's own.
 enum GoogleClient {
-    /// Whether the client is saved: the Google cards' `client_saved`, or, from a CLI older
-    /// than that field, `false` when a card's `why` asks for the file. `nil` when unknown —
+    /// Whether the client is saved: Google's card's `client_saved`, or, from a CLI older
+    /// than that field, `false` when its `why` asks for the file. `nil` when unknown —
     /// before the accounts are read, or when an older CLI does not say.
     static func saved(_ report: IntegrationsReport?) -> Bool? {
-        let cards = ["gmail", "google"].compactMap { report?.integration($0) }
-        if let saved = cards.lazy.compactMap(\.clientSaved).first { return saved }
-        return cards.contains { $0.why?.contains("OAuth client file") == true } ? false : nil
+        guard let card = report?.integration("google") else { return nil }
+        if let saved = card.clientSaved { return saved }
+        return card.why?.contains("OAuth client file") == true ? false : nil
     }
 
     /// No client is saved: the sign-in sheet asks for the downloaded file first. A sign-in

@@ -184,11 +184,11 @@ import KeryxPreview
     }
 
     @Test func signInsLogWhichButNeverTheClientFile() {
-        Self.check(["auth", "login", "google-workspace", "--client-file=/Users/ada/Downloads/client.json", "--json"],
-                   logs: "keryx auth login google-workspace --client-file=… --json",
+        Self.check(["auth", "login", "google", "--client-file=/Users/ada/Downloads/client.json", "--json"],
+                   logs: "keryx auth login google --client-file=… --json",
                    hiding: ["ada", "Downloads", "client.json"])
         Self.check(["auth", "login", "claude", "--json"], logs: "keryx auth login claude --json", hiding: [])
-        Self.check(["auth", "logout", "gmail", "--json"], logs: "keryx auth logout gmail --json", hiding: [])
+        Self.check(["auth", "logout", "google", "--json"], logs: "keryx auth logout google --json", hiding: [])
         // A name it does not know is a value.
         Self.check(["auth", "login", "ada@example.com"], logs: "keryx auth login …", hiding: ["ada"])
     }

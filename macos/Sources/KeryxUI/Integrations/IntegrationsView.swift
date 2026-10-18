@@ -1,19 +1,20 @@
 import KeryxKit
 import SwiftUI
 
-/// The Integrations section: the accounts Keryx connects to — Google for agents, Gmail,
-/// Slack, GitHub and the two admin keys — one card each, connected or not, with what
-/// connects it (a secret, a sign-in, a setting) and what disconnects it.
+/// The Integrations section: the accounts Keryx connects to — Google, Slack, GitHub and
+/// the two admin keys — one card each, connected or not, with what connects it (a secret,
+/// a sign-in, a setting) and what disconnects it.
 ///
-/// Connecting a secret is the secret sheet; a Google sign-in is the sign-in sheet;
-/// GitHub's issue reports are a setting, turned on after a question since they publish,
-/// beside `gh`, which is signed in by hand. Disconnect asks first, then unsets the card's
-/// settings and, for the two Google sign-ins, removes their stored tokens.
+/// Connecting a secret is the secret sheet; Google's sign-in is the sign-in sheet, and its
+/// card also has the switch that gives every agent Gmail and Calendar; GitHub's issue
+/// reports are a setting, turned on after a question since they publish, beside `gh`,
+/// which is signed in by hand. Disconnect asks first, then unsets the card's settings and,
+/// for Google, removes its stored token.
 public struct IntegrationsView: View {
     /// The settings this screen edits: each card's secret or switch, and its Advanced rows.
     static let keys: Set<String> = Set(["SLACK_BOT_TOKEN", "OPENAI_ADMIN_KEY", "ANTHROPIC_ADMIN_KEY",
                                         IntegrationsWording.issueReportsKey]
-        + ["google", "github"].flatMap(IntegrationsWording.advancedKeys))
+        + ["google", "github"].flatMap { IntegrationsWording.settingKeys($0) + IntegrationsWording.advancedKeys($0) })
 
     @Environment(AppModel.self) private var model
     @State private var sheet: IntegrationSheet?

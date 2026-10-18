@@ -14,7 +14,7 @@ import Observation
 ///
 /// A sign-in waits on the owner part way: `Activity.link` is the page to open (with Codex's
 /// code to type there), `Activity.wantsCode` that Claude's CLI waits for the code the
-/// owner was shown, and `send(_:)` hands a line to the CLI's stdin — the code, or Gmail's
+/// owner was shown, and `send(_:)` hands a line to the CLI's stdin — the code, or Google's
 /// landing address. A line sent is never kept here.
 @Observable @MainActor
 public final class StreamRun<Done: StreamDone> {
@@ -86,9 +86,9 @@ public final class StreamRun<Done: StreamDone> {
 
     /// How much of its stdin a command reads while it runs.
     public enum Input: Sendable {
-        /// None: closed as the run starts (`models start`, Codex's and Google's sign-ins).
+        /// None: closed as the run starts (`models start`, Codex's sign-in).
         case none
-        /// One line, then it is closed (Claude's code, Gmail's landing address), so a
+        /// One line, then it is closed (Claude's code, Google's landing address), so a
         /// second `send` is refused rather than left waiting in a pipe nobody reads.
         case oneLine
     }

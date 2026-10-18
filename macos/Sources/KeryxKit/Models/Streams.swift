@@ -159,7 +159,7 @@ public struct VoiceModelsDownloaded: StreamDone {
 
 /// `keryx auth login NAME --json`'s `done`.
 public struct SignedIn: StreamDone {
-    /// The sign-in's name (`claude`, `codex`, `gmail`, `google-workspace`).
+    /// The sign-in's name (`claude`, `codex`, `google`).
     public var name: String
     /// What happened, in a sentence, said as it is.
     public var message: String
