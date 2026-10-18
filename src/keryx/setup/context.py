@@ -23,7 +23,6 @@ from keryx.config.permissions import OWNER
 from keryx.config.store import FROM_ENV, ConfigError, ConfigStore
 from keryx.endpoints import Endpoint, Probe, probe
 from keryx.issues import GhStatus, gh_status
-from keryx.localmodels import download as model_files
 from keryx.localmodels import hardware as machine
 from keryx.localmodels import runtimes, servers, speech, use, voice
 from keryx.localmodels.hardware import Hardware
@@ -161,8 +160,6 @@ class Probes:
     #: The Local models section: the machine, its disk, the runtimes, and the servers.
     hardware: Callable[[], Hardware] = machine.detect
     free_bytes: Callable[[Path], int] = machine.free_bytes
-    found_model: Callable[..., Path | None] = model_files.already_on_disk
-    download: Callable[..., Path] = model_files.download
     llama_server: Callable[[Path], str | None] = runtimes.llama_server
     install_llama_cpp: Callable[[Path, Hardware], str] = runtimes.install_llama_cpp
     ollama: Callable[[], str | None] = runtimes.ollama

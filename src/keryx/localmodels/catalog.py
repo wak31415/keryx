@@ -3,7 +3,9 @@
 A short list on purpose, LM Studio-style: open models that call tools well enough to run
 inside Claude Code or Codex, as one GGUF each from Hugging Face, at the quantization that
 is the usual trade for a single GPU. Every file, size and SHA-256 below was read from the
-Hugging Face API on 2026-10-04; a download is checked against them.
+Hugging Face API on 2026-10-04, and each is fetched from the commit (`revision`) that holds
+exactly that file (checked 2026-10-18), never the moving `main`: a download is checked
+against them.
 
 `memory_gb` is what the model needs with its context's worth of cache, not just the file:
 the agents' system prompts alone are about 18,000 tokens, so a model is given 64k tokens of
@@ -33,6 +35,8 @@ class ModelEntry:
     file: str
     size: int
     sha256: str
+    #: The repository's commit the file is fetched from, which holds the file `sha256` is of.
+    revision: str
     memory_gb: float
     note: str
     context: int = 65536
@@ -40,7 +44,7 @@ class ModelEntry:
 
     @property
     def url(self) -> str:
-        return f"https://huggingface.co/{self.repo}/resolve/main/{self.file}"
+        return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{self.file}"
 
     @property
     def size_gb(self) -> float:
@@ -64,6 +68,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="gpt-oss-120b-MXFP4.gguf",
         size=63387346208,
         sha256="582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d",
+        revision="238abdd290bb874b90a5da1b4549881b7d05c091",
         memory_gb=70,
         note="OpenAI's open-weight model; for a workstation card or a large Mac",
     ),
@@ -74,6 +79,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
         size=22134528992,
         sha256="ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61",
+        revision="a483e9e6cbd595906af30beda3187c2663a1118c",
         memory_gb=28,
         note="newest of the mixture-of-experts Qwens: fast for its size",
     ),
@@ -84,6 +90,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
         size=18556689568,
         sha256="fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad",
+        revision="b17cb02dd882d5b6ab62fc777ad2995f19668350",
         memory_gb=25,
         note="made for agentic coding; fast",
         tested=True,
@@ -95,6 +102,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="Qwen3.8-27B-UD-Q4_K_M.gguf",
         size=16464440224,
         sha256="322e194ff79741c7baa497c240f677f54b201b0efab44ca8e50f122b39123482",
+        revision="4ca720788d1e01f1bff70c033e0d0028fd02e502",
         memory_gb=24,
         note="dense: slower than the A3B models, steadier on long tasks",
     ),
@@ -105,6 +113,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="gpt-oss-20b-MXFP4.gguf",
         size=12109566624,
         sha256="27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+        revision="ef9b12f2ff56c69cf32153a02784e7a3c88bf524",
         memory_gb=16,
         note="OpenAI's smaller open-weight model; good on a 16 GB card",
     ),
@@ -115,6 +124,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="gemma-4-12b-it-Q4_K_M.gguf",
         size=7121861440,
         sha256="0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
+        revision="fc034cfff751157913579611efad8462ac1be606",
         memory_gb=11,
         note="Google's; for a 12 GB card",
         context=32768,
@@ -126,6 +136,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="Qwen3.5-9B-Q4_K_M.gguf",
         size=5680522464,
         sha256="03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        revision="3885219b6810b007914f3a7950a8d1b469d598a5",
         memory_gb=9,
         note="small tasks only; for an 8–10 GB card",
         context=32768,
@@ -137,6 +148,7 @@ MODELS: tuple[ModelEntry, ...] = (
         file="Qwen3.5-4B-Q4_K_M.gguf",
         size=2740937888,
         sha256="00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        revision="e87f176479d0855a907a41277aca2f8ee7a09523",
         memory_gb=6,
         note="the smallest that calls tools at all; expect mistakes",
         context=32768,

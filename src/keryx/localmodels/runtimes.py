@@ -7,10 +7,12 @@ that has it), speech-to-speech as a `uv tool`. Both are pinned, so a working set
 working.
 """
 
+import hashlib
 import os
 import platform
 import shutil
 import tarfile
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,6 +24,26 @@ from keryx.localmodels.hardware import Hardware
 #: The llama.cpp build installed when the machine has none (2026-10-04).
 LLAMA_CPP_BUILD = "b11399"
 LLAMA_CPP_RELEASES = "https://github.com/ggml-org/llama.cpp/releases/download"
+#: Each of that build's archives Keryx installs, by its SHA-256 as GitHub's release lists it
+#: (read 2026-10-18; the macOS arm64 one downloaded and checked against it).
+LLAMA_CPP_SHA256 = {
+    f"llama-{LLAMA_CPP_BUILD}-bin-macos-arm64.tar.gz":
+        "bbd48f4f7fc20c942635f0d8d9c69b9e605a34d6100add6ed04aa68a3df3f254",
+    f"llama-{LLAMA_CPP_BUILD}-bin-macos-x64.tar.gz":
+        "f3d2f30f1724899756777b79ab96f0cf7c3227a181c85e197f6a2a8baa2ef2f6",
+    f"llama-{LLAMA_CPP_BUILD}-bin-ubuntu-x64.tar.gz":
+        "da013120cdb86a7f6390ef3b61da04800f4bdf692bcd7cdbd0680ad63dcf8b08",
+    f"llama-{LLAMA_CPP_BUILD}-bin-ubuntu-arm64.tar.gz":
+        "88acd0a61a6ebc0d325a076f12f3590e865761e2a105567066cfc296912da919",
+    f"llama-{LLAMA_CPP_BUILD}-bin-ubuntu-cuda-13.4-x64.tar.gz":
+        "a81eea65a088ce857462781c853f67094921fd011e75d35e0a7fb803014adfe9",
+    f"cudart-llama-{LLAMA_CPP_BUILD}-bin-ubuntu-cuda-13.4-x64.tar.gz":
+        "8cb7e5994d0915c4ea869e6d54f66c2e809575177dc7f6b203afee345d764a43",
+    f"llama-{LLAMA_CPP_BUILD}-bin-ubuntu-cuda-13.4-arm64.tar.gz":
+        "a112311cdf8b17fadbaf405768de083fed09360af9854dfa0edcbcea8e54597f",
+    f"cudart-llama-{LLAMA_CPP_BUILD}-bin-ubuntu-cuda-13.4-arm64.tar.gz":
+        "5477975025153908b703b559eac625412e7e913e3bbea0863edd28e2290177b2",
+}
 #: speech-to-speech, and what its Linux install lacks: Kokoro is not a default dependency
 #: there, and its phonemizer downloads a spaCy model at first use with a `pip` that a uv
 #: tool does not have — so the model is installed with it (both found on 2026-10-04).
@@ -145,25 +167,48 @@ def install_llama_cpp(
     system: str | None = None,
     machine: str | None = None,
 ) -> str:
-    """Download and unpack llama.cpp's release build into `CACHE_DIR/llama.cpp`; the path
-    of its `llama-server`. `RuntimeError` with a sentence when there is no build for here."""
+    """Download, check and unpack llama.cpp's release build into `CACHE_DIR/llama.cpp`; the
+    path of its `llama-server`. Each archive is checked against `LLAMA_CPP_SHA256` and the
+    whole build unpacked beside it, moved into place only once complete: a download cut off
+    or tampered with leaves nothing that looks installed. `RuntimeError` with a sentence when
+    there is no build for here, or an archive is not the one listed."""
     assets = llama_cpp_assets(hardware, system=system, machine=machine)
     if not assets:
         raise RuntimeError("llama.cpp has no release build for this system; install it yourself")
     target = llama_cpp_dir(cache_dir)
-    for directory in (cache_dir, target.parent, target):
+    for directory in (cache_dir, target.parent):
         secure_dir(directory)
-    for name in assets:
-        archive = target / name
-        get(f"{LLAMA_CPP_RELEASES}/{LLAMA_CPP_BUILD}/{name}", archive)
-        with tarfile.open(archive) as tar:
-            tar.extractall(target, filter="data")
-        archive.unlink()
-    found = next((path for path in sorted(target.rglob("llama-server")) if path.is_file()), None)
-    if found is None:
-        raise RuntimeError(f"the llama.cpp {LLAMA_CPP_BUILD} build has no llama-server in it")
-    found.chmod(0o755)
-    return str(found)
+    unpacked = Path(tempfile.mkdtemp(prefix=f".{LLAMA_CPP_BUILD}-", dir=target.parent))
+    try:
+        for name in assets:
+            archive = target.parent / f"{unpacked.name}-{name}"
+            try:
+                get(f"{LLAMA_CPP_RELEASES}/{LLAMA_CPP_BUILD}/{name}", archive)
+                if _sha256(archive) != LLAMA_CPP_SHA256.get(name):
+                    raise RuntimeError(f"{name} does not match its checksum")
+                with tarfile.open(archive) as tar:
+                    tar.extractall(unpacked, filter="data")
+            finally:
+                archive.unlink(missing_ok=True)
+        found = next((path for path in sorted(unpacked.rglob("llama-server"))
+                      if path.is_file()), None)
+        if found is None:
+            raise RuntimeError(f"the llama.cpp {LLAMA_CPP_BUILD} build has no llama-server in it")
+        found.chmod(0o755)
+        shutil.rmtree(target, ignore_errors=True)  # one an older Keryx left half-unpacked
+        os.replace(unpacked, target)
+    except BaseException:
+        shutil.rmtree(unpacked, ignore_errors=True)
+        raise
+    return str(target / found.relative_to(unpacked))
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def s2s_install_argv(*, system: str | None = None) -> list[str]:

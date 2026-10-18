@@ -21,7 +21,7 @@ SHA = hashlib.sha256(BODY).hexdigest()
 URL = "https://huggingface.co/org/model-GGUF/resolve/main/model-Q4_K_M.gguf"
 ENTRY = ModelEntry(
     key="tiny", title="Tiny", repo="org/model-GGUF", file="model-Q4_K_M.gguf",
-    size=len(BODY), sha256=SHA, memory_gb=1, note="",
+    size=len(BODY), sha256=SHA, revision="0" * 40, memory_gb=1, note="",
 )
 
 
