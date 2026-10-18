@@ -113,14 +113,6 @@ extension SetupWizard {
     }
 }
 
-/// A path as a person reads it: the home folder as `~`.
-enum WizardPaths {
-    static func short(_ path: String) -> String {
-        guard let range = path.range(of: #"^/Users/[^/]+"#, options: .regularExpression) else { return path }
-        return "~" + path[range.upperBound...]
-    }
-}
-
 /// Why the primary button is not on yet, at the leading edge of the button row.
 struct WaitingCaption: View {
     let text: String

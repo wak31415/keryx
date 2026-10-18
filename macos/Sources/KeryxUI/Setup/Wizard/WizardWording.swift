@@ -166,7 +166,6 @@ package enum WizardWording {
         "A number to call \(assistant) on, and a way for Twilio to reach this Mac."
     }
     package static let setUpLater = "Set Up Later"
-    package static let pointLater = "Point your number at this Mac from Settings › Phone."
     /// Beside Point It Here….
     package static let pointHereCaption = "Twilio still sends calls to the old address. This is the one change "
         + "Keryx makes outside this Mac."
@@ -181,7 +180,6 @@ package enum WizardWording {
     package static let noDomain = "No domain? Cloudflare Tunnel needs one that you own. Choose Set Up Later, "
         + "and come back to Settings › Phone when you have one."
     package static let tunnelMissing = "Not installed yet"
-    package static let tunnelInstalled = "Cloudflare Tunnel is installed"
     /// Under "Installing Cloudflare Tunnel…": Homebrew's own lines are for Show Details.
     package static let tunnelInstalling = "Homebrew is downloading it. This takes a minute."
     /// Installed where Homebrew puts it, which the PATH Keryx runs with does not reach.

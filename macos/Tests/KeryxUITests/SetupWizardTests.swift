@@ -764,11 +764,6 @@ import KeryxTestSupport
         #expect(WizardWording.welcomeButton(resuming: true) == "Continue Setup")
     }
 
-    @Test func aFolderIsSaidFromTheHomeFolder() {
-        #expect(WizardPaths.short("/Users/you/code/keryx") == "~/code/keryx")
-        #expect(WizardPaths.short("/opt/keryx") == "/opt/keryx")
-    }
-
     @Test func readyNamesTheNumberAndThePinStillToChoose() {
         #expect(WizardWording.ready("Lyra", number: "+15550100100", pinSet: true)
             == "Lyra can take your first call. Ring +1 555 010 0100 from your phone. Lyra will say hello and ask a little about you.")

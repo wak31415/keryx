@@ -42,9 +42,7 @@ private struct ServiceSection: View {
     @Binding var confirmingRestart: Bool
 
     @Environment(AppModel.self) private var model
-    @State private var liveCalls: Int?
     @State private var failure: KeryxError?
-    @State private var restarting = false
 
     var body: some View {
         Section {
@@ -127,26 +125,9 @@ private struct ServiceSection: View {
             }
 
             HStack {
-                if restarting {
-                    ProgressView().controlSize(.small)
-                    Text("Restarting…").foregroundStyle(.secondary)
-                }
                 Spacer()
-                Button("Restart…") { confirmingRestart = true }
-                    .disabled(restarting || model.serviceChange != nil || !status.service.installed)
+                RestartControl(confirming: $confirmingRestart, message: OverviewWording.restartMessage)
             }
-        }
-        .confirmationDialog("Restart Keryx?", isPresented: $confirmingRestart) {
-            Button("Restart") { restart(force: false) }
-        } message: {
-            Text(OverviewWording.restartMessage)
-        }
-        .confirmationDialog(liveCallsTitle, isPresented: Binding(
-            get: { liveCalls != nil }, set: { if !$0 { liveCalls = nil } }
-        )) {
-            Button("Restart Anyway", role: .destructive) { restart(force: true) }
-        } message: {
-            Text(liveCalls == 1 ? "Restarting ends it." : "Restarting ends them.")
         }
         .alert(failure?.title ?? "", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -196,23 +177,6 @@ private struct ServiceSection: View {
         if tasks.running > 0 { parts.append("\(tasks.running) running") }
         if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet told") }
         return parts.joined(separator: " · ")
-    }
-
-    private var liveCallsTitle: String {
-        liveCalls == 1 ? "1 call is in progress." : "\(liveCalls ?? 0) calls are in progress."
-    }
-
-    private func restart(force: Bool) {
-        restarting = true
-        Task {
-            let error = await model.restart(force: force)
-            restarting = false
-            if case let .liveCalls(count) = error {
-                liveCalls = count
-            } else {
-                failure = error
-            }
-        }
     }
 }
 
