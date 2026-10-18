@@ -179,7 +179,7 @@ package struct OwnToolsSection: View {
             case let (report?, _):
                 let own = PluginsWording.ownTools(report, plugins: model.plugins.value)
                 if own.tools.isEmpty, own.refused.isEmpty {
-                    Text("None yet.")
+                    Text("You don't have any tools yet. To create your first one, just go ahead and call me!")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(own.tools) { tool in
