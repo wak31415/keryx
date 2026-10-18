@@ -27,17 +27,17 @@ struct ScreenAdvancedSection: View {
             let titles = Wording.titles(all)
             Section {
                 DisclosureGroup(isExpanded: $open) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { Divider() }
-                        ConfigRowView(row: row, titles: titles)
-                            .padding(.vertical, 4)
-                    }
+                    ConfigRows(rows: rows, titles: titles, focus: model.settingsFocus, separated: true)
                 } label: {
                     LabeledContent("Advanced") {
                         Text(rows.count == 1 ? "1 setting" : "\(rows.count) settings")
                             .foregroundStyle(.secondary)
                     }
                 }
+            }
+            // The setting asked for is one of these: opened, so it can be scrolled to.
+            .onChange(of: model.settingsFocus, initial: true) { _, key in
+                if let key, rows.contains(where: { $0.key == key }) { open = true }
             }
         }
     }

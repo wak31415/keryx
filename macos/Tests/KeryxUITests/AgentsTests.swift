@@ -39,4 +39,28 @@ import KeryxPreview
         #expect(!advanced.contains("LOCAL_AGENT_BASE_URL"))
         #expect(advanced.contains("SUBAGENT_MAX_TURNS") && advanced.contains("AGENT_SERVER_PORT"))
     }
+
+    /// This Mac's Use needs a model on a loopback address that is actually set: a blank one
+    /// is no server, and Keryx would refuse to start.
+    @Test func thisMacIsReadyOnlyWithItsAddressAndAModel() {
+        #expect(!AgentsWording.thisMacReady(baseURL: nil, model: "m"))
+        #expect(!AgentsWording.thisMacReady(baseURL: "http://127.0.0.1:8090/v1", model: nil))
+        #expect(!AgentsWording.thisMacReady(baseURL: "http://studio.local:8000/v1", model: "m"))
+        #expect(AgentsWording.thisMacReady(baseURL: "http://127.0.0.1:8090/v1", model: "m"))
+    }
+
+    /// An agent that isn't installed is never given the work: Keryx would refuse to start.
+    @Test func aCloudAgentNotInstalledCannotBeUsed() {
+        #expect(AgentsWording.blocked(.notInstalled) == "Not installed on this Mac")
+        #expect(AgentsWording.blocked(.notSignedIn) == nil)
+        #expect(AgentsWording.blocked(.signedIn(nil)) == nil)
+    }
+
+    /// A setting asked for by its key opens the branch it is on.
+    @Test func aSettingOpensItsBranch() {
+        #expect(AgentsView.branch(focusing: "LOCAL_AGENT_BASE_URL") == .init(local: true, place: .anotherComputer))
+        #expect(AgentsView.branch(focusing: "AGENT_SERVER_PORT") == nil, "Advanced is on every branch")
+        #expect(AgentsView.branch(focusing: "CODEX_MODEL") == .init(local: false, cloud: "codex"))
+        #expect(AgentsView.branch(focusing: "ANTHROPIC_API_KEY") == .init(local: false, cloud: "claude"))
+    }
 }

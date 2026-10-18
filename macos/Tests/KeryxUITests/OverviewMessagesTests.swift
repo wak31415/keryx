@@ -48,7 +48,7 @@ import KeryxPreview
             check("phone", "PUBLIC_HOST", fix: "phone:tunnel"), check("phone", "Twilio credentials", fix: "phone:account"),
             check("owner", "PIN", fix: "pin"), check("google", "google", fix: "integration:google"),
             check("settings", "config file"), check("service", "Keryx running", fix: "start"),
-            check("security", "secrets file mode"), check("local", "model server", fix: "models:start"),
+            check("security", "secret files private"), check("local", "model server", fix: "models:start"),
         ]), status: nil, context: SetupContext(), assistant: "Lyra")
         #expect(messages.map(\.section) == ["phone", "owner", "google", "settings", "service", "security", "local"])
         #expect(messages.map(\.action) == [
@@ -67,5 +67,21 @@ import KeryxPreview
         #expect(messages.map(\.action) == [.restart])
         status.version.checkout = "v0.1.0"
         #expect(OverviewMessages.of(report([]), status: status, context: SetupContext(), assistant: nil).isEmpty)
+    }
+
+    /// `doctor --fix` only tightens file modes: Fix is offered for those checks alone.
+    @Test func onlyLooseFilesAreOfferedFix() {
+        for name in ["secret files private", "data dir private"] {
+            let said = OverviewMessages.of(report([check("security", name, severity: "soft", unset: false)]),
+                                           status: nil, context: SetupContext(), assistant: nil)
+            #expect(said.map(\.action) == [.fixPermissions], "\(name)")
+        }
+        let folder = OverviewMessages.of(report([check("security", "data dir writable")]),
+                                         status: nil, context: SetupContext(), assistant: nil)
+        #expect(folder.map(\.text) == ["Keryx can't write to its data folder"])
+        #expect(folder.map(\.action) == [.request(.settings(.advanced))])
+        let git = OverviewMessages.of(report([check("security", "outside git", severity: "soft", unset: false)]),
+                                      status: nil, context: SetupContext(), assistant: nil)
+        #expect(git.map(\.action) == [.request(.settings(.advanced))])
     }
 }

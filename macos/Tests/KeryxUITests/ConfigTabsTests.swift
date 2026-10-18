@@ -141,4 +141,13 @@ import KeryxPreview
         let phone = ConfigWording.tabs(PreviewData.config).first { $0.id == "phone" }
         #expect(phone?.keyRows.contains { ConfigWording.isPIN($0) } == true)
     }
+
+    /// A search only finds: every result is the way to its one editor, never a second one.
+    @Test func aSearchResultOpensItsTabOrScreen() throws {
+        let rows = PreviewData.config
+        let backend = try #require(rows.first { $0.key == "AGENT_BACKEND" })
+        #expect(SettingsView.request(for: backend) == .setting(key: "AGENT_BACKEND"))
+        let slack = try #require(rows.first { $0.key == "SLACK_BOT_TOKEN" })
+        #expect(SettingsView.request(for: slack) == .show(.integrations))
+    }
 }

@@ -225,4 +225,30 @@ import KeryxPreview
         #expect(!MenuTracking.isPopUpMenu(NSMenu(title: "Keryx"), in: [window]))
         #expect(!MenuTracking.isPopUpMenu(popUp.menu!, in: []))
     }
+
+    /// The wizard's Set Up Voice on This Mac always opens This Mac; Local opens the local
+    /// way in use. Only the first asks the Set Up question.
+    @Test func setUpOnThisMacIsThisMacAndLocalIsTheWayInUse() {
+        #expect(VoiceView.picked(for: .setUpVoiceHere, inUse: .server) == .here)
+        #expect(VoiceView.picked(for: .local(.voice), inUse: .server) == .server)
+        #expect(VoiceView.picked(for: .local(.voice), inUse: .openai) == .here)
+        #expect(VoiceView.asksSetUp(.setUpVoiceHere))
+        #expect(!VoiceView.asksSetUp(.local(.voice)))
+    }
+
+    /// A setting asked for by its key opens the way it belongs to.
+    @Test func aSettingOpensItsWay() {
+        #expect(VoiceView.mode(focusing: "OPENAI_REALTIME_MODEL") == .openai)
+        #expect(VoiceView.mode(focusing: "VOICE_SERVER_STT") == .here)
+        #expect(VoiceView.mode(focusing: "VOICE_LLM_API_KEY") == .here)
+        #expect(VoiceView.mode(focusing: "VOICE_BASE_URL") == .server)
+        #expect(VoiceView.mode(focusing: "VAD_THRESHOLD") == nil, "Advanced is on every way")
+    }
+
+    /// Back on OpenAI, a server elsewhere keeps its address: Another Computer offers it again.
+    @Test func anotherComputerOffersTheAddressKept() {
+        #expect(ServerSection.initialAddress("http://gpu-box:8765/v1") == "http://gpu-box:8765/v1")
+        #expect(ServerSection.initialAddress("http://127.0.0.1:8765/v1") == nil, "this Mac's own")
+        #expect(ServerSection.initialAddress(nil) == nil)
+    }
 }

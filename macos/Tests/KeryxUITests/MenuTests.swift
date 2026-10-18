@@ -36,4 +36,15 @@ import KeryxPreview
             #expect(ids.contains(id), "missing \(id)")
         }
     }
+
+    /// The menu bar's Settings… opens the main window on Settings › General: the app has no
+    /// settings window of its own to link to.
+    @Test func settingsOpensTheWindowOnGeneral() {
+        let model = AppModel.preview()
+        model.settingsTab = .voice
+        var opened = false
+        MenuContent.openSettings(model) { opened = true }
+        #expect(opened)
+        #expect((model.selection, model.settingsTab) == (.settings, .general))
+    }
 }

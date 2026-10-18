@@ -20,6 +20,29 @@ public struct VoiceView: View {
         inUse?.isLocal == true ? inUse! : .here
     }
 
+    /// The way a request shows: This Mac for the wizard's Set Up Voice on This Mac, the
+    /// local way in use for Local.
+    static func picked(for request: AppRequest, inUse: VoiceMode?) -> VoiceMode {
+        RequestAnswer.of(request) == .voiceHere ? .here : local(inUse: inUse)
+    }
+
+    /// Whether a request asks This Mac's Set Up question: the wizard's, and Local's never.
+    static func asksSetUp(_ request: AppRequest) -> Bool {
+        RequestAnswer.of(request) == .voiceHere
+    }
+
+    /// The way a setting asked for by its key is edited on; nil for one every way shows.
+    static func mode(focusing key: String) -> VoiceMode? {
+        switch key {
+        case "OPENAI_API_KEY", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE": .openai
+        case "VOICE_BASE_URL", "VOICE_API_KEY": .server
+        // The ports and the extra flags are Advanced's, shown whichever way is.
+        case "VOICE_SERVER_ARGS", "VOICE_SERVER_PORT", "VOICE_LLM_SERVER_PORT": nil
+        case _ where key.hasPrefix("VOICE_SERVER_") || key.hasPrefix("VOICE_LLM"): .here
+        default: nil
+        }
+    }
+
     /// This screen answers `request` (`RequestAnswer`): This Mac's Set Up… question, and
     /// the Local branch.
     static func answers(_ request: AppRequest?) -> Bool {
@@ -63,7 +86,8 @@ public struct VoiceView: View {
                     }
                     if let language = model.config.value?.first(where: { $0.key == "TRANSCRIPTION_LANGUAGE" }) {
                         Section {
-                            ConfigRowView(row: language, titles: Wording.titles(model.config.value))
+                            ConfigRows(rows: [language], titles: Wording.titles(model.config.value),
+                                       focus: model.settingsFocus)
                         } footer: {
                             Text("Whichever way the assistant speaks.")
                                 .font(.callout)
@@ -87,6 +111,7 @@ public struct VoiceView: View {
                     ScreenAdvancedSection(tab: .voice, open: advancedOpen)
                 }
                 .formStyle(.grouped)
+                .scrollsToFocus(proxy)
                 // Asked for one of this Mac's voice sections: This Mac, scrolled to it.
                 .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
                     guard let anchor, ModelsAnchor.voice.contains(anchor) else { return }
@@ -109,9 +134,13 @@ public struct VoiceView: View {
         // asks the question (and says it has been answered).
         .onChange(of: model.requested, initial: true) { _, requested in
             guard let requested, VoiceView.answers(requested) else { return }
-            picked = Self.local(inUse: model.voice.value?.kind)
+            picked = Self.picked(for: requested, inUse: model.voice.value?.kind)
             // The Set Up… question is This Mac's section's to answer.
-            if case .local = requested { model.didHandle(requested) }
+            if !Self.asksSetUp(requested) { model.didHandle(requested) }
+        }
+        // A setting asked for by its key: the way it is edited on.
+        .onChange(of: model.settingsFocus, initial: true) { _, key in
+            if let key, let mode = Self.mode(focusing: key) { picked = mode }
         }
     }
 }
@@ -384,7 +413,7 @@ private struct HereSection: View {
         }
         // The setup wizard's "Set Up Voice on This Mac": the same question as Set Up….
         .onChange(of: model.requested, initial: true) { _, requested in
-            guard let requested, VoiceView.answers(requested) else { return }
+            guard let requested, VoiceView.asksSetUp(requested) else { return }
             model.didHandle(requested)
             if !wordless, !busy, !downloading, !choosing { askToSetUp() }
         }
@@ -470,8 +499,7 @@ package struct ServerSection: View {
 
     init(voice: VoiceStatus, start: Start) {
         self.voice = voice
-        let current = voice.kind == .server ? voice.baseUrl : nil
-        _address = State(initialValue: start.address ?? current ?? "")
+        _address = State(initialValue: start.address ?? Self.initialAddress(voice.baseUrl) ?? "")
         _key = State(initialValue: start.keyTyped ? "preview-key" : nil)
         _answer = State(initialValue: start.answer)
         _clearing = State(initialValue: start.clearing)
@@ -588,6 +616,12 @@ package struct ServerSection: View {
 
     private var keySet: Bool {
         model.config.value?.first { $0.key == "VOICE_API_KEY" }?.set ?? false
+    }
+
+    /// The address the field opens with: a server elsewhere's, in use or kept from before
+    /// OpenAI was chosen again — never this Mac's own.
+    static func initialAddress(_ baseURL: String?) -> String? {
+        AgentsWording.place(baseURL: baseURL) == .anotherComputer ? baseURL : nil
     }
 
     /// The CLI's sentence for what went wrong — or, from a CLI that put the server's own

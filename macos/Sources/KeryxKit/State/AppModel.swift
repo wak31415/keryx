@@ -105,6 +105,9 @@ public final class AppModel {
     }
     /// The Settings tab shown, kept while another section is.
     public var settingsTab: SettingsTab = .general
+    /// The setting asked for by its key (`AppRequest.setting`), on whichever tab draws it:
+    /// shown — its branch, its Advanced disclosure — scrolled to, and marked a moment.
+    public var settingsFocus: String?
     /// What another window (the setup wizard) asked the main window to do, until the
     /// screen that does it says so (`request(_:)`, `didHandle(_:)`) or another section is
     /// chosen.

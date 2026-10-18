@@ -26,9 +26,6 @@ public struct SettingsView: View {
     /// Claude's or Codex's sign-in sheet, from the Agents tab or asked for by another window
     /// (`AppRequest.signIn`).
     @State private var signingIn: SignInProvider?
-    /// The setting asked for by another window (`AppRequest.setting`): scrolled to, and
-    /// marked a moment.
-    @State private var focus: String?
 
     public init() {
         self.init(search: "")
@@ -102,7 +99,7 @@ public struct SettingsView: View {
     private func form(_ tab: SettingsTab, rows: [ConfigRow]) -> some View {
         ConfigTabForm(tab: ConfigWording.tabs(rows).first { $0.id == tab.rawValue },
                       titles: Wording.titles(rows), errors: initialErrors,
-                      advancedOpen: $advancedOpen, focus: $focus)
+                      advancedOpen: $advancedOpen)
     }
 
     /// Does what another window asked of Settings (`AppModel.requested`) on the tab the
@@ -117,11 +114,11 @@ public struct SettingsView: View {
         guard let answer = Self.answer(request, config: model.config.value) else { return }
         drawn = nil
         search = ""
-        if let key = answer.focus {
-            if model.config.value?.first(where: { $0.key == key })?.advanced == true {
-                advancedOpen.insert(model.settingsTab.rawValue)
-            }
-            focus = key
+        if let key = answer.focus, let row = model.config.value?.first(where: { $0.key == key }) {
+            // Asked for before the settings were read, the request could not choose the tab.
+            if let tab = row.tab.flatMap(SettingsTab.init(rawValue:)) { model.settingsTab = tab }
+            if row.advanced { advancedOpen.insert(model.settingsTab.rawValue) }
+            model.settingsFocus = key
         }
         switch answer.sheet {
         case .pin?: pinRequested = true
@@ -149,30 +146,37 @@ public struct SettingsView: View {
                 if model.configNeedsRestart {
                     RestartBanner()
                 }
+                // Every result is the way to its one editor, never a second one: a tab's own
+                // view decides what may be written (Voice's and Agents' Use buttons).
                 ForEach(found) { tab in
-                    if !tab.keyRows.isEmpty {
-                        Section(ConfigWording.resultTitle(tab, advanced: false)) {
-                            ConfigRows(rows: tab.keyRows, titles: titles, errors: initialErrors, focus: nil)
-                        }
-                    }
-                    if !tab.advancedRows.isEmpty {
-                        Section(ConfigWording.resultTitle(tab, advanced: true)) {
-                            ConfigRows(rows: tab.advancedRows, titles: titles, errors: initialErrors, focus: nil)
+                    ForEach([(false, tab.keyRows), (true, tab.advancedRows)], id: \.0) { advanced, rows in
+                        if !rows.isEmpty {
+                            Section(ConfigWording.resultTitle(tab, advanced: advanced)) {
+                                links(rows, link: "Show in \(tab.title) ›", titles: titles)
+                            }
                         }
                     }
                 }
                 ForEach(elsewhere) { result in
                     Section(result.title) {
-                        ForEach(result.rows) { row in
-                            ScreenLinkRow(row: row, link: result.link, titles: titles) {
-                                model.request(.show(result.screen))
-                            }
-                        }
+                        links(result.rows, link: result.link, titles: titles)
                     }
                 }
             }
             .formStyle(.grouped)
         }
+    }
+
+    private func links(_ rows: [ConfigRow], link: String, titles: [String: String]) -> some View {
+        ForEach(rows) { row in
+            ScreenLinkRow(row: row, link: link, titles: titles) { model.request(Self.request(for: row)) }
+        }
+    }
+
+    /// Where a search result goes: its tab, at it; or the screen that owns it.
+    static func request(for row: ConfigRow) -> AppRequest {
+        if let screen = row.screen.flatMap(SidebarItem.init(rawValue:)) { return .show(screen) }
+        return .setting(key: row.key)
     }
 
     // MARK: - State
@@ -198,7 +202,6 @@ struct ConfigTabForm: View {
     let titles: [String: String]
     let errors: [String: KeryxError]
     @Binding var advancedOpen: Set<String>
-    @Binding var focus: String?
 
     @Environment(AppModel.self) private var model
 
@@ -211,7 +214,7 @@ struct ConfigTabForm: View {
                 if let tab {
                     ForEach(tab.groups) { group in
                         Section {
-                            ConfigRows(rows: group.rows, titles: titles, errors: errors, focus: focus)
+                            ConfigRows(rows: group.rows, titles: titles, errors: errors, focus: model.settingsFocus)
                         } header: {
                             if let title = ConfigWording.sectionTitle(group, on: tab) {
                                 Text(title)
@@ -234,8 +237,8 @@ struct ConfigTabForm: View {
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .padding(.top, 6)
                                     }
-                                    ConfigRows(rows: group.rows, titles: titles, errors: errors, focus: focus,
-                                               separated: true)
+                                    ConfigRows(rows: group.rows, titles: titles, errors: errors,
+                                               focus: model.settingsFocus, separated: true)
                                 }
                             } label: {
                                 LabeledContent("Advanced") {
@@ -253,16 +256,7 @@ struct ConfigTabForm: View {
                 }
             }
             .formStyle(.grouped)
-            .onChange(of: focus, initial: true) { _, key in
-                guard let key else { return }
-                Task {
-                    // Once the rows are laid out.
-                    await Task.yield()
-                    withAnimation { proxy.scrollTo(key, anchor: .center) }
-                    try? await Task.sleep(for: .seconds(3))
-                    if focus == key { withAnimation(.easeOut(duration: 0.6)) { focus = nil } }
-                }
-            }
+            .scrollsToFocus(proxy)
         }
     }
 
@@ -301,8 +295,35 @@ struct ConfigRows: View {
     }
 }
 
-/// A setting a screen owns, as a search finds it: its title and description, and in place
-/// of an editor the link to the screen that has the one ("Change in Tools ›").
+extension View {
+    /// Scrolls to the setting asked for (`AppModel.settingsFocus`) once its row is laid out,
+    /// and lets its mark fade a few seconds later.
+    func scrollsToFocus(_ proxy: ScrollViewProxy) -> some View {
+        modifier(ScrollsToFocus(proxy: proxy))
+    }
+}
+
+private struct ScrollsToFocus: ViewModifier {
+    let proxy: ScrollViewProxy
+
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.settingsFocus, initial: true) { _, key in
+            guard let key else { return }
+            Task {
+                // Once the rows — a branch just shown, an Advanced just opened — are laid out.
+                await Task.yield()
+                withAnimation { proxy.scrollTo(key, anchor: .center) }
+                try? await Task.sleep(for: .seconds(3))
+                if model.settingsFocus == key { withAnimation(.easeOut(duration: 0.6)) { model.settingsFocus = nil } }
+            }
+        }
+    }
+}
+
+/// A setting found by a search: its title and description, and in place of an editor the
+/// link to its one editor ("Show in Voice ›", "Change in Tools ›").
 private struct ScreenLinkRow: View {
     let row: ConfigRow
     let link: String

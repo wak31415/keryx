@@ -87,13 +87,22 @@ enum OverviewMessages {
         case "service":
             return "Keryx isn't answering calls"
         case "security":
-            return "Some of Keryx's private files can be read by others"
+            switch check.name {
+            case _ where fixedByDoctor.contains(check.name): return "Some of Keryx's private files can be read by others"
+            case "data dir writable": return "Keryx can't write to its data folder"
+            case "outside git": return "Keryx's private files are inside a git folder"
+            default: return "Keryx can't read some of its settings"
+            }
         case "profile", "projects", "import":
             return nil
         default:
             return "\(title(ofSection: check.section)) needs attention"
         }
     }
+
+    /// The checks `keryx doctor --fix` mends: it makes files and folders owner-only, and
+    /// nothing else.
+    static let fixedByDoctor: Set<String> = ["secret files private", "data dir private"]
 
     /// A message's button, for one that does something in place; nil for one that shows a
     /// place, whose sentence is the click.
@@ -116,7 +125,7 @@ enum OverviewMessages {
     static func action(_ check: DoctorCheck) -> OverviewMessage.Action {
         switch check.section {
         case "service": return .start
-        case "security": return .fixPermissions
+        case "security" where fixedByDoctor.contains(check.name): return .fixPermissions
         default: break
         }
         switch FixAction(check.fix) {

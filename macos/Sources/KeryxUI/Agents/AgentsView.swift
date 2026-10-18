@@ -25,6 +25,24 @@ public struct AgentsView: View {
         RequestAnswer.of(request) == .local(.agents)
     }
 
+    /// The branch a setting is edited on, as shown: Local, and where; or Cloud, and which.
+    struct Branch: Equatable {
+        var local: Bool
+        var place: LocalPlace?
+        var cloud: String?
+    }
+
+    /// The branch a setting asked for by its key is on; nil for one every branch shows.
+    static func branch(focusing key: String) -> Branch? {
+        switch key {
+        case _ where anotherComputer.contains(key): Branch(local: true, place: .anotherComputer)
+        case "AGENT_SERVER_MODEL": Branch(local: true, place: .thisMac)
+        case "CLAUDE_MODEL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN": Branch(local: false, cloud: "claude")
+        case "CODEX_MODEL", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN": Branch(local: false, cloud: "codex")
+        default: nil
+        }
+    }
+
     let signIn: (SignInProvider) -> Void
 
     @Environment(AppModel.self) private var model
@@ -37,6 +55,8 @@ public struct AgentsView: View {
     @State private var switching = false
     /// The project briefing sheet (the setup's project context).
     @State private var briefing = false
+    /// Cloud's "Use a Key Instead of Signing In" disclosure.
+    @State private var keysOpen = false
     @State private var failure: KeryxError?
 
     public init() {
@@ -93,22 +113,26 @@ public struct AgentsView: View {
                             ThisMacAgentSections(report: report, marked: marked)
                         }
                         useRow("local", inUse: backend == "local" && configured == .thisMac,
-                               blocked: configured == .thisMac && Self.text(rows, "LOCAL_AGENT_MODEL") != nil
+                               blocked: AgentsWording.thisMacReady(baseURL: Self.text(rows, "LOCAL_AGENT_BASE_URL"),
+                                                                   model: Self.text(rows, "LOCAL_AGENT_MODEL"))
                                    ? nil : AgentsWording.chooseAModel)
                     } else {
                         Section("Another Computer") {
-                            ConfigRows(rows: Self.rows(rows, Self.anotherComputer), titles: titles, focus: nil)
+                            ConfigRows(rows: Self.rows(rows, Self.anotherComputer), titles: titles,
+                                       focus: model.settingsFocus)
                         }
                         useRow("local", inUse: backend == "local" && configured == .anotherComputer,
                                blocked: configured == .anotherComputer ? nil : AgentsWording.addAnAddress)
                     }
                     Section {
-                        ConfigRows(rows: Self.rows(rows, ["AGENTS_ENABLED"]), titles: titles, focus: nil)
+                        ConfigRows(rows: Self.rows(rows, ["AGENTS_ENABLED"]), titles: titles,
+                                   focus: model.settingsFocus)
                     } header: {
                         Text("Agents You Can Ask For by Name")
                     }
                     Section("Projects") {
-                        ConfigRows(rows: Self.rows(rows, ["PROJECTS", "PROJECTS_ROOT"]), titles: titles, focus: nil)
+                        ConfigRows(rows: Self.rows(rows, ["PROJECTS", "PROJECTS_ROOT"]), titles: titles,
+                                   focus: model.settingsFocus)
                         HStack {
                             Spacer()
                             Button("Brief \(Wording.assistant(model.status.value) ?? "the Assistant") on Your Projects…") {
@@ -119,19 +143,23 @@ public struct AgentsView: View {
                     ScreenAdvancedSection(tab: .agents, except: Self.inlineAdvanced)
                 }
                 .formStyle(.grouped)
+                .scrollsToFocus(proxy)
+                // A setting asked for by its key: the branch it is on.
+                .onChange(of: model.settingsFocus, initial: true) { _, key in
+                    guard let key, let branch = Self.branch(focusing: key) else { return }
+                    local = branch.local
+                    if let shown = branch.place { place = shown }
+                    if let shown = branch.cloud { cloud = shown }
+                }
                 // Asked for a model or the model server: This Mac, scrolled to it.
                 .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
                     guard let anchor, !ModelsAnchor.voice.contains(anchor) else { return }
                     spotlight(anchor, proxy: proxy)
                 }
                 // The setup wizard's "Choose a Model": Local, at what is left to do there.
-                .onChange(of: model.requested, initial: true) { _, requested in
-                    guard let requested, Self.answers(requested) else { return }
-                    local = true
-                    guard let report = model.models.value else { return }
-                    model.didHandle(requested)
-                    if let anchor = ModelsWording.nextStep(report) { spotlight(anchor, proxy: proxy) }
-                }
+                .onChange(of: model.requested, initial: true) { answerRequest(proxy) }
+                // Asked before the models were read: answered once they are.
+                .onChange(of: model.models.value == nil) { answerRequest(proxy) }
             }
         }
         // Read here: the status poll does not read the models.
@@ -141,6 +169,16 @@ public struct AgentsView: View {
         }
         .errorAlert($failure)
         .sheet(isPresented: $briefing) { ProjectContextSheet() }
+    }
+
+    /// The setup wizard's "Choose a Model": Local, at what is left to do there — once the
+    /// models are read, which says what that is.
+    private func answerRequest(_ proxy: ScrollViewProxy) {
+        guard let requested = model.requested, Self.answers(requested) else { return }
+        local = true
+        guard let report = model.models.value else { return }
+        model.didHandle(requested)
+        if let anchor = ModelsWording.nextStep(report) { spotlight(anchor, proxy: proxy) }
     }
 
     // MARK: - Cloud
@@ -156,15 +194,19 @@ public struct AgentsView: View {
                 Text("Agent")
             }
             .pickerStyle(.radioGroup)
-            ConfigRows(rows: Self.rows(rows, [claude ? "CLAUDE_MODEL" : "CODEX_MODEL"]), titles: titles, focus: nil)
-            DisclosureGroup(AgentsWording.keysInstead) {
-                ConfigRows(rows: Self.rows(rows, claude ? ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
-                                                       : ["CODEX_API_KEY", "CODEX_ACCESS_TOKEN"]),
-                           titles: titles, focus: nil, separated: true)
+            ConfigRows(rows: Self.rows(rows, [claude ? "CLAUDE_MODEL" : "CODEX_MODEL"]), titles: titles,
+                       focus: model.settingsFocus)
+            let keys = claude ? ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] : ["CODEX_API_KEY", "CODEX_ACCESS_TOKEN"]
+            DisclosureGroup(AgentsWording.keysInstead, isExpanded: Binding {
+                keysOpen || model.settingsFocus.map(keys.contains) == true
+            } set: { keysOpen = $0 }) {
+                ConfigRows(rows: Self.rows(rows, keys), titles: titles, focus: model.settingsFocus, separated: true)
             }
         }
-        AgentSignInSection(providers: [claude ? .claude : .codex], open: signIn)
-        useRow(shown, inUse: backend == shown, blocked: nil)
+        let provider: SignInProvider = claude ? .claude : .codex
+        AgentSignInSection(providers: [provider], open: signIn)
+        useRow(shown, inUse: backend == shown,
+               blocked: AgentsWording.blocked(AgentSignInWording.state(provider, doctor: model.doctor.value)))
     }
 
     // MARK: - Use
@@ -285,6 +327,17 @@ enum AgentsWording {
             : "Claude or Codex does the work, on your subscription or a key."
         guard (backend == "local") != local else { return shown }
         return shown + " Nothing changes until you choose its Use button: \(name(backend)) stays in use."
+    }
+
+    /// This Mac's Use is ready: a model chosen for a model server on this Mac's own address.
+    /// A blank address is no server at all, which Keryx refuses to start with.
+    static func thisMacReady(baseURL: String?, model: String?) -> Bool {
+        baseURL != nil && place(baseURL: baseURL) == .thisMac && model != nil
+    }
+
+    /// Why a cloud agent's Use waits: one that isn't installed would stop Keryx starting.
+    static func blocked(_ state: AgentSignInWording.State) -> String? {
+        state == .notInstalled ? "Not installed on this Mac" : nil
     }
 
     static let keysInstead = "Use a Key Instead of Signing In"

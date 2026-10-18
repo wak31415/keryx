@@ -62,7 +62,7 @@ public struct MenuContent: View {
 
         Divider()
 
-        SettingsLink { Text("Settings…") }
+        Button("Settings…") { Self.openSettings(model, open: actions.openWindow) }
             .keyboardShortcut(",")
         Button("Quit Keryx") { actions.quit() }
             .keyboardShortcut("q")
@@ -206,5 +206,14 @@ public struct MenuContent: View {
         alert.messageText = error.title
         alert.informativeText = error.message
         alert.runModal()
+    }
+}
+
+extension MenuContent {
+    /// Settings…: the main window, on Settings › General — the app has no settings window
+    /// of its own.
+    static func openSettings(_ model: AppModel, open: () -> Void) {
+        model.request(.settings(.general))
+        open()
     }
 }
