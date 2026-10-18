@@ -2,8 +2,8 @@ import KeryxKit
 import SwiftUI
 
 /// The voice LLM's own llama.cpp server (`dev.keryx.voice-llm`): the model it runs, whether
-/// it serves it, its port, and Start (or Restart) and Stop — `keryx models start --voice-llm`
-/// step by step, and `keryx service uninstall --voice-llm`. Which model it runs is chosen on
+/// it serves it, its port, and Start (or Restart) and Stop — `keryx models start --voice-llm`,
+/// whose steps the tab's footer shows, and `keryx service uninstall --voice-llm`. Which model it runs is chosen on
 /// Voice, the one editor of the voice's words; while they are the local agent's, this says
 /// so and shows the way there.
 struct VoiceLLMServerSection: View {
@@ -20,7 +20,6 @@ struct VoiceLLMServerSection: View {
         let unit = model.service.value?.units.voiceLlm
         let run = model.voiceLLMServerRun
         Section {
-            if choosingHere { choosing(model.voiceLLMRun) }
             if let llm, VoiceLLMServerWording.isOwn(llm, unit: unit) {
                 LabeledContent {
                     Text(llm.model.map(title) ?? "None chosen")
@@ -40,11 +39,11 @@ struct VoiceLLMServerSection: View {
                     Text("Status")
                     Text(VoiceLLMServerWording.caption(unit: unit, llm: llm))
                 }
-                progress(run)
-                if run.phase == nil || run.result != nil {
+                // While a start runs, the footer shows it, with Cancel.
+                if !run.isBusy {
                     controls(llm, unit: unit)
                 }
-            } else if !choosingHere {
+            } else {
                 // The LLM picker is above, on this same tab: nothing to open.
                 VStack(alignment: .leading, spacing: 2) {
                     Text(VoiceLLMServerWording.notInUseTitle(voice))
@@ -61,62 +60,6 @@ struct VoiceLLMServerSection: View {
             Button("Stop Voice LLM Server", role: .destructive, action: stop)
         } message: {
             Text(stopQuestion.message)
-        }
-    }
-
-    /// The voice's words being changed (`voice llm …`, from the LLM's Apply): its steps show
-    /// here too.
-    private var choosingHere: Bool {
-        model.voiceLLMRun.phase != nil && model.voiceLLMChoice != nil
-    }
-
-    /// Its steps, how it ended, and what it did.
-    @ViewBuilder private func choosing(_ run: StreamRun<VoiceLLMChosen>) -> some View {
-        if case let .failed(failure)? = run.phase, let refusal = LocalRefusal.of(failure) {
-            RunGuidanceRow(title: VoiceLLMWording.guidanceTitle(refusal, assistant: Wording.assistant(model.status.value)),
-                           message: VoiceLLMWording.guidanceDetail(refusal)) {
-                Button("Dismiss") { run.dismiss() }
-            }
-        } else if let display = RunDisplay.of(run, finished: { VoiceLLMWording.finished($0, models: report.models) }) {
-            let order = RunSteps.voiceLLM(model.voiceLLMChoice.map(VoiceLLMWording.source) ?? .here, seen: run.seenSteps)
-            StreamRunView(groups: [RunStepGroup(steps: RunSteps.steps(order, reached: run.lastStep,
-                                                                      stage: RunSteps.stage(run.phase)))],
-                          display: display, cancel: { run.cancel() }, failureTitle: VoiceLLMWording.failed,
-                          paths: model.status.value?.paths, again: ("Dismiss", { run.dismiss() })) {
-                Button("Dismiss") { run.dismiss() }
-            }
-        }
-    }
-
-    /// A start under way, or one that went wrong; one that worked says so in Status.
-    @ViewBuilder private func progress(_ run: StreamRun<ModelServerStarted>) -> some View {
-        if case let .failed(failure)? = run.phase, LocalRefusal.of(failure) == .needsVoiceLLM {
-            let named = model.voice.value?.llm?.model
-            RunGuidanceRow(title: VoiceLLMWording.needsVoiceLLMTitle,
-                           message: named == nil ? VoiceLLMServerWording.chooseOnVoice : VoiceLLMServerWording.notDownloaded) {
-                Button("Dismiss") { run.dismiss() }
-                if let named {
-                    // Named but not on disk: `voice llm here` downloads it, then starts it.
-                    Button("Download and Start") {
-                        run.dismiss()
-                        model.chooseVoiceLLM(.here(model: named))
-                    }
-                    .disabled(!model.canChangeVoiceLLM)
-                }
-            }
-        } else if let display = RunDisplay.of(run), case .finished = display {
-            EmptyView()
-        } else if let display = RunDisplay.of(run) {
-            StreamRunView(groups: [RunStepGroup(steps: RunSteps.steps(RunSteps.modelServer, reached: run.lastStep,
-                                                                      stage: RunSteps.stage(run.phase)))],
-                          display: display, cancel: { run.cancel() },
-                          failureTitle: VoiceLLMServerWording.failed, paths: model.status.value?.paths) {
-                Button("Dismiss") { run.dismiss() }
-                Button("Try Again") {
-                    run.dismiss()
-                    model.runVoiceLLMServer()
-                }
-            }
         }
     }
 

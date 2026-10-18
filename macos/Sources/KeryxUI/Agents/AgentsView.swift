@@ -7,8 +7,9 @@ import SwiftUI
 /// computer) — then the other agents that can be asked for by name, the projects, and the
 /// tab's advanced settings. What is picked is what is in use: a cloud agent is given the work
 /// the moment it is picked (`AppModel.useAgent`); the local agent, whose model server may
-/// have to start first, ends its section with an Apply bar saying what Apply does, and until
-/// it has worked the agent in use stays so.
+/// have to start first, waits for the footer's Apply, which says what it does and then shows
+/// its steps, and until it has worked the agent in use stays so. What it applies is the
+/// model's (`AppModel.agentApply`), so leaving the tab and coming back shows it still.
 public struct AgentsView: View {
     /// The settings this view edits in place: every key setting of the Agents tab.
     static let keys: Set<String> = [
@@ -55,8 +56,8 @@ public struct AgentsView: View {
     @State private var agentModel: String?
     /// What was asked to be shown (`AppModel.modelsSpotlight`): a model marked a moment.
     @State private var marked: String?
-    /// A pick or an Apply is being saved.
-    @State private var switching = false
+    /// The agent a pick or an Apply is giving the work to, while it is saved.
+    @State private var switching: String?
     /// The project briefing sheet (the setup's project context).
     @State private var briefing = false
     /// Cloud's "Use a Key Instead of Signing In" disclosure.
@@ -83,11 +84,14 @@ public struct AgentsView: View {
         StateView(model.config, section: "Agents", retry: { Task { await model.refresh(.config) } }) { rows in
             let backend = Self.text(rows, "AGENT_BACKEND") ?? "claude"
             let configured = AgentsWording.place(baseURL: Self.text(rows, "LOCAL_AGENT_BASE_URL"))
-            let showsLocal = local ?? (backend == "local")
-            let shownPlace = place ?? configured
+            // While the local agent on this Mac is applied, or failed to be, that is what shows.
+            let applying = model.agentApply != nil
+            let showsLocal = local ?? (applying || backend == "local")
+            let shownPlace = place ?? (applying ? .thisMac : configured)
             let shownCloud = cloud ?? model.cloudAgent(signedIn: signedIn)
             let titles = Wording.titles(rows)
             let report = model.models.value
+            let busy = switching != nil || model.agentApply?.running == true
             ScrollViewReader { proxy in
                 Form {
                     if model.configNeedsRestart {
@@ -101,7 +105,7 @@ public struct AgentsView: View {
                             Text("Runs in")
                         }
                         .pickerStyle(.segmented)
-                        .disabled(switching)
+                        .disabled(busy)
                         if showsLocal {
                             Picker(selection: Binding { shownPlace } set: { place = $0 }) {
                                 ForEach(LocalPlace.allCases) {
@@ -111,12 +115,9 @@ public struct AgentsView: View {
                                 Text("Runs on")
                             }
                             .pickerStyle(.radioGroup)
-                            .disabled(switching)
+                            .disabled(busy)
                             if shownPlace == .thisMac, let report {
-                                modelRow(report)
-                                if backend != "local" || configured != .thisMac || picked(report) != report.servers.localAgent.model {
-                                    thisMacBar(report)
-                                }
+                                modelRow(report, busy: busy)
                             }
                         }
                     } header: {
@@ -125,7 +126,7 @@ public struct AgentsView: View {
                         footer(AgentsWording.footer(local: showsLocal))
                     }
                     if !showsLocal {
-                        cloudSections(shownCloud, backend: backend, rows: rows, titles: titles)
+                        cloudSections(shownCloud, rows: rows, titles: titles, busy: busy)
                     } else if shownPlace == .thisMac {
                         if let report {
                             ThisMacAgentSections(report: report, marked: marked)
@@ -134,12 +135,6 @@ public struct AgentsView: View {
                         Section("Another Computer") {
                             ConfigRows(rows: Self.rows(rows, Self.anotherComputer), titles: titles,
                                        focus: model.settingsFocus)
-                            if backend != "local" || configured != .anotherComputer {
-                                let address = Self.text(rows, "LOCAL_AGENT_BASE_URL")
-                                bar(AgentsWording.applyAnotherComputer(address: address,
-                                                                       model: Self.text(rows, "LOCAL_AGENT_MODEL")),
-                                    canApply: configured == .anotherComputer) { applyLocal(model: nil, start: false) }
-                            }
                         }
                     }
                     Section {
@@ -162,6 +157,12 @@ public struct AgentsView: View {
                 }
                 .formStyle(.grouped)
                 .scrollsToFocus(proxy)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let footer = footer(rows, backend: backend, configured: configured, local: showsLocal,
+                                           place: shownPlace, cloud: shownCloud) {
+                        ApplyFooter(content: footer, paths: model.status.value?.paths)
+                    }
+                }
                 // A setting asked for by its key: the branch it is on.
                 .onChange(of: model.settingsFocus, initial: true) { _, key in
                     guard let key, let branch = Self.branch(focusing: key) else { return }
@@ -202,11 +203,11 @@ public struct AgentsView: View {
     // MARK: - Cloud
 
     @ViewBuilder
-    private func cloudSections(_ shown: String, backend: String, rows: [ConfigRow],
-                               titles: [String: String]) -> some View {
+    private func cloudSections(_ shown: String, rows: [ConfigRow], titles: [String: String],
+                               busy: Bool) -> some View {
         let claude = shown == "claude"
         let provider: SignInProvider = claude ? .claude : .codex
-        let blocked = AgentsWording.blocked(AgentSignInWording.state(provider, doctor: model.doctor.value))
+        let backend = Self.text(rows, "AGENT_BACKEND") ?? "claude"
         Section("Cloud Agent") {
             Picker(selection: Binding { shown } set: { pick(cloud: $0, backend: backend) }) {
                 ForEach(AgentChoice.cloud, id: \.self) { Text(AgentsWording.name($0)).tag($0) }
@@ -214,7 +215,7 @@ public struct AgentsView: View {
                 Text("Agent")
             }
             .pickerStyle(.radioGroup)
-            .disabled(switching)
+            .disabled(busy)
             ConfigRows(rows: Self.rows(rows, [claude ? "CLAUDE_MODEL" : "CODEX_MODEL"]), titles: titles,
                        focus: model.settingsFocus)
             let keys = claude ? ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] : ["CODEX_API_KEY", "CODEX_ACCESS_TOKEN"]
@@ -222,10 +223,6 @@ public struct AgentsView: View {
                 keysOpen || model.settingsFocus.map(keys.contains) == true
             } set: { keysOpen = $0 }) {
                 ConfigRows(rows: Self.rows(rows, keys), titles: titles, focus: model.settingsFocus, separated: true)
-            }
-            // Shown for a setting of its own, or not installed: not given the work by itself.
-            if backend != shown {
-                bar(AgentsWording.applyCloud(shown, blocked: blocked), canApply: blocked == nil) { use(shown) }
             }
         }
         AgentSignInSection(providers: [provider], open: signIn)
@@ -250,56 +247,56 @@ public struct AgentsView: View {
     }
 
     private func use(_ agent: String) {
-        guard !switching else { return }
-        switching = true
+        guard switching == nil, model.agentApply?.running != true else { return }
+        switching = agent
         Task {
             failure = await model.useAgent(agent)
-            switching = false
+            switching = nil
             // Saved or not, the controls show what is in use.
             revert()
         }
     }
 
     /// The local agent's Apply: on this Mac, `model` chosen and the model server started when
-    /// `start`; elsewhere, only the work given to it.
+    /// `start` (`AppModel.useLocalAgentHere`, which the model holds while it runs); elsewhere,
+    /// only the work given to it.
     private func applyLocal(model name: String?, start: Bool) {
-        guard !switching else { return }
-        switching = true
+        guard switching == nil, model.agentApply?.running != true else { return }
         applyFailure = nil
+        guard name != nil || start else {
+            switching = "local"
+            Task {
+                applyFailure = await model.useAgent("local")
+                switching = nil
+                if applyFailure == nil { revert() }
+            }
+            return
+        }
         Task {
-            var outcome = Result<Bool, KeryxError>.success(true)
-            if name != nil || start {
-                outcome = await model.useLocalAgentHere(model: name, start: start)
-            } else if let error = await model.useAgent("local") {
-                outcome = .failure(error)
-            }
-            switching = false
-            switch outcome {
-            case .success(true): revert()
-            case .success(false): break
-            case let .failure(error): applyFailure = error
-            }
+            if case .success(true) = await model.useLocalAgentHere(model: name, start: start) { revert() }
         }
     }
 
-    /// Revert: every control back to what is in use.
+    /// Revert: every control back to what is in use, and an Apply that failed put away.
     private func revert() {
         local = nil
         place = nil
         cloud = nil
         agentModel = nil
         applyFailure = nil
+        model.dismissAgentApply()
     }
 
     // MARK: - This Mac
 
     /// The model picked for the local agent on this Mac: the one picked here, else the one
-    /// set, else the first downloaded.
+    /// being applied, else the one set, else the first downloaded.
     private func picked(_ report: ModelsReport) -> String? {
-        agentModel ?? report.servers.localAgent.model ?? AgentsWording.choices(report).first?.name
+        agentModel ?? model.agentApply?.model ?? report.servers.localAgent.model
+            ?? AgentsWording.choices(report).first?.name
     }
 
-    private func modelRow(_ report: ModelsReport) -> some View {
+    private func modelRow(_ report: ModelsReport, busy: Bool) -> some View {
         let choices = AgentsWording.choices(report)
         let selected = picked(report)
         return LabeledContent {
@@ -309,35 +306,114 @@ public struct AgentsView: View {
             }
             .labelsHidden()
             .fixedSize()
-            .disabled(choices.isEmpty || switching)
+            .disabled(choices.isEmpty || busy)
         } label: {
             Text("Model")
             Text("Download others below")
         }
     }
 
-    private func thisMacBar(_ report: ModelsReport) -> some View {
+    /// This Mac's Apply, while the model picked is not the one in use: what it does, and
+    /// what runs it.
+    private func thisMacPending(_ report: ModelsReport) -> FooterContent {
         let name = picked(report)
         let start = name.map { AgentsWording.serverStart(report, model: $0) } ?? .serves
         let title = name.map { name in report.models.first { $0.name == name }?.title ?? name }
         let chooses = name != report.servers.localAgent.model
             || AgentsWording.place(baseURL: report.servers.localAgent.baseUrl) != .thisMac
-        return bar(AgentsWording.applyThisMac(model: title, server: start),
-                   canApply: name != nil && (start == .serves || model.canStartModelServer)) {
+        return Footers.pending(AgentsWording.applyThisMac(model: title, server: start),
+                               canApply: name != nil && (start == .serves || model.canStartModelServer),
+                               revert: revert) {
             applyLocal(model: chooses ? name : nil, start: start != .serves)
         }
     }
 
-    // MARK: - Shared
+    // MARK: - The footer
 
-    private func bar(_ sentence: String, canApply: Bool, apply: @escaping () -> Void) -> some View {
-        ApplyBar(sentence: sentence, canApply: canApply, working: switching ? "Applying…" : nil,
-                 failure: applyFailure.map {
-                     VoiceWording.errorText($0, operation: "The agent wasn't changed.",
-                                            titles: Wording.titles(model.config.value))
-                 },
-                 revert: revert, apply: apply)
+    /// The footer for the branch shown: This Mac's Apply while it runs or once it failed, a
+    /// pick being saved, the model server's own start, or what Apply would do; `nil` when
+    /// what is shown is what is in use.
+    private func footer(_ rows: [ConfigRow], backend: String, configured: LocalPlace, local: Bool,
+                        place: LocalPlace, cloud: String) -> FooterContent? {
+        let report = model.models.value
+        if let record = model.agentApply, let report {
+            return thisMacApplying(record, report: report)
+        }
+        if let agent = switching {
+            return Footers.saving("Give the work to " + (agent == "local" ? "the local agent" : AgentsWording.name(agent)))
+        }
+        let pending: FooterContent?
+        if !local {
+            // Shown for a setting of its own, or not installed: not given the work by itself.
+            let provider: SignInProvider = cloud == "claude" ? .claude : .codex
+            let blocked = AgentsWording.blocked(AgentSignInWording.state(provider, doctor: model.doctor.value))
+            pending = backend == cloud ? nil
+                : Footers.pending(AgentsWording.applyCloud(cloud, blocked: blocked), canApply: blocked == nil,
+                                  revert: revert) { use(cloud) }
+        } else if place == .thisMac {
+            guard let report else { return nil }
+            if let run = Footers.run(model.modelServerRun, order: RunSteps.modelServer,
+                                     failureTitle: ModelsWording.serverFailed, cancel: { model.cancelModelServer() },
+                                     retry: { model.runModelServer() }, guidance: Self.chooseModelFirst) {
+                return run
+            }
+            let changed = backend != "local" || configured != .thisMac || picked(report) != report.servers.localAgent.model
+            pending = changed ? thisMacPending(report) : nil
+        } else {
+            pending = backend == "local" && configured == .anotherComputer ? nil
+                : Footers.pending(AgentsWording.applyAnotherComputer(address: Self.text(rows, "LOCAL_AGENT_BASE_URL"),
+                                                                     model: Self.text(rows, "LOCAL_AGENT_MODEL")),
+                                  canApply: configured == .anotherComputer, revert: revert) {
+                    applyLocal(model: nil, start: false)
+                }
+        }
+        guard let pending, let applyFailure else { return pending }
+        return Footers.failed(VoiceWording.errorText(applyFailure, operation: "The agent wasn't changed.",
+                                                     titles: Wording.titles(rows)), from: pending)
     }
+
+    /// The local agent on this Mac being applied: the model server's steps when it starts,
+    /// then the work given to it; once it failed, why, with Revert and Try Again.
+    private func thisMacApplying(_ record: AgentApply, report: ModelsReport) -> FooterContent {
+        let run = model.modelServerRun
+        var steps = record.starts ? RunSteps.steps(RunSteps.modelServer, reached: run.lastStep,
+                                                   stage: RunSteps.stage(run.phase)) : []
+        // The model is chosen before its server starts.
+        if record.model != nil, record.starts {
+            steps.insert(RunStep(id: "choose", title: "Choose the model", state: run.phase == nil ? .current : .done),
+                         at: 0)
+        }
+        let served = !record.starts || run.result != nil
+        steps.append(RunStep(id: "use", title: "Give the work to the local agent", state: served ? .current : .pending))
+        guard record.failed else {
+            let progress = run.activity?.progress.map { (done: $0.done, total: $0.total) }
+            return FooterContent(phase: .running(steps: steps, progress: progress, stopping: run.phase == .cancelling),
+                                 cancel: run.isRunning ? { model.cancelModelServer() } : nil)
+        }
+        let retry = thisMacPending(report)
+        let back = FooterButton(title: "Revert", action: revert)
+        let again = retry.primary.map { FooterButton(title: "Try Again", action: $0.action) }
+        if let error = record.error {
+            return FooterContent(phase: .failed(title: nil, failure: VoiceWording.errorText(
+                error, operation: "The agent wasn't changed.", titles: Wording.titles(model.config.value)),
+                                                guidance: false), back: back, primary: again)
+        }
+        let failure = run.failure ?? StreamFailure("The model server didn't start.")
+        if let said = Self.chooseModelFirst(failure) {
+            return FooterContent(phase: .failed(title: said.title, failure: StreamFailure(said.message), guidance: true),
+                                 back: back)
+        }
+        return FooterContent(phase: .failed(title: ModelsWording.serverFailed, failure: failure, guidance: false),
+                             back: back, primary: again)
+    }
+
+    /// A start refused for want of a model: choose one first.
+    private static func chooseModelFirst(_ failure: StreamFailure) -> Guidance? {
+        LocalRefusal.of(failure.message) == .needsModel
+            ? Guidance(title: ModelsWording.chooseModelFirst, message: ModelsWording.chooseModelDetail) : nil
+    }
+
+    // MARK: - Shared
 
     /// The agents the doctor says are signed in, Claude first.
     private var signedIn: [String] {

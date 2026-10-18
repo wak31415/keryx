@@ -111,9 +111,10 @@ private struct ThisMacSection: View {
 // MARK: - Model server
 
 /// The llama.cpp server that runs the chosen model: whether it answers, and Start (or
-/// Restart) and Stop. Start is `keryx models start`, step by step — llama.cpp installed
-/// when it is missing, its service, the model loaded, the model it serves checked — with
-/// Cancel; a server that doesn't come up has its service removed by the CLI.
+/// Restart) and Stop. Start is `keryx models start` — llama.cpp installed when it is
+/// missing, its service, the model loaded, the model it serves checked — whose steps the
+/// tab's footer shows, with Cancel; a server that doesn't come up has its service removed
+/// by the CLI.
 private struct ModelServerSection: View {
     let report: ModelsReport
 
@@ -147,9 +148,8 @@ private struct ModelServerSection: View {
                 // program's path is behind Reveal in Finder.
                 Text(ModelsWording.serverCaption(llm))
             }
-            progress(run)
-            // While a start runs or has failed, its own rows are the ones to act on.
-            if run.phase == nil || run.result != nil {
+            // While a start runs, the tab's footer shows it, with Cancel.
+            if !run.isBusy {
                 controls(report.servers)
             }
         } header: {
@@ -160,25 +160,6 @@ private struct ModelServerSection: View {
             Button("Stop Model Server", role: .destructive, action: stop)
         } message: {
             Text(stopQuestion.message)
-        }
-    }
-
-    /// A start under way, or one that went wrong; one that worked says so in Status.
-    @ViewBuilder private func progress(_ run: StreamRun<ModelServerStarted>) -> some View {
-        if case let .failed(failure)? = run.phase, LocalRefusal.of(failure.message) == .needsModel {
-            RunGuidanceRow(title: ModelsWording.chooseModelFirst, message: ModelsWording.chooseModelDetail) {
-                Button("Dismiss") { run.dismiss() }
-            }
-        } else if let display = RunDisplay.of(run), case .finished = display {
-            EmptyView()
-        } else if let display = RunDisplay.of(run) {
-            StreamRunView(groups: [RunStepGroup(steps: RunSteps.steps(RunSteps.modelServer, reached: run.lastStep,
-                                                                      stage: RunSteps.stage(run.phase)))],
-                          display: display, cancel: { model.cancelModelServer() },
-                          failureTitle: ModelsWording.serverFailed, paths: model.status.value?.paths) {
-                Button("Dismiss") { run.dismiss() }
-                Button("Try Again") { model.runModelServer() }
-            }
         }
     }
 

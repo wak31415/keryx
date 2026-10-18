@@ -1,123 +1,27 @@
 import KeryxKit
 import SwiftUI
 
-/// What This Mac's Apply is doing, as rows of its section: every step of the model server's
-/// start (when it began there) and of the voice setup, the one under way with its words and
-/// a bar while it downloads, Cancel; then how it ended — set up, or what went wrong, where a
-/// refusal that is a step to take first (a local model to choose, the model server to start)
-/// is said as guidance with the action that takes it.
-struct ThisMacProgress: View {
-    /// Runs Apply again: `startServer` true to start the model server first whatever the
-    /// models last said, with `runtime` (`ollama`) when it is not llama.cpp.
-    let again: (_ startServer: Bool?, _ runtime: String?) -> Void
-
-    @Environment(AppModel.self) private var model
-
-    /// Whether there is anything to show.
+/// What This Mac's Apply is doing, as the footer says it: every step of its runs as one bar —
+/// the voice LLM's change, the model server's start (when it began there), the voice setup —
+/// with Cancel; then, when it went wrong, why, where a refusal that is a step to take first
+/// (a local model to choose, the model server to start) is said as guidance with the
+/// button that takes it. It is the model's (`AppModel.voiceApply`, and the runs), so it is
+/// the same whichever screen was shown meanwhile.
+@MainActor enum ThisMacProgress {
+    /// Whether a voice setup (or the model server's start before one) has anything to show.
     static func showing(_ model: AppModel) -> Bool {
         model.voiceSetup.phase != nil
             || (model.thisMacSetup?.startsServer == true && model.modelServerRun.phase != nil)
     }
 
-    var body: some View {
-        let server = model.modelServerRun
-        let setup = model.voiceSetup
-        let state = Self.state(withServer: model.thisMacSetup?.startsServer == true,
-                               runtime: model.thisMacSetup?.runtime, server: server.phase,
-                               serverStep: server.lastStep, setup: setup.phase, setupStep: setup.lastStep,
-                               setupSeen: setup.seenSteps, setupDetail: setup.stepDetail,
-                               serverDetail: server.activity?.detail)
-        switch state.ending {
-        case .running:
-            StreamRunView(groups: state.groups,
-                          display: .running(.init(message: state.message, detail: state.detail,
-                                                  progress: state.progress, stopping: state.stopping)),
-                          cancel: { model.cancelThisMacSetup() }) { EmptyView() }
-        case let .failed(failure):
-            if let refusal = LocalRefusal.of(failure) {
-                guidance(refusal)
-            } else {
-                StreamRunView(groups: state.groups, display: .failed(failure), failureTitle: VoiceWording.setupFailed,
-                              paths: model.status.value?.paths) {
-                    // Trying again is the section's Apply, below.
-                    Button("Dismiss") { model.dismissThisMacSetup() }
-                }
-            }
-        case let .finished(url):
-            StreamRunView(groups: state.groups,
-                          display: .finished(title: "Set up at \(VoiceWording.address(url))",
-                                             subtitle: "Calls use it once Keryx restarts."),
-                          again: ("Dismiss", { model.dismissThisMacSetup() })) { EmptyView() }
-        }
-    }
-
-    /// A refusal that is a step to take first: say it as guidance, with the action that
-    /// takes it. A refusal tried nothing, so there are no steps to show it at.
-    @ViewBuilder private func guidance(_ refusal: LocalRefusal) -> some View {
-        switch refusal {
-        case .needsServer:
-            needsServer(model.models.value?.wordsServer)
-        case .liveCall:
-            RunGuidanceRow(title: VoiceLLMWording.guidanceTitle(.liveCall, assistant: Wording.assistant(model.status.value)),
-                           message: VoiceWording.liveCallDetail) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-                Button("Try Again") { again(nil, nil) }
-            }
-        case .needsVoiceLLM:
-            RunGuidanceRow(title: VoiceLLMWording.needsVoiceLLMTitle, message: VoiceLLMWording.needsVoiceLLMDetail) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-            }
-        case .needsVoiceLLMServer:
-            RunGuidanceRow(title: VoiceLLMWording.voiceLLMServerDownTitle,
-                           message: VoiceLLMWording.voiceLLMServerDownDetail) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-                Button("Start Voice LLM Server") {
-                    model.dismissThisMacSetup()
-                    model.runVoiceLLMServer()
-                }
-                .disabled(!model.canChangeVoiceLLM)
-            }
-        case .needsModel:
-            let recommended = model.models.value?.models.first { $0.recommended }
-            RunGuidanceRow(title: VoiceWording.needsModelTitle,
-                           message: VoiceWording.needsModelDetail(recommended: recommended)) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-                Button(VoiceWording.needsModelButton(recommended: recommended)) { model.showRecommendedModel() }
-            }
-        }
-    }
-
-    /// The voice refused because the server its words come from isn't answering: start it
-    /// (this Mac's model server, or Ollama's copy of the model) and carry on — or, when it
-    /// is somewhere Keryx does not start, say where, and try again once it answers.
-    @ViewBuilder private func needsServer(_ server: WordsServer?) -> some View {
-        switch server {
-        case let .elsewhere(address):
-            RunGuidanceRow(title: VoiceWording.serverDownTitle, message: VoiceWording.elsewhereDown(address)) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-                Button("Try Again") { again(false, nil) }
-            }
-        case .ollama:
-            RunGuidanceRow(title: VoiceWording.ollamaDownTitle, message: VoiceWording.ollamaDownDetail) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-                Button("Start It and Set Up") { again(true, "ollama") }
-            }
-        case .modelServer, .noModel, nil:
-            RunGuidanceRow(title: VoiceWording.serverDownTitle, message: VoiceWording.serverDownDetail) {
-                Button("Dismiss") { model.dismissThisMacSetup() }
-                Button("Start It and Set Up") { again(true, nil) }
-            }
-        }
-    }
-
-    /// It ended in a failure, whose own row offers what comes next.
+    /// It ended in a failure.
     static func failed(_ model: AppModel) -> Bool {
         guard showing(model) else { return false }
         if case .failed = model.voiceSetup.phase { return true }
         return model.voiceSetup.phase == nil && model.modelServerRun.failure != nil
     }
 
-    /// It worked, and its one row says so.
+    /// It worked.
     static func finished(_ model: AppModel) -> Bool {
         if case .finished = model.voiceSetup.phase { return true }
         return false
@@ -127,6 +31,111 @@ struct ThisMacProgress: View {
     static func refused(_ ending: State.Ending) -> Bool {
         if case let .failed(failure) = ending { return LocalRefusal.of(failure) != nil }
         return false
+    }
+
+    /// The footer while This Mac's Apply runs, or once it failed — or a setup started some
+    /// other way — and `nil` when there is neither. `revert` puts the choice back; `again`
+    /// applies it once more: `startServer` true to start the model server first whatever
+    /// the models last said, with `runtime` (`ollama`) when it is not llama.cpp.
+    static func footer(_ model: AppModel, revert: @escaping () -> Void,
+                       again: @escaping (_ startServer: Bool?, _ runtime: String?) -> Void) -> FooterContent? {
+        let record = model.voiceApply?.mode == .here ? model.voiceApply : nil
+        guard record != nil || (showing(model) && !finished(model)) else { return nil }
+        let llm = model.voiceLLMRun
+        let server = model.modelServerRun
+        let setup = model.voiceSetup
+        var steps: [RunStep] = []
+        if let choice = record?.llm {
+            let order = RunSteps.voiceLLM(VoiceLLMWording.source(choice), seen: llm.seenSteps)
+            steps += RunSteps.steps(order, reached: llm.lastStep, stage: RunSteps.stage(llm.phase))
+        }
+        let state = state(withServer: model.thisMacSetup?.startsServer == true, runtime: model.thisMacSetup?.runtime,
+                          server: server.phase, serverStep: server.lastStep, setup: setup.phase,
+                          setupStep: setup.lastStep, setupSeen: setup.seenSteps)
+        if record?.setsUp ?? true { steps += state.groups.flatMap(\.steps) }
+        let back = record != nil ? FooterButton(title: "Revert", action: revert)
+            : FooterButton(title: "Dismiss") { model.dismissThisMacSetup() }
+
+        if record?.failed ?? (state.ending != .running) {
+            let titles = Wording.titles(model.config.value)
+            if let error = record?.error {
+                return FooterContent(phase: .failed(title: nil, failure: VoiceWording.errorText(
+                    error, operation: VoiceWording.setupFailed + ".", titles: titles), guidance: false),
+                                     back: back, primary: FooterButton(title: "Try Again") { again(nil, nil) })
+            }
+            var failure: (title: String, said: StreamFailure)?
+            if record?.llm != nil, let failed = llm.failure {
+                if let refusal = LocalRefusal.of(failed) {
+                    return FooterContent(phase: .failed(
+                        title: VoiceLLMWording.guidanceTitle(refusal, assistant: Wording.assistant(model.status.value)),
+                        failure: StreamFailure(VoiceLLMWording.guidanceDetail(refusal)), guidance: true),
+                                         back: back, primary: FooterButton(title: "Try Again") { again(nil, nil) })
+                }
+                failure = (VoiceLLMWording.failed, failed)
+            } else if case let .failed(failed) = state.ending {
+                if let refusal = LocalRefusal.of(failed) {
+                    let said = guidance(refusal, model: model, again: again)
+                    return FooterContent(phase: .failed(title: said.title, failure: StreamFailure(said.message),
+                                                        guidance: true), back: back, primary: said.primary)
+                }
+                failure = (VoiceWording.setupFailed, failed)
+            }
+            if let failure {
+                return FooterContent(phase: .failed(title: failure.title, failure: failure.said, guidance: false),
+                                     back: back, primary: FooterButton(title: "Try Again") { again(nil, nil) })
+            }
+            // Failed, and what said why has been put away: the choice is pending again.
+            if record != nil { return nil }
+        }
+
+        let cancel: (() -> Void)? = if llm.isRunning {
+            { llm.cancel() }
+        } else if server.isRunning || setup.isRunning {
+            { model.cancelThisMacSetup() }
+        } else { nil }
+        let progress = llm.isBusy ? llm.activity?.progress.map { (done: $0.done, total: $0.total) } : state.progress
+        return FooterContent(phase: .running(steps: steps, progress: progress,
+                                             stopping: llm.phase == .cancelling || state.stopping),
+                             cancel: cancel)
+    }
+
+    /// A refusal that is a step to take first, said as such, with the button that takes it.
+    private static func guidance(_ refusal: LocalRefusal, model: AppModel,
+                                 again: @escaping (Bool?, String?) -> Void) -> Guidance {
+        switch refusal {
+        case .needsServer:
+            switch model.models.value?.wordsServer {
+            case let .elsewhere(address):
+                return Guidance(title: VoiceWording.serverDownTitle, message: VoiceWording.elsewhereDown(address),
+                                primary: FooterButton(title: "Try Again") { again(false, nil) })
+            case .ollama:
+                return Guidance(title: VoiceWording.ollamaDownTitle, message: VoiceWording.ollamaDownDetail,
+                                primary: FooterButton(title: "Start It and Set Up") { again(true, "ollama") })
+            case .modelServer, .noModel, nil:
+                return Guidance(title: VoiceWording.serverDownTitle, message: VoiceWording.serverDownDetail,
+                                primary: FooterButton(title: "Start It and Set Up") { again(true, nil) })
+            }
+        case .liveCall:
+            return Guidance(title: VoiceLLMWording.guidanceTitle(.liveCall, assistant: Wording.assistant(model.status.value)),
+                            message: VoiceWording.liveCallDetail,
+                            primary: FooterButton(title: "Try Again") { again(nil, nil) })
+        case .needsVoiceLLM:
+            return Guidance(title: VoiceLLMWording.needsVoiceLLMTitle, message: VoiceLLMWording.needsVoiceLLMDetail)
+        case .needsVoiceLLMServer:
+            return Guidance(title: VoiceLLMWording.voiceLLMServerDownTitle,
+                            message: VoiceLLMWording.voiceLLMServerDownDetail,
+                            primary: FooterButton(title: "Start Voice LLM Server", enabled: model.canChangeVoiceLLM) {
+                                model.dismissThisMacSetup()
+                                model.runVoiceLLMServer()
+                            })
+        case .needsModel:
+            let recommended = model.models.value?.models.first { $0.recommended }
+            return Guidance(title: VoiceWording.needsModelTitle,
+                            message: VoiceWording.needsModelDetail(recommended: recommended),
+                            primary: FooterButton(title: VoiceWording.needsModelButton(recommended: recommended)) {
+                                model.showRecommendedModel()
+                            })
+        }
     }
 
     // MARK: - What the two runs come to

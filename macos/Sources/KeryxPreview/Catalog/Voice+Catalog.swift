@@ -26,8 +26,9 @@ extension ScreenCatalog {
             Entry("voice-here-picked", size: screen) {
                 VoiceView(mode: .here).environment(AppModel.preview())
             },
-            // The selection is the setting: This Mac picked while Cloud is in use, with the bar
-            // saying what Apply starts; Apply under way; and Apply that failed, its bar back.
+            // The selection is the setting: This Mac picked while Cloud is in use, the footer
+            // saying what Apply starts; Apply under way, its footer one bar of the steps mid-
+            // download; and Apply that failed, its footer with Revert and Try Again.
             Entry("voice-here-pending", size: tall) {
                 VoiceView(mode: .here).environment(AppModel.preview(client: PreviewClient(
                     models: .success(modelServerDown))))

@@ -38,20 +38,9 @@ struct VoiceModelsSection: View {
     }
 
     @ViewBuilder private func rows(_ voice: VoiceStatus) -> some View {
-        let here = voice.here
-        let run = model.voiceDownloadRun
-        if let display = RunDisplay.of(run), run.result == nil {
-            StreamRunView(groups: [RunStepGroup(steps: RunSteps.steps(RunSteps.voiceDownload, reached: run.lastStep,
-                                                                      stage: RunSteps.stage(run.phase)))],
-                          display: display, cancel: { run.cancel() }, failureTitle: ModelsWording.downloadFailed,
-                          paths: model.status.value?.paths) {
-                Button("Dismiss") { run.dismiss() }
-                Button("Try Again") { model.downloadVoiceModels() }
-            }
-        } else {
-            // Not beside a voice setup, which fetches them too — nor one waiting on its model server.
-            downloadRow(here, settingUp: !model.canDownloadVoiceModels)
-        }
+        // Not beside a voice setup, which fetches them too — nor one waiting on its model server.
+        // A download under way shows in the tab's footer.
+        downloadRow(voice.here, settingUp: !model.canDownloadVoiceModels)
     }
 
     private func downloadRow(_ here: HereVoice, settingUp: Bool) -> some View {

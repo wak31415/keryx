@@ -5,8 +5,10 @@ import SwiftUI
 /// (OpenAI Realtime) or Local (a voice server on this Mac, or on another computer) — and
 /// everything each needs, this Mac's speech models and voice LLM server included; then the
 /// tab's advanced settings. What is picked is what is in use: Cloud is saved the moment it is
-/// picked; a local way, which has a server to start or check first, ends its section with
-/// an Apply bar saying what Apply does, and until it has worked the one in use stays so.
+/// picked; a local way, which has a server to start or check first, waits for the footer's
+/// Apply, which says what it does and then shows its steps, and until it has worked the one
+/// in use stays so. What it applies is the model's (`AppModel.voiceApply`), so leaving the
+/// tab and coming back shows it still.
 /// Once one is saved, the banner at the top offers the restart that loads it.
 public struct VoiceView: View {
     /// The settings this view edits in place: every key setting of the Voice tab.
@@ -52,18 +54,17 @@ public struct VoiceView: View {
     }
 
     @Environment(AppModel.self) private var model
-    /// The way picked on screen; `nil` until the owner picks one, which shows the one in use.
+    /// The way picked on screen; `nil` until the owner picks one, which shows the one being
+    /// applied, else the one in use.
     @State private var picked: VoiceMode?
-    /// Cloud, picked, is being saved.
-    @State private var savingCloud = false
     @State private var cloudFailure: KeryxError?
-    private let server: ServerSection.Start
+    /// This Mac's choices and a server elsewhere's, held here until Apply.
+    @State private var here: HereDraft
+    @State private var server: ServerDraft
     /// Whether the Advanced disclosure starts open (the catalog's).
     private let advancedOpen: Bool
     /// The voice LLM's source picked when the screen appears (the catalog's).
     private let llm: VoiceLLMSource?
-    /// The Kokoro voice picked on This Mac when the screen appears (the catalog's).
-    private let kokoro: String?
 
     public init() {
         self.init(mode: nil)
@@ -75,16 +76,16 @@ public struct VoiceView: View {
     package init(mode: VoiceMode? = nil, server: ServerSection.Start = .init(), advancedOpen: Bool = false,
                  llm: VoiceLLMSource? = nil, kokoro: String? = nil) {
         _picked = State(initialValue: mode)
-        self.server = server
+        _here = State(initialValue: HereDraft(kokoro: kokoro))
+        _server = State(initialValue: ServerDraft(server))
         self.advancedOpen = advancedOpen
         self.llm = llm
-        self.kokoro = kokoro
     }
 
     public var body: some View {
         StateView(model.voice, section: "Voice", retry: { Task { await model.refresh(.voice) } }) { voice in
             let inUse = voice.kind ?? .openai
-            let chosen = picked ?? inUse
+            let chosen = picked ?? model.voiceApply?.mode ?? inUse
             ScrollViewReader { proxy in
                 Form {
                     if model.configNeedsRestart {
@@ -104,21 +105,25 @@ public struct VoiceView: View {
                     ModeSection(voice: voice, chosen: Binding { chosen } set: { pick($0, voice: voice) })
                     switch chosen {
                     case .openai:
-                        OpenAISection(voice: voice, pending: inUse != .openai, saving: savingCloud,
-                                      failure: cloudFailure, apply: useCloud, revert: revert)
+                        OpenAISection(voice: voice)
                     case .here:
-                        HereSection(voice: voice, llmPicked: llm, kokoroPicked: kokoro, revert: revert)
+                        HereSection(voice: voice, draft: here, llmPicked: llm)
                         VoiceModelsSection()
                         if let report = model.models.value {
                             VoiceLLMServerSection(report: report)
                         }
                     case .server:
-                        ServerSection(voice: voice, start: server, revert: revert)
+                        ServerSection(voice: voice, draft: server)
                     }
                     ScreenAdvancedSection(tab: .voice, open: advancedOpen)
                 }
                 .formStyle(.grouped)
                 .scrollsToFocus(proxy)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let footer = footer(voice, chosen: chosen, inUse: inUse) {
+                        ApplyFooter(content: footer, paths: model.status.value?.paths)
+                    }
+                }
                 // Asked for one of this Mac's voice sections: This Mac, scrolled to it.
                 .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
                     guard let anchor, ModelsAnchor.voice.contains(anchor) else { return }
@@ -156,7 +161,7 @@ public struct VoiceView: View {
     }
 
     /// A way picked in the control: Cloud is saved at once, when it has a key to use; a local
-    /// way waits for its section's Apply.
+    /// way waits for Apply.
     private func pick(_ mode: VoiceMode, voice: VoiceStatus) {
         picked = mode
         cloudFailure = nil
@@ -164,19 +169,36 @@ public struct VoiceView: View {
     }
 
     private func useCloud() {
-        guard !savingCloud else { return }
-        savingCloud = true
+        guard model.voiceApply?.running != true else { return }
         cloudFailure = nil
-        Task {
-            cloudFailure = await model.useVoiceOpenAI()
-            savingCloud = false
-        }
+        Task { cloudFailure = await model.useVoiceOpenAI() }
     }
 
-    /// Revert: the way in use, shown again.
+    /// Revert: the way in use, shown again, with what it holds.
     private func revert() {
         picked = nil
         cloudFailure = nil
+        here.revert(model)
+        server.revert()
+    }
+
+    /// The footer for the way shown: what Apply would do, the steps while it applies, or
+    /// why it didn't work; `nil` when nothing is to apply.
+    private func footer(_ voice: VoiceStatus, chosen: VoiceMode, inUse: VoiceMode) -> FooterContent? {
+        switch chosen {
+        case .openai:
+            if model.voiceApply?.mode == .openai { return Footers.saving("Switch to OpenAI Realtime") }
+            guard inUse != .openai else { return nil }
+            let pending = Footers.pending(VoiceWording.applyCloud(keySet: voice.openaiKeySet),
+                                          canApply: voice.openaiKeySet, revert: revert, apply: useCloud)
+            guard let cloudFailure else { return pending }
+            return Footers.failed(VoiceWording.errorText(cloudFailure, operation: "OpenAI Realtime wasn't chosen.",
+                                                         titles: Wording.titles(model.config.value)), from: pending)
+        case .here:
+            return here.footer(model, voice: voice, revert: revert)
+        case .server:
+            return server.footer(model, voice: voice, revert: revert)
+        }
     }
 }
 
@@ -187,6 +209,9 @@ private struct ModeSection: View {
     @Binding var chosen: VoiceMode
 
     @Environment(AppModel.self) private var model
+
+    /// While a choice is applied, it is the one shown.
+    private var applying: Bool { model.voiceApply?.running == true }
 
     var body: some View {
         Section {
@@ -199,6 +224,7 @@ private struct ModeSection: View {
                 Text("Runs in")
             }
             .pickerStyle(.segmented)
+            .disabled(applying)
             if chosen.isLocal {
                 Picker(selection: $chosen) {
                     ForEach([VoiceMode.here, .server]) { mode in
@@ -208,6 +234,7 @@ private struct ModeSection: View {
                     Text("Runs on")
                 }
                 .pickerStyle(.radioGroup)
+                .disabled(applying)
             }
             PipelineRow(voice: voice, mode: chosen)
         } header: {
@@ -249,15 +276,10 @@ private struct PipelineRow: View {
 
 // MARK: - OpenAI Realtime
 
-/// OpenAI Realtime's rows; while it is shown and not in use (`pending`: picked before it had a
-/// key, or shown for one of its settings), the Apply bar that saves it.
+/// OpenAI Realtime's rows; while it is shown and not in use (picked before it had a key, or
+/// shown for one of its settings), the footer's Apply saves it.
 private struct OpenAISection: View {
     let voice: VoiceStatus
-    let pending: Bool
-    let saving: Bool
-    let failure: KeryxError?
-    let apply: () -> Void
-    let revert: () -> Void
 
     @Environment(AppModel.self) private var model
     @State private var editingKey = false
@@ -284,15 +306,6 @@ private struct OpenAISection: View {
                            current: setting("OPENAI_VOICE").flatMap { $0.isEmpty ? nil : $0 } ?? voice.voice) {
                 await model.refresh(.voice)
             }
-            if pending {
-                ApplyBar(sentence: VoiceWording.applyCloud(keySet: voice.openaiKeySet), canApply: voice.openaiKeySet,
-                         working: saving ? "Saving…" : nil,
-                         failure: failure.map {
-                             VoiceWording.errorText($0, operation: "OpenAI Realtime wasn't chosen.",
-                                                    titles: Wording.titles(model.config.value))
-                         },
-                         revert: revert, apply: apply)
-            }
         }
         .sheet(isPresented: $editingKey, onDismiss: { Task { await model.refresh(.voice) } }) {
             SecretSheet(key: "OPENAI_API_KEY", title: "OpenAI API key", replacing: voice.openaiKeySet)
@@ -308,51 +321,30 @@ private struct OpenAISection: View {
 // MARK: - This Mac
 
 /// This Mac's rows: the voice server, the speech models, the voice LLM and Kokoro's voice.
-/// Each is a choice held here until Apply, which writes the speech models and the voice,
-/// changes the voice LLM and sets up (or restarts) the voice server on them
+/// Each is a choice held in `draft` until the footer's Apply, which writes the speech models
+/// and the voice, changes the voice LLM and sets up (or restarts) the voice server on them
 /// (`AppModel.applyVoiceHere`); until then the voice in use stays as it is.
 private struct HereSection: View {
     let voice: VoiceStatus
-    /// The voice LLM's source picked when it appears (the catalog's); `nil`: the one in use.
+    @Bindable var draft: HereDraft
+    /// The voice LLM's source picked when it appears (the catalog's); `nil`: the one being
+    /// applied, else the one in use.
     var llmPicked: VoiceLLMSource?
-    let revert: () -> Void
 
     @Environment(AppModel.self) private var model
-    /// The speech models and Kokoro voice picked here; `nil`: the one set.
-    @State private var stt: String?
-    @State private var tts: String?
-    @State private var kokoro: String?
-
-    /// `kokoroPicked`: the Kokoro voice picked when it appears (the catalog's).
-    init(voice: VoiceStatus, llmPicked: VoiceLLMSource?, kokoroPicked: String?, revert: @escaping () -> Void) {
-        self.voice = voice
-        self.llmPicked = llmPicked
-        self.revert = revert
-        _kokoro = State(initialValue: kokoroPicked)
-    }
-    /// The voice LLM as picked in its rows.
-    @State private var llm = VoiceLLMPending()
-    /// Bumped by Revert and a finished Apply: the voice LLM's rows show the one in use again.
-    @State private var revision = 0
-    @State private var applying = false
-    @State private var failure: KeryxError?
-    /// Restart Voice Server is reading the models before it decides what to start.
-    @State private var reading = false
 
     var body: some View {
         let here = voice.here
         let setup = model.voiceSetup
-        let report = model.models.value
         let showing = ThisMacProgress.showing(model)
+        let applying = HereDraft.applying(model)
         // The model server starting on its own (Agents › Local's), not as this setup's part.
-        let serverElsewhere = model.modelServerRun.isBusy && !showing
+        let serverElsewhere = model.modelServerRun.isBusy && !showing && applying == nil
         let downloading = model.voiceDownloadRun.isBusy
-        let busy = setup.isBusy || model.modelServerRun.isBusy
-        let running = busy || model.voiceLLMRun.isBusy
-        let pending = voice.kind != .here || !changes(here).isEmpty || llm.changed
+        let busy = setup.isBusy || model.modelServerRun.isBusy || applying?.running == true
         Section {
             if voice.needsLocalModel, !showing {
-                needsModel(report)
+                needsModel(model.models.value)
             }
             LabeledContent {
                 HStack(spacing: 6) {
@@ -366,20 +358,18 @@ private struct HereSection: View {
                 Text(VoiceWording.hereCaption(here))
             }
             menuRow("VOICE_SERVER_STT", title: "Speech to text", subtitle: "Transcribes the caller",
-                    value: stt ?? here.stt) { stt = $0 }
+                    value: draft.value("VOICE_SERVER_STT", set: here.stt, model: model)) { draft.stt = $0 }
                 .disabled(busy || downloading)
-            VoiceLLMRows(voice: voice, report: report, picked: llmPicked, pending: $llm, revision: revision)
+            VoiceLLMRows(voice: voice, report: model.models.value,
+                         picked: llmPicked ?? applying?.llm.map(VoiceLLMWording.source), applying: applying?.llm,
+                         pending: $draft.llm, revision: draft.revision)
                 .disabled(busy)
             menuRow("VOICE_SERVER_TTS", title: "Text to speech", subtitle: VoiceWording.speechState(here),
-                    value: tts ?? here.tts) { tts = $0 }
+                    value: draft.value("VOICE_SERVER_TTS", set: here.tts, model: model)) { draft.tts = $0 }
                 .disabled(busy || downloading)
-            menuRow("VOICE_SERVER_VOICE", title: "Kokoro voice", value: kokoro ?? here.voice) { kokoro = $0 }
+            menuRow("VOICE_SERVER_VOICE", title: "Kokoro voice",
+                    value: draft.value("VOICE_SERVER_VOICE", set: here.voice, model: model)) { draft.kokoro = $0 }
                 .disabled(busy)
-            if showing {
-                ThisMacProgress(again: { startServer, runtime in
-                    apply(startServer: startServer, runtime: runtime, setUp: true)
-                })
-            }
             if serverElsewhere {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -388,29 +378,16 @@ private struct HereSection: View {
                     Button("Show Model Server") { model.show(inModels: ModelsAnchor.modelServer) }
                 }
             }
-            if pending {
-                // While a run shows its steps, they are what to watch; the bar comes back when it ends.
-                if !running {
-                    let blocked = blocked(downloading: downloading)
-                    ApplyBar(sentence: blocked ?? VoiceWording.applyHere(plan(here, report: report)),
-                             canApply: blocked == nil && !running && !serverElsewhere,
-                             working: applying ? "Applying…" : nil,
-                             failure: failure.map {
-                                 VoiceWording.errorText($0, operation: VoiceWording.setupFailed + ".",
-                                                        titles: Wording.titles(model.config.value))
-                             },
-                             revert: revertAll, apply: { apply() })
-                }
-            } else if !busy, !ThisMacProgress.failed(model), !ThisMacProgress.finished(model) {
+            if !draft.pending(voice, model: model), !busy, !ThisMacProgress.failed(model) {
                 // In use as it is: the server can still be started again.
                 HStack(spacing: 8) {
-                    if reading {
+                    if draft.reading {
                         ProgressView().controlSize(.small)
                         Text("Checking the model server…").foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Restart Voice Server", action: restart)
-                        .disabled(voice.needsLocalModel || voice.needsVoiceLLM || downloading || reading
+                    Button("Restart Voice Server") { draft.restart(model, voice: voice) }
+                        .disabled(voice.needsLocalModel || voice.needsVoiceLLM || downloading || draft.reading
                                   || model.voiceLLMBusy)
                 }
             }
@@ -448,7 +425,7 @@ private struct HereSection: View {
         }
     }
 
-    /// A choice of one of a setting's options, held here until Apply.
+    /// A choice of one of a setting's options, held until Apply.
     private func menuRow(_ key: String, title: String, subtitle: String? = nil, value: String,
                          choose: @escaping (String) -> Void) -> some View {
         LabeledContent {
@@ -458,36 +435,6 @@ private struct HereSection: View {
             if let subtitle { Text(subtitle) }
             if let detail = OptionWording.detail(of: value, in: model.options[key]?.value) { Text(detail) }
         }
-    }
-
-    /// The speech models and the voice picked that are not the ones set.
-    private func changes(_ here: HereVoice) -> [String: String] {
-        var changed: [String: String] = [:]
-        if let stt, stt != here.stt { changed["VOICE_SERVER_STT"] = stt }
-        if let tts, tts != here.tts { changed["VOICE_SERVER_TTS"] = tts }
-        if let kokoro, kokoro != here.voice { changed["VOICE_SERVER_VOICE"] = kokoro }
-        return changed
-    }
-
-    private func plan(_ here: HereVoice, report: ModelsReport?) -> VoiceWording.HereApply {
-        VoiceWording.herePlan(voice: voice, report: report, stt: stt ?? here.stt, tts: tts ?? here.tts,
-                              kokoro: kokoro ?? here.voice, llm: llm.changed ? llm.choice : nil,
-                              options: model.options.compactMapValues(\.value))
-    }
-
-    /// Why Apply can't run yet, as a sentence; `nil` when it can.
-    private func blocked(downloading: Bool) -> String? {
-        if let reason = llm.blocked { return reason }
-        // A model of its own, or one elsewhere, is words enough without the agent's.
-        let ownWords: Bool = switch llm.choice {
-        case .here?, .remote?: llm.changed
-        default: false
-        }
-        if voice.needsLocalModel, !ownWords { return VoiceWording.needsModelTitle + "." }
-        if voice.needsVoiceLLM, !llm.changed { return VoiceLLMWording.needsVoiceLLMTitle + "." }
-        if downloading { return VoiceWording.speechDownloading + "." }
-        if model.voiceLLMBusy, !applying { return VoiceWording.voiceLLMChanging + "." }
-        return nil
     }
 
     /// No local model at all: what to do about it, and the way to the one to choose.
@@ -504,60 +451,12 @@ private struct HereSection: View {
             }
         }
     }
-
-    /// Restart Voice Server: the models read again first, so whether the model server
-    /// starts first is decided on what is so now.
-    private func restart() {
-        reading = true
-        Task {
-            await model.refresh(.models)
-            reading = false
-            apply(setUp: true)
-        }
-    }
-
-    /// Apply: what is picked written, changed and started, in that order. `setUp` sets up the
-    /// voice server even when nothing else asks it to (Restart Voice Server, Try Again).
-    private func apply(startServer: Bool? = nil, runtime: String? = nil, setUp: Bool = false) {
-        guard !applying else { return }
-        let here = voice.here
-        let settings = changes(here)
-        let previous = ["VOICE_SERVER_STT": here.stt, "VOICE_SERVER_TTS": here.tts, "VOICE_SERVER_VOICE": here.voice]
-        let choice = llm.changed ? llm.choice : nil
-        let starts = setUp || voice.kind != .here || !here.reachable
-        applying = true
-        failure = nil
-        Task {
-            let outcome = await model.applyVoiceHere(settings: settings, previous: previous, llm: choice,
-                                                     setUp: starts, startServer: startServer, runtime: runtime)
-            applying = false
-            switch outcome {
-            case .success(true):
-                stt = nil
-                tts = nil
-                kokoro = nil
-                revision += 1
-            case .success(false): break
-            case let .failure(error): failure = error
-            }
-        }
-    }
-
-    /// Revert: every row back to what is in use, and a run that failed put away.
-    private func revertAll() {
-        stt = nil
-        tts = nil
-        kokoro = nil
-        failure = nil
-        revision += 1
-        if ThisMacProgress.failed(model) { model.dismissThisMacSetup() }
-        if model.voiceLLMRun.failure != nil { model.voiceLLMRun.dismiss() }
-        revert()
-    }
 }
 
 // MARK: - A server elsewhere
 
+/// A voice server elsewhere's rows: its address, its key, and what the last check said. What
+/// is typed is `draft`'s until the footer's Apply checks it.
 package struct ServerSection: View {
     /// What the section holds when it first appears.
     package struct Start {
@@ -576,56 +475,39 @@ package struct ServerSection: View {
     }
 
     let voice: VoiceStatus
-    var revert: () -> Void = {}
+    @Bindable var draft: ServerDraft
 
     @Environment(AppModel.self) private var model
-    @State private var address: String
-    /// The key typed in the sheet, until Apply sends it on stdin. Never shown.
-    @State private var key: String?
-    /// Remove Key was chosen: Apply removes the stored key.
-    @State private var clearing = false
     @State private var editingKey = false
-    @State private var checking = false
-    /// The last answer: what was saved, the handshake's problem, the warnings.
-    @State private var answer: VoiceServerResult?
-    @State private var failure: KeryxError?
-
-    init(voice: VoiceStatus, start: Start, revert: @escaping () -> Void = {}) {
-        self.voice = voice
-        self.revert = revert
-        _address = State(initialValue: start.address ?? Self.initialAddress(voice.baseUrl) ?? "")
-        _key = State(initialValue: start.keyTyped ? "preview-key" : nil)
-        _answer = State(initialValue: start.answer)
-        _clearing = State(initialValue: start.clearing)
-    }
 
     package var body: some View {
-        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let checking = ServerDraft.checking(model)
         Section(VoiceWording.title(.server)) {
             LabeledContent {
-                TextField("Address", text: $address, prompt: Text("http://studio.local:8000/v1"))
+                TextField("Address", text: Binding { draft.shownAddress(voice, model: model) } set: { draft.address = $0 },
+                          prompt: Text("http://studio.local:8000/v1"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.leading)
                     .frame(width: 280)
                     .disabled(checking)
-                    .onSubmit { check(keepAnyway: false) }
+                    .onSubmit { draft.check(model, voice: voice, keepAnyway: false) }
             } label: {
                 Text("Address")
                 Text("The voice server's URL")
             }
             LabeledContent {
                 HStack(spacing: 8) {
-                    Text(VoiceWording.serverKeyState(typed: key != nil, clearing: clearing, stored: keySet))
+                    Text(VoiceWording.serverKeyState(typed: draft.key != nil, clearing: draft.clearing, stored: keySet))
                         .foregroundStyle(.secondary)
-                    if clearing {
-                        Button("Keep Key") { clearing = false }
+                    if draft.clearing {
+                        Button("Keep Key") { draft.clearing = false }
                             .disabled(checking)
-                    } else if keySet, key == nil {
-                        Button("Remove Key") { clearing = true }
+                    } else if keySet, draft.key == nil {
+                        Button("Remove Key") { draft.clearing = true }
                             .disabled(checking)
                     }
-                    Button(keySet || key != nil ? "Change Key…" : "Set Key…") { editingKey = true }
+                    Button(keySet || draft.key != nil ? "Change Key…" : "Set Key…") { editingKey = true }
                         .disabled(checking)
                         .accessibilityLabel("Set the Voice Server's API Key")
                 }
@@ -642,7 +524,7 @@ package struct ServerSection: View {
                     }
                 }
             }
-            if let answer {
+            if let answer = draft.answer {
                 ForEach(answer.warnings, id: \.self) { warning in
                     Label {
                         Text(VoiceWording.sentence(Wording.named(warning, titles: Wording.titles(model.config.value))))
@@ -668,7 +550,7 @@ package struct ServerSection: View {
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledContent {
                             // Saving one that did not answer is a click, never the default.
-                            Button("Apply Anyway") { check(keepAnyway: true) }
+                            Button("Apply Anyway") { draft.check(model, voice: voice, keepAnyway: true) }
                                 .disabled(checking)
                         } label: {
                             Label {
@@ -683,26 +565,15 @@ package struct ServerSection: View {
                     }
                 }
             }
-            if voice.kind != .server || trimmed != (voice.baseUrl ?? "") || key != nil || clearing {
-                ApplyBar(sentence: trimmed.isEmpty ? VoiceWording.enterAddress
-                             : VoiceWording.applyServer(address: trimmed,
-                                                        key: VoiceWording.serverKey(typed: key, clearing: clearing)),
-                         canApply: !trimmed.isEmpty, working: checking ? "Checking…" : nil,
-                         failure: failure.map {
-                             VoiceWording.errorText($0, operation: "The voice server wasn't checked.",
-                                                    titles: Wording.titles(model.config.value))
-                         },
-                         revert: revertAll, apply: { check(keepAnyway: false) })
-            }
         }
-        .onChange(of: address) { answer = nil }
+        .onChange(of: draft.address) { draft.answer = nil }
         .sheet(isPresented: $editingKey) {
             SecretSheet(key: "VOICE_API_KEY", title: "Voice server API key", replacing: keySet, typed: "",
                         footnote: VoiceWording.keyFootnote, keep: { typed in
                             // Blank is no key: the stored one (if any) stays.
                             let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-                            key = trimmed.isEmpty ? nil : trimmed
-                            if key != nil { clearing = false }
+                            draft.key = trimmed.isEmpty ? nil : trimmed
+                            if draft.key != nil { draft.clearing = false }
                         })
         }
     }
@@ -729,36 +600,5 @@ package struct ServerSection: View {
     private func details(_ answer: VoiceServerResult) -> String? {
         answer.detail ?? answer.problem.flatMap { AppFacing.isFit($0) ? nil : $0 }
     }
-
-    /// Revert: the address in use, no key typed or removed, and the way in use shown again.
-    private func revertAll() {
-        address = Self.initialAddress(voice.baseUrl) ?? ""
-        key = nil
-        clearing = false
-        answer = nil
-        failure = nil
-        revert()
-    }
-
-    private func check(keepAnyway: Bool) {
-        let url = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty, !checking else { return }
-        checking = true
-        failure = nil
-        Task {
-            let choice = VoiceWording.serverKey(typed: key, clearing: clearing)
-            switch await model.useVoiceServer(url: url, key: choice, keepAnyway: keepAnyway) {
-            case let .success(result):
-                answer = result
-                // Sent (or removed): secrets.toml has it now, and nothing need be held here.
-                if result.saved != nil {
-                    key = nil
-                    clearing = false
-                }
-            case let .failure(error):
-                failure = error
-            }
-            checking = false
-        }
-    }
 }
+

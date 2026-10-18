@@ -78,11 +78,12 @@ import KeryxTestSupport
         #expect(await Waiting.until { model.voiceLLMRun.lastStep == "download" })
         model.voiceLLMRun.cancel()
         #expect(model.voiceLLMRun.phase == .cancelling)
-        guard case let .running(progress)? = RunDisplay.of(model.voiceLLMRun) else {
+        guard case let .running(_, _, stopping)? = Footers.run(model.voiceLLMRun, order: RunSteps.voiceLLMHere,
+                                                                 failureTitle: "", retry: nil)?.phase else {
             Issue.record("not shown as running")
             return
         }
-        #expect(progress.stopping, "Stopping…, its Cancel disabled")
+        #expect(stopping, "Stopping…, its Cancel disabled")
         #expect(model.voiceLLMBusy && !model.canChangeVoiceLLM, "nothing else starts meanwhile")
         #expect(VoiceLLMWording.stopping.hasPrefix("Stopping…"))
     }
@@ -135,25 +136,6 @@ import KeryxTestSupport
                                                            unitInstalled: false)) == nil, "not asked")
         #expect(VoiceLLMWording.sameAddress("https://api.openai.com/v1/", "https://API.openai.com"))
         #expect(!VoiceLLMWording.sameAddress("http://a:1", "http://b:1"))
-    }
-
-    @Test func aChoiceThatWorkedSaysWhereTheWordsComeFromAndWhatBecameOfTheVoice() {
-        let models = PreviewData.models.models
-        let here = VoiceLLMWording.finished(VoiceLLMChosen(source: "here", model: "qwen3.5-4b", url: nil,
-                                                           voiceRestarted: true, voiceRestartNeeded: false),
-                                            models: models)
-        #expect(here.title == "The voice now uses Qwen3.5 4B on this Mac")
-        #expect(here.subtitle == "The voice server restarted with it.")
-        let shared = VoiceLLMWording.finished(VoiceLLMChosen(source: "shared", model: nil, url: nil,
-                                                             voiceRestarted: false, voiceRestartNeeded: true),
-                                              models: models)
-        #expect(shared.title == "The voice now uses the local agent's model")
-        #expect(shared.subtitle == "The voice server uses it from its next start.")
-        let remote = VoiceLLMWording.finished(VoiceLLMChosen(source: "remote", model: "gpt-5-mini",
-                                                             url: "https://api.openai.com/v1", voiceRestarted: false,
-                                                             voiceRestartNeeded: false), models: models)
-        #expect(remote.title == "The voice now uses gpt-5-mini at api.openai.com")
-        #expect(remote.subtitle == nil)
     }
 
     // MARK: - Refusals as guidance

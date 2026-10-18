@@ -39,7 +39,8 @@ struct VoiceLLMRows: View {
     /// app's own preferences, as the rows appear.
     @State private var draftsRead = false
 
-    init(voice: VoiceStatus, report: ModelsReport?, picked: VoiceLLMSource? = nil,
+    /// `applying`: the choice an Apply under way (or failed) is making, which the rows show.
+    init(voice: VoiceStatus, report: ModelsReport?, picked: VoiceLLMSource? = nil, applying: VoiceLLMChoice? = nil,
          pending: Binding<VoiceLLMPending> = .constant(.init()), revision: Int = 0) {
         self.voice = voice
         self.report = report
@@ -47,8 +48,19 @@ struct VoiceLLMRows: View {
         self.revision = revision
         _picked = State(initialValue: picked)
         let remote = voice.llmSource == .remote ? voice.llm : nil
-        _address = State(initialValue: remote?.url ?? "")
-        _remoteModel = State(initialValue: remote?.model ?? "")
+        switch applying {
+        case let .here(name)?:
+            _hereModel = State(initialValue: name)
+            _address = State(initialValue: remote?.url ?? "")
+            _remoteModel = State(initialValue: remote?.model ?? "")
+        case let .remote(url, name, _)?:
+            _address = State(initialValue: url)
+            _remoteModel = State(initialValue: name)
+            _draftsRead = State(initialValue: true)
+        case .shared?, nil:
+            _address = State(initialValue: remote?.url ?? "")
+            _remoteModel = State(initialValue: remote?.model ?? "")
+        }
     }
 
     var body: some View {
@@ -73,16 +85,6 @@ struct VoiceLLMRows: View {
         .onAppear { readDrafts() }
         .onChange(of: picking(chosen), initial: true) { _, now in pending = now }
         .onChange(of: revision) { revert() }
-        switch chosen {
-        case .shared: sharedRows
-        case .here: hereRows
-        case .remote: remoteRows
-        }
-        Group {
-            if let display = RunDisplay.of(run, finished: { VoiceLLMWording.finished($0, models: report?.models) }) {
-                progress(run, display: display)
-            }
-        }
         // Saved: secrets.toml has the key now, and nothing need be held here — nor a draft
         // of what is now in use.
         .onChange(of: run.result) { _, done in
@@ -91,6 +93,11 @@ struct VoiceLLMRows: View {
                 clearing = false
                 if done?.source == VoiceLLMSource.remote.rawValue { model.keepVoiceLLMDraft(address: "", model: "") }
             }
+        }
+        switch chosen {
+        case .shared: sharedRows
+        case .here: hereRows
+        case .remote: remoteRows
         }
     }
 
@@ -302,33 +309,6 @@ struct VoiceLLMRows: View {
         if let kept = draft.model { remoteModel = kept }
     }
 
-    // MARK: - Under way
-
-    /// The change's steps, and how it ended; trying again is the section's Apply.
-    @ViewBuilder private func progress(_ run: StreamRun<VoiceLLMChosen>, display: RunDisplay) -> some View {
-        let lastChoice = model.voiceLLMChoice
-        if case let .failed(failure)? = run.phase, let refusal = LocalRefusal.of(failure) {
-            RunGuidanceRow(title: VoiceLLMWording.guidanceTitle(refusal, assistant: assistant),
-                           message: VoiceLLMWording.guidanceDetail(refusal)) {
-                Button("Dismiss") { run.dismiss() }
-            }
-        } else {
-            let order = RunSteps.voiceLLM(lastChoice.map(VoiceLLMWording.source) ?? voice.llmSource,
-                                          seen: run.seenSteps)
-            StreamRunView(groups: [RunStepGroup(steps: RunSteps.steps(order, reached: run.lastStep,
-                                                                      stage: RunSteps.stage(run.phase)))],
-                          display: display, cancel: { run.cancel() },
-                          failureTitle: VoiceLLMWording.failed, paths: model.status.value?.paths,
-                          again: ("Dismiss", { run.dismiss() })) {
-                Button("Dismiss") { run.dismiss() }
-            }
-        }
-    }
-
-    private var assistant: String? {
-        Wording.assistant(model.status.value) ?? (voice.assistant.isEmpty ? nil : voice.assistant)
-    }
-
     private func title(_ name: String) -> String {
         report?.models.first { $0.name == name }?.title ?? name
     }
@@ -432,22 +412,6 @@ struct VoiceLLMRows: View {
         case .here: .here
         case .remote: .remote
         }
-    }
-
-    /// The row that says it worked: where the words come from now, and what became of the
-    /// voice server here.
-    static func finished(_ done: VoiceLLMChosen, models: [CatalogModel]?) -> (title: String, subtitle: String?) {
-        let name = done.model.map { model in models?.first { $0.name == model }?.title ?? model }
-        let title: String
-        switch VoiceLLMSource(rawValue: done.source) {
-        case .shared?: title = "The voice now uses the local agent's model"
-        case .here?: title = "The voice now uses \(name ?? "its own model") on this Mac"
-        case .remote?: title = "The voice now uses \(name ?? "a model") at \(done.url.map(VoiceWording.address) ?? "its server")"
-        case nil: title = "The voice LLM was saved"
-        }
-        if done.voiceRestarted { return (title, "The voice server restarted with it.") }
-        if done.voiceRestartNeeded { return (title, "The voice server uses it from its next start.") }
-        return (title, nil)
     }
 
     static let failed = "The voice LLM wasn't changed"

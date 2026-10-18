@@ -147,7 +147,7 @@ extension ScreenCatalog {
                 }())
             },
             // The selection is the setting: Claude in use, as the tab opens; Local picked with
-            // its model server to start (the Apply bar), and Apply under way; and the local
+            // its model server to start (the footer's Apply), and Apply under way; and the local
             // agent in use with another model picked, which restarts the server.
             Entry("agents-cloud", size: screen) {
                 AgentsView().environment(AppModel.preview())
