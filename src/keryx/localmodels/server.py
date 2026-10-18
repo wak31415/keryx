@@ -277,10 +277,16 @@ def start(
     if told.held is not None:
         message, detail, log = told.held
         if previous is not None and save(_values(previous)):
-            back = serve_here(settings.model_copy(update={"agent_server_model": previous.key}),
-                              _Held(report), run_script=probes.run_script,
-                              wait_for_server=probes.wait_for_server, root=root,
-                              platform=platform)
+            try:
+                back = serve_here(
+                    settings.model_copy(update={"agent_server_model": previous.key}),
+                    _Held(report), run_script=probes.run_script,
+                    wait_for_server=probes.wait_for_server, root=root, platform=platform)
+            except BaseException:  # the settings point at it again: its unit stays
+                with suppress(Exception):
+                    voice.reinstall_unit("--llm", probes.run_script, root=root,
+                                         platform=platform)
+                raise
             message += (f" The model it had, {previous.title}, "
                         f"{'is running again' if back else 'did not come back either'}.")
         report.error(message, detail=detail, log=log)

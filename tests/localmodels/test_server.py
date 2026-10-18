@@ -750,3 +750,17 @@ def test_a_cancel_over_a_working_model_puts_it_back_and_stays_a_cancel(chosen, t
     assert log.of("script")[-1] == ([script, "--llm"],)
     assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}
     assert not endings(log)
+
+
+def test_a_cancel_while_the_old_model_loads_again_leaves_its_unit(chosen, tmp_path):
+    """The settings point at the old model again: its unit stays, never removed."""
+    log, saved = Run(), {}
+    _old_model_on_disk(chosen)
+
+    with pytest.raises(KeyboardInterrupt):
+        start(chosen, _switching(log, waits=["no answer", KeyboardInterrupt()]), log, tmp_path,
+              saved=saved)
+
+    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    assert log.of("script")[-1] == ([script, "--llm"],)
+    assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}
