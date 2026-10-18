@@ -3,7 +3,7 @@
 from keryx.agents.base import RunResult
 from keryx.config.store import ConfigStore
 from keryx.endpoints import Probe
-from keryx.localmodels import voice
+from keryx.localmodels import server, voice
 from keryx.localmodels.catalog import VOICES, by_key
 from keryx.localmodels.download import DownloadError, model_path
 from keryx.localmodels.hardware import Hardware
@@ -20,6 +20,7 @@ def scripts(world) -> list[list[str]]:
 
 
 def test_a_model_on_this_machine_is_downloaded_served_and_tried(make_ctx, world):
+    world.serving = CODER.key  # the server names the model, as `keryx models start` checks
     ctx = make_ctx([
         ("local agent's model run", "here"),
         ("voice on a call", "openai"),
@@ -90,7 +91,7 @@ def test_a_download_that_fails_says_so_and_saves_nothing(make_ctx, world):
 
 def test_the_voice_on_the_same_gpu_keeps_room_for_itself(make_ctx, world):
     world.machine = Hardware("cuda", "RTX 4090", 27.0, 64)
-    world.s2s = "/bin/s2s"
+    world.s2s, world.serving = "/bin/s2s", "qwen3.8-27b"
     ctx = make_ctx([("model run", "here"), ("voice on a call", "here"),
                     ("Which model?", DEFAULT), ("do the work", False), ("Which voice?", DEFAULT)])
 
@@ -495,3 +496,43 @@ def test_no_local_agent_when_there_is_none_changes_nothing(make_ctx, world):
     local_models.run_section(ctx)
 
     assert ConfigStore().stored() == {} and world.calls == []
+
+
+# --- a model server already here: the same guarded switch as `keryx models start` ----------
+
+OLD = by_key("gpt-oss-20b")
+#: The agent's model already served here, as `keryx models use` and `start` leave it.
+SERVED_HERE = {"AGENT_SERVER_MODEL": OLD.key, "LOCAL_AGENT_MODEL": OLD.key,
+               "LOCAL_AGENT_BASE_URL": "http://127.0.0.1:8090/v1"}
+
+
+def test_the_model_server_is_not_restarted_over_a_live_call_on_its_voice(make_ctx, world):
+    ConfigStore().set({**SERVED_HERE, "VOICE_BASE_URL": "http://127.0.0.1:8765/v1"})
+    world.live = 1
+    ctx = make_ctx([("model run", "here"), ("voice on a call", "keep"),
+                    ("Which model?", "qwen3.5-4b")])
+
+    local_models.run_section(ctx)
+
+    assert ctx.ui.lines("error") == [server.LIVE_CALL]
+    assert scripts(world) == [] and ctx.refresh().agent_server_model == OLD.key
+
+
+def test_a_new_model_that_fails_puts_the_working_one_back(make_ctx, world):
+    ConfigStore().set(SERVED_HERE)
+    path = model_path(make_ctx().settings.cache_dir, OLD)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as out:
+        out.truncate(OLD.size)
+    world.units, world.serving = {"llm"}, OLD.key  # the new one never takes over
+    ctx = make_ctx([("model run", "here"), ("voice on a call", "openai"),
+                    ("Which model?", "qwen3.5-4b")])
+
+    local_models.run_section(ctx)
+
+    assert [argv[1:] for argv in scripts(world)] == [["--llm"], ["--llm", "--uninstall"],
+                                                     ["--llm"]]
+    settings = ctx.refresh()
+    assert settings.agent_server_model == OLD.key and settings.local_agent_model == OLD.key
+    assert ctx.ui.lines("error")[-1].endswith(f"The model it had, {OLD.title}, is running "
+                                              "again.")

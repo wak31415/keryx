@@ -227,9 +227,7 @@ def start(
     names the chosen model. `save` (Ollama's only) stores values and says why it could not.
     """
     platform = platform or voice.PLATFORM
-    # A voice here that shares this server loses its words while it restarts.
-    if settings.voice_llm == "shared" and voice.busy_with_calls(
-            settings, probes.live_calls, report, LIVE_CALL):
+    if busy(settings, probes, report):
         return FAILED
     if runtime == OLLAMA:
         return _start_ollama(settings, probes, report, save=save, root=root, platform=platform)
@@ -248,8 +246,38 @@ def start(
         return REFUSED
     if not have_llama(settings, probes, report, platform=platform):
         return FAILED
+    served = switch(settings, probes, report, alias=alias,
+                    previous=serving_before(settings, probes, alias), save=save, root=root,
+                    platform=platform)
+    if served is None:
+        return FAILED
+    report.done(endpoint(settings).base_url, served)
+    return OK
+
+
+def busy(settings: Settings, probes: Probes, report: Report) -> bool:
+    """Whether a call is live on a voice here that shares this server, which loses its words
+    while it restarts: told to `report` (`voice.busy_with_calls`)."""
+    return settings.voice_llm == "shared" and voice.busy_with_calls(
+        settings, probes.live_calls, report, LIVE_CALL)
+
+
+def switch(
+    settings: Settings,
+    probes: Probes,
+    report: Report,
+    *,
+    alias: str,
+    previous: ModelEntry | None,
+    save: Callable[[dict[str, Any]], bool],
+    root: Path,
+    platform: str | None = None,
+) -> str | None:
+    """Serve `AGENT_SERVER_MODEL`, saved already, and check it is served as `alias`; the
+    model served, or None once the report has been told why not. `previous`
+    (`serving_before`, asked before the save) is put back on failure, started again and
+    said, and on a Cancel its settings and unit go back together, not waited for."""
     here = endpoint(settings)
-    previous = _serving_before(settings, probes, alias)
     told = _Held(report)
     served: str | None = None
     # The unit guarded from its install to the check, with no moment between unguarded.
@@ -274,29 +302,27 @@ def start(
             "and its service could not be removed")
         told.error(f"The model server serves {served or 'no model it names'}, not {alias}, "
                    f"{gone}.", detail=f"{here.base_url}; {removed}", log=log_path(settings))
-    if told.held is not None:
-        message, detail, log = told.held
-        if previous is not None and save(_values(previous)):
-            try:
-                back = serve_here(
-                    settings.model_copy(update={"agent_server_model": previous.key}),
-                    _Held(report), run_script=probes.run_script,
-                    wait_for_server=probes.wait_for_server, root=root, platform=platform)
-            except BaseException:  # the settings point at it again: its unit stays
-                with suppress(Exception):
-                    voice.reinstall_unit("--llm", probes.run_script, root=root,
-                                         platform=platform)
-                raise
-            message += (f" The model it had, {previous.title}, "
-                        f"{'is running again' if back else 'did not come back either'}.")
-        report.error(message, detail=detail, log=log)
-        return FAILED
-    assert served is not None
-    report.done(here.base_url, served)
-    return OK
+    if told.held is None:
+        return served
+    message, detail, log = told.held
+    if previous is not None and save(_values(previous)):
+        try:
+            back = serve_here(
+                settings.model_copy(update={"agent_server_model": previous.key}),
+                _Held(report), run_script=probes.run_script,
+                wait_for_server=probes.wait_for_server, root=root, platform=platform)
+        except BaseException:  # the settings point at it again: its unit stays
+            with suppress(Exception):
+                voice.reinstall_unit("--llm", probes.run_script, root=root,
+                                     platform=platform)
+            raise
+        message += (f" The model it had, {previous.title}, "
+                    f"{'is running again' if back else 'did not come back either'}.")
+    report.error(message, detail=detail, log=log)
+    return None
 
 
-def _serving_before(settings: Settings, probes: Probes, alias: str) -> ModelEntry | None:
+def serving_before(settings: Settings, probes: Probes, alias: str) -> ModelEntry | None:
     """The catalog model the model server's unit serves now, on disk, when it is not `alias`:
     the one a failed switch puts back. shortcut: a GGUF of the owner's own is known only by
     the name it serves, so it is not put back; upgrade if switching from one is common."""

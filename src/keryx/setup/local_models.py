@@ -125,6 +125,10 @@ def _agent_here(ctx: SetupContext, machine: Hardware, *, voice_here: bool) -> No
                              allow_file=runtime == "llama")
     if entry is None and own is None:
         return
+    # A voice here that shares the model server would lose its words mid-call.
+    if server.busy(settings, ctx.probes, _Told(ctx)):
+        return
+    previous = None
     if runtime == "ollama":
         assert entry is not None
         ui.note(f"Pulling {entry.title} into Ollama ({entry.size_gb} GB).")
@@ -141,15 +145,15 @@ def _agent_here(ctx: SetupContext, machine: Hardware, *, voice_here: bool) -> No
             assert own is not None
             model, alias = own, own.rsplit("/", 1)[-1].removesuffix(".gguf")
         values = llama_values(settings, model, alias, free_port=ctx.probes.free_port)
+        previous = server.serving_before(settings, ctx.probes, alias)  # before it is saved
     llama_before = bool(settings.agent_server_model)
     if not ctx.save(values):
         return
     if runtime == "ollama":
         _retire_llama(ctx, installed=llama_before or ctx.probes.unit_installed("llm"))
     if runtime == "llama":
-        if not server.serve_here(ctx.settings, _Told(ctx), run_script=ctx.probes.run_script,
-                                 wait_for_server=ctx.probes.wait_for_server, root=repo_root(),
-                                 platform=sys.platform):
+        if server.switch(ctx.settings, ctx.probes, _Told(ctx), alias=alias, previous=previous,
+                         save=ctx.save, root=repo_root(), platform=sys.platform) is None:
             return
         ui.success("the model server is running")
     _use_local(ctx)

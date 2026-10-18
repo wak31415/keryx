@@ -222,7 +222,7 @@ def test_choosing_the_agents_model_again_retires_the_voices_own(make_ctx, world)
 def test_the_voices_own_model_is_kept_free_when_the_agents_is_chosen(make_ctx, world):
     ConfigStore().set({"VOICE_LLM": "here", "VOICE_LLM_MODEL": NINE.key})
     world.machine = Hardware("metal", "Apple silicon", 0, 48)  # 36: 25 + 9 + 3 = 37
-    world.s2s = "/bin/s2s"
+    world.s2s, world.serving = "/bin/s2s", "qwen3.8-27b"
     ctx = make_ctx([("model run", "here"), ("voice on a call", "here"),
                     ("Which model?", DEFAULT), ("do the work", False),
                     (WORDS_QUESTION, "keep"), ("Which voice?", DEFAULT)])
