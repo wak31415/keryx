@@ -521,6 +521,7 @@ package struct ModelsFrame: View {
     private func save(_ state: FrameState, facts: WizardFacts) {
         saving = true
         failure = nil
+        let from = wizard.path
         Task {
             defer { saving = false }
             let choice = ModelsChoice(voice: state.voice, work: state.work, hears: hears, speaks: speaks,
@@ -540,7 +541,7 @@ package struct ModelsFrame: View {
             // starts nothing without a click.
             if wizard.mode == .firstRun { startDownloads(state) }
             await model.refresh(.voice, .models, .doctor)
-            await wizard.moveOn(model)
+            await wizard.moveOn(model, from: from)
         }
     }
 

@@ -86,6 +86,19 @@ import Testing
         _ = try? await write.value
     }
 
+    @Test func theLongestStopIsTheListedChildWithTheLongestGrace() async throws {
+        let registry = ChildRegistry()
+        #expect(registry.longestStop == ChildRegistry.stopBound, "nothing listed: the usual bound")
+        // A run that puts back what it replaced (`CLIClient.putBackGrace`) is given its grace.
+        var request = CommandRequest(executable: "/bin/sh", arguments: ["-c", "sleep 30"], timeout: nil)
+        request.stopGrace = .seconds(30)
+        let write = Task { try await runner(registry).run(request) }
+        #expect(await eventually { registry.count == 1 })
+        #expect(registry.longestStop == .seconds(30) + Child.killWait + .milliseconds(500))
+        _ = await registry.stopAll()
+        _ = try? await write.value
+    }
+
     @Test func withNothingListedStopAllReturnsAtOnce() async {
         #expect(await ChildRegistry().stopAll(within: .seconds(5)) == [])
     }
