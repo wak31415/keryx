@@ -461,20 +461,50 @@ def here(
         if not save({"VOICE_SERVER_VOICE": voice, "VOICE_SERVER_PORT": port}):
             return FAILED
     endpoint = Endpoint.parse(f"http://{HOST}:{port}")
+    # A voice here before this answered once: on failure its settings and unit are put back,
+    # never left removed with the settings still pointing at it.
+    previous = settings if mode(settings) == HERE else None
+    before = {key: getattr(settings, name) if name in settings.model_fields_set else None
+              for key, name in (("VOICE_SERVER_VOICE", "voice_server_voice"),
+                                ("VOICE_SERVER_PORT", "voice_server_port"))}
+
+    def put_back_unchecked() -> None:
+        """The old settings and unit back together, a second Cancel held off between them."""
+        if previous is not None:
+            with suppress(Exception), cancel_held_off():
+                if save(before):
+                    reinstall_unit("--voice", probes.run_script, root=root, platform=platform)
+
     # One guard from the unit to the server answering: no moment between the two — the
     # start step being told included — where a Cancel would leave the unit behind.
-    with removed_if_stopped("--voice", probes.run_script, root=root, platform=platform):
-        if not install_unit_step("--voice", "Installing the voice server's service",
-                                 probes.run_script, report, root=root, platform=platform):
-            return FAILED
-        with report.step("start", "Starting the voice server and waiting for it to answer — "
-                                  "a first start loads its speech models, which takes a "
-                                  "minute"):
-            problem = probes.wait_for_server(endpoint, "realtime", start_s)
+    try:
+        with removed_if_stopped("--voice", probes.run_script, root=root, platform=platform):
+            if not install_unit_step("--voice", "Installing the voice server's service",
+                                     probes.run_script, report, root=root, platform=platform):
+                put_back_unchecked()
+                return FAILED
+            with report.step("start", "Starting the voice server and waiting for it to "
+                                      "answer — a first start loads its speech models, which "
+                                      "takes a minute"):
+                problem = probes.wait_for_server(endpoint, "realtime", start_s)
+    except BaseException:
+        put_back_unchecked()
+        raise
     if problem is not None:
+        if previous is not None and save(before):
+            back = restart_server(previous, probes.run_script, probes.wait_for_server, report,
+                                  root=root, platform=platform, step="start",
+                                  message="Starting the voice it had again")
+            if back is None:
+                report.error("The voice server did not come up on the new voice, so the voice "
+                             "it had answers again.", detail=problem, log=log_path(settings))
+                return FAILED
+            problem = f"{problem}; {back}"
         removed = remove_unit("--voice", probes.run_script, root=root, platform=platform)
-        report.error(did_not_come_up("The voice server", removed), detail=f"{problem}; {removed}",
-                     log=log_path(settings))
+        said = did_not_come_up("The voice server", removed)
+        if previous is not None:
+            said += " The voice it had did not come back either."
+        report.error(said, detail=f"{problem}; {removed}", log=log_path(settings))
         return FAILED
     # `VOICE_MODE` says it; the loopback address too, for one release, for a build behind.
     if not save({**as_mode(settings, HERE), "VOICE_BASE_URL": endpoint.base_url,
@@ -520,9 +550,9 @@ def log_path(settings: Settings) -> Path:
 def restart_server(
     settings: Settings, run_script: Callable[[Sequence[str]], int],
     wait_for_server: Callable[[Endpoint, str, float], str | None], report: Steps, *,
-    root: Path, platform: str | None = None, message: str,
+    root: Path, platform: str | None = None, message: str, step: str = "voice",
 ) -> str | None:
-    """The voice server here restarted (step `voice`, told as `message`): its unit installed
+    """The voice server here restarted (`step`, told as `message`): its unit installed
     again, which stops it and starts it reading the settings anew, and waited for until it
     opens a Realtime session; None once it has, else what stopped it. Its unit is left as it
     is either way: a caller putting its old settings back restarts it again, and removes it
@@ -530,7 +560,7 @@ def restart_server(
     script, problem = installer("--voice", root=root, platform=platform)
     if script is None:
         return problem or NO_CHECKOUT
-    with report.step("voice", message):
+    with report.step(step, message):
         code = run_script([str(script), "--voice"])
         if code != 0:
             return exited(f"{script.name} --voice", code)
