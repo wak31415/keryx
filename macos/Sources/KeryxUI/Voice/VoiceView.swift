@@ -278,9 +278,10 @@ private struct OpenAISection: View {
                            current: setting("OPENAI_REALTIME_MODEL") ?? voice.realtimeModel) {
                 await model.refresh(.voice)
             }
-            // Unset, it is the assistant's own voice: the setting says so, where the status
-            // would name the voice that is.
-            SettingMenuRow(key: "OPENAI_VOICE", title: "Voice", current: setting("OPENAI_VOICE") ?? voice.voice) {
+            // Unset, the voice is the assistant name's own, and the menu names it as the voice
+            // in use does.
+            SettingMenuRow(key: "OPENAI_VOICE", title: "Voice",
+                           current: setting("OPENAI_VOICE").flatMap { $0.isEmpty ? nil : $0 } ?? voice.voice) {
                 await model.refresh(.voice)
             }
             if pending {
