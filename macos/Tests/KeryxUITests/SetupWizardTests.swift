@@ -99,10 +99,20 @@ import KeryxTestSupport
     @Test func aSecondPressDuringTheSaveDoesNotSkipAFrame() async {
         let (model, _) = Self.model()
         let wizard = SetupWizard(path: [.welcome, .aboutYou])
-        async let first: Void = wizard.moveOn(model)
-        async let second: Void = wizard.moveOn(model)
-        _ = await (first, second)
+        // Both presses saw the same frame; the second's save finishes after the first moved on.
+        let pressed = wizard.path
+        await wizard.moveOn(model, from: pressed)
+        await wizard.moveOn(model, from: pressed)
         #expect(wizard.path.count == 3, "the second press moved on from the frame the first left")
+    }
+
+    @Test func backDuringTheSaveDoesNotMoveOnFromTheEarlierFrame() async {
+        let (model, _) = Self.model()
+        let wizard = SetupWizard(path: [.welcome, .aboutYou, .models])
+        let pressed = wizard.path
+        wizard.back()
+        await wizard.moveOn(model, from: pressed)
+        #expect(wizard.path == [.welcome, .aboutYou], "Back during the save stays where Back went")
     }
 
     @Test func aNewOpeningStartsAgainAtWelcomeInItsMode() {
