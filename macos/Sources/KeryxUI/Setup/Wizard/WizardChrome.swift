@@ -103,9 +103,12 @@ extension WizardPage where Leading == EmptyView {
 
 extension SetupWizard {
     /// Reads the plan and the settings again (what Continue saved), then moves on to the next
-    /// frame that has something to ask.
+    /// frame that has something to ask — unless the run moved while it read (a second press,
+    /// Back), which would move on from the wrong frame.
     func moveOn(_ model: AppModel) async {
+        let from = path
         await model.refresh(.setupPlan, .config)
+        guard path == from else { return }
         advance(WizardFacts(model))
     }
 }

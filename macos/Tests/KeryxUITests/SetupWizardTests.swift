@@ -96,6 +96,15 @@ import KeryxTestSupport
         #expect(wizard.current == .finish, "Fix… keeps the way back")
     }
 
+    @Test func aSecondPressDuringTheSaveDoesNotSkipAFrame() async {
+        let (model, _) = Self.model()
+        let wizard = SetupWizard(path: [.welcome, .aboutYou])
+        async let first: Void = wizard.moveOn(model)
+        async let second: Void = wizard.moveOn(model)
+        _ = await (first, second)
+        #expect(wizard.path.count == 3, "the second press moved on from the frame the first left")
+    }
+
     @Test func aNewOpeningStartsAgainAtWelcomeInItsMode() {
         let wizard = SetupWizard()
         let facts = WizardFacts(plan: fresh)
