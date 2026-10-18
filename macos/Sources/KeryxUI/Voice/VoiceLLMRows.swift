@@ -144,7 +144,7 @@ struct VoiceLLMRows: View {
                     Text(VoiceLLMWording.serverState(llm))
                         .textSelection(.enabled)
                     if llm.reachable != true {
-                        Button("Open Local Models") { model.show(inModels: ModelsAnchor.voiceLLMServer) }
+                        Button("Show Its Server") { model.show(inModels: ModelsAnchor.voiceLLMServer) }
                     }
                 }
             }
@@ -351,7 +351,7 @@ struct VoiceLLMRows: View {
     }
 
     static let sharedCaption = "The local agent's model, on its own server"
-    static let noAgentModel = "The local agent has no model yet: choose one in Local Models"
+    static let noAgentModel = "The local agent has no model yet: choose one in Settings › Agents › Local"
     static let keyCaption = "Only if the server asks for one; OpenAI's own address uses your OpenAI key"
 
     /// The button that saves a source.
@@ -367,7 +367,7 @@ struct VoiceLLMRows: View {
     static func cannot(_ source: VoiceLLMSource, report: ModelsReport?, voice: VoiceStatus) -> String? {
         switch source {
         case .shared:
-            return report?.servers.localAgent.model == nil ? "Choose a local model in Local Models first." : nil
+            return report?.servers.localAgent.model == nil ? "Choose a local model in Settings › Agents › Local first." : nil
         case .here, .remote:
             return nil
         }
@@ -477,7 +477,7 @@ struct VoiceLLMRows: View {
     static func guidanceDetail(_ refusal: LocalRefusal) -> String {
         switch refusal {
         case .liveCall: liveCallDetail
-        case .needsModel: "The voice takes its words from the local agent's model. Choose one in Local Models."
+        case .needsModel: "The voice takes its words from the local agent's model. Choose one in Settings › Agents › Local."
         case .needsServer: VoiceWording.serverDownDetail
         case .needsVoiceLLM: needsVoiceLLMDetail
         case .needsVoiceLLMServer: voiceLLMServerDownDetail

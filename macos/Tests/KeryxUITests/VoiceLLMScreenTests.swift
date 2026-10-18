@@ -123,7 +123,7 @@ import KeryxTestSupport
     @Test func theSharedChoiceWantsALocalAgentModel() {
         #expect(VoiceLLMWording.cannot(.shared, report: PreviewData.models, voice: PreviewData.voice) == nil)
         #expect(VoiceLLMWording.cannot(.shared, report: PreviewData.modelsEmptyServers, voice: PreviewData.voice)
-            == "Choose a local model in Local Models first.")
+            == "Choose a local model in Settings › Agents › Local first.")
         #expect(VoiceLLMWording.cannot(.here, report: PreviewData.modelsEmptyServers, voice: PreviewData.voice) == nil)
     }
 
@@ -323,11 +323,11 @@ import KeryxTestSupport
         let question = Quitting.question(downloading: false, settingUpVoice: false, changingVoiceLLM: true,
                                          assistant: "Lyra")
         #expect(question?.message == "Lyra's voice LLM is being changed. Quit anyway?")
-        #expect(question?.detail == "It stops, and the voice is put back on the words it had. Voice changes it again.")
+        #expect(question?.detail == "It stops, and the voice is put back on the words it had. Settings › Voice changes it again.")
         let server = Quitting.question(downloading: false, settingUpVoice: false, startingVoiceLLMServer: true,
                                        assistant: "Lyra")
         #expect(server?.message == "The voice LLM's server is starting. Quit anyway?")
-        #expect(server?.detail == "It stops, and won't start again by itself. Start Voice LLM Server in Local Models "
+        #expect(server?.detail == "It stops, and won't start again by itself. Start Voice LLM Server in Settings › Voice "
             + "starts it again.")
     }
 

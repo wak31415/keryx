@@ -50,24 +50,24 @@ public enum Quitting {
         }
         if startingModelServer {
             under.append(("the model server is starting",
-                          "It stops, and won't start again by itself. Start Model Server in Local Models starts it again.",
-                          "Start Model Server in Local Models starts the model server again"))
+                          "It stops, and won't start again by itself. Start Model Server in Settings › Agents starts it again.",
+                          "Start Model Server in Settings › Agents starts the model server again"))
         }
         if downloadingVoiceModels {
             under.append(("the speech models are downloading",
-                          "Download in Local Models picks up where it left off.",
+                          "Download in Settings › Voice picks up where it left off.",
                           "the speech models pick up where they left off"))
         }
         if changingVoiceLLM {
             // Stopped part way, the CLI puts back the words the voice had; quitting waits for it.
             under.append(("\(possessive(assistant, opening: false)) voice LLM is being changed",
-                          "It stops, and the voice is put back on the words it had. Voice changes it again.",
-                          "Voice changes the voice LLM again"))
+                          "It stops, and the voice is put back on the words it had. Settings › Voice changes it again.",
+                          "Settings › Voice changes the voice LLM again"))
         }
         if startingVoiceLLMServer {
             under.append(("the voice LLM's server is starting",
-                          "It stops, and won't start again by itself. Start Voice LLM Server in Local Models starts it again.",
-                          "Start Voice LLM Server in Local Models starts the voice LLM's server again"))
+                          "It stops, and won't start again by itself. Start Voice LLM Server in Settings › Voice starts it again.",
+                          "Start Voice LLM Server in Settings › Voice starts the voice LLM's server again"))
         }
         if let signingIn {
             under.append(("a sign-in to \(signingIn) is still going",

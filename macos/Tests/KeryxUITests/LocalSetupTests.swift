@@ -150,7 +150,7 @@ import KeryxPreview
         fresh.downloaded = false
         #expect(VoiceWording.needsModelDetail(recommended: fresh).contains("download it, then choose Use This Model"))
         #expect(VoiceWording.needsModelButton(recommended: recommended) == "Show Recommended Model")
-        #expect(VoiceWording.needsModelButton(recommended: nil) == "Go to Local Models")
+        #expect(VoiceWording.needsModelButton(recommended: nil) == "Choose a Local Model")
     }
 
     @Test func theQuestionSaysWhenTheModelServerStartsFirst() {
@@ -192,7 +192,7 @@ import KeryxPreview
         #expect(Quitting.question(downloading: false, settingUpVoice: false, startingModelServer: true,
                                   assistant: "Lyra")
             == .init(message: "The model server is starting. Quit anyway?",
-                     detail: "It stops, and won't start again by itself. Start Model Server in Local Models starts it again."))
+                     detail: "It stops, and won't start again by itself. Start Model Server in Settings › Agents starts it again."))
         #expect(Quitting.question(downloading: false, settingUpVoice: false, downloadingVoiceModels: true,
                                   assistant: "Lyra")?.message == "The speech models are downloading. Quit anyway?")
         #expect(Quitting.question(downloading: true, settingUpVoice: true, assistant: "Lyra")?.detail

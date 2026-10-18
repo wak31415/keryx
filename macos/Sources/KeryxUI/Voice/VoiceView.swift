@@ -1,11 +1,25 @@
 import KeryxKit
 import SwiftUI
 
-/// The Voice screen: how the assistant speaks — OpenAI Realtime, a voice server on this Mac,
-/// or one elsewhere — and everything each needs. Picking a way shows its section; nothing
-/// is saved until that section's button (Use OpenAI Realtime, Set Up…, Check & Use). Once
-/// one is, the banner at the top offers the restart that loads it.
+/// Settings › Voice: the language a call is in, then how the assistant speaks — Cloud
+/// (OpenAI Realtime) or Local (a voice server on this Mac, or on another computer) — and
+/// everything each needs, this Mac's speech models and voice LLM server included; then the
+/// tab's advanced settings. Picking a branch only shows it; nothing is saved until its
+/// button (Use Cloud Voice, Set Up…, Check and Use). Once one is, the banner at the top
+/// offers the restart that loads it.
 public struct VoiceView: View {
+    /// The settings this view edits in place: every key setting of the Voice tab.
+    static let keys: Set<String> = [
+        "TRANSCRIPTION_LANGUAGE", "VOICE_MODE", "OPENAI_API_KEY", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE",
+        "VOICE_SERVER_STT", "VOICE_SERVER_TTS", "VOICE_SERVER_VOICE", "VOICE_LLM", "VOICE_LLM_MODEL",
+        "VOICE_LLM_BASE_URL", "VOICE_LLM_API_KEY", "VOICE_BASE_URL", "VOICE_API_KEY",
+    ]
+
+    /// The local way Local opens on: the one in use, else This Mac.
+    static func local(inUse: VoiceMode?) -> VoiceMode {
+        inUse?.isLocal == true ? inUse! : .here
+    }
+
     /// This screen answers `request` (`RequestAnswer`): This Mac's Set Up… question, and
     /// the Local branch.
     static func answers(_ request: AppRequest?) -> Bool {
@@ -16,6 +30,8 @@ public struct VoiceView: View {
     @Environment(AppModel.self) private var model
     /// The way picked on screen; `nil` until the owner picks one, which shows the one in use.
     @State private var picked: VoiceMode?
+    /// What was asked to be shown (`AppModel.modelsSpotlight`): a section scrolled to.
+    @State private var marked: String?
     private let server: ServerSection.Start
     /// Whether the Advanced disclosure starts open (the catalog's).
     private let advancedOpen: Bool
@@ -40,19 +56,48 @@ public struct VoiceView: View {
     public var body: some View {
         StateView(model.voice, section: "Voice", retry: { Task { await model.refresh(.voice) } }) { voice in
             let chosen = picked ?? voice.kind ?? .openai
-            Form {
-                if model.configNeedsRestart {
-                    RestartBanner()
+            ScrollViewReader { proxy in
+                Form {
+                    if model.configNeedsRestart {
+                        RestartBanner()
+                    }
+                    if let language = model.config.value?.first(where: { $0.key == "TRANSCRIPTION_LANGUAGE" }) {
+                        Section {
+                            ConfigRowView(row: language, titles: Wording.titles(model.config.value))
+                        } footer: {
+                            Text("Whichever way the assistant speaks.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    ModeSection(voice: voice, chosen: Binding { chosen } set: { picked = $0 })
+                    switch chosen {
+                    case .openai:
+                        OpenAISection(voice: voice)
+                    case .here:
+                        HereSection(voice: voice, llmPicked: llm)
+                        VoiceModelsSection()
+                        if let report = model.models.value {
+                            VoiceLLMServerSection(report: report)
+                        }
+                    case .server:
+                        ServerSection(voice: voice, start: server)
+                    }
+                    ScreenAdvancedSection(tab: .voice, open: advancedOpen)
                 }
-                ModeSection(voice: voice, chosen: Binding { chosen } set: { picked = $0 })
-                switch chosen {
-                case .openai: OpenAISection(voice: voice)
-                case .here: HereSection(voice: voice, llmPicked: llm)
-                case .server: ServerSection(voice: voice, start: server)
+                .formStyle(.grouped)
+                // Asked for one of this Mac's voice sections: This Mac, scrolled to it.
+                .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
+                    guard let anchor, ModelsAnchor.voice.contains(anchor) else { return }
+                    model.modelsSpotlight = nil
+                    picked = .here
+                    Task {
+                        await Task.yield()
+                        withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+                    }
                 }
-                ScreenAdvancedSection(tab: .voice, open: advancedOpen)
             }
-            .formStyle(.grouped)
         }
         .task {
             await model.refresh(.voice)
@@ -64,7 +109,7 @@ public struct VoiceView: View {
         // asks the question (and says it has been answered).
         .onChange(of: model.requested, initial: true) { _, requested in
             guard let requested, VoiceView.answers(requested) else { return }
-            picked = .here
+            picked = Self.local(inUse: model.voice.value?.kind)
             // The Set Up… question is This Mac's section's to answer.
             if case .local = requested { model.didHandle(requested) }
         }
@@ -81,16 +126,26 @@ private struct ModeSection: View {
 
     var body: some View {
         Section {
-            Picker(selection: $chosen) {
-                // Which is in use is the footer's to say: a mark beside one would knock its
-                // radio button off the others' line.
-                ForEach(VoiceMode.allCases) { mode in
-                    Text(VoiceWording.title(mode)).tag(mode)
-                }
+            // Only what is shown: the branch's own button is what switches.
+            Picker(selection: Binding { chosen.isLocal } set: { local in
+                chosen = local ? VoiceView.local(inUse: voice.kind) : .openai
+            }) {
+                Text(VoiceWording.branch(local: false, inUse: voice.kind)).tag(false)
+                Text(VoiceWording.branch(local: true, inUse: voice.kind)).tag(true)
             } label: {
                 Text("Speak through")
             }
-            .pickerStyle(.radioGroup)
+            .pickerStyle(.segmented)
+            if chosen.isLocal {
+                Picker(selection: $chosen) {
+                    ForEach([VoiceMode.here, .server]) { mode in
+                        Text(VoiceWording.place(mode, inUse: voice.kind)).tag(mode)
+                    }
+                } label: {
+                    Text("Runs on")
+                }
+                .pickerStyle(.radioGroup)
+            }
             PipelineRow(voice: voice, mode: chosen)
         } header: {
             Text(VoiceWording.sectionTitle(Wording.assistant(model.status.value) ?? voice.assistant))
@@ -117,12 +172,9 @@ private struct PipelineRow: View {
             let set = model.config.value?.first { $0.key == "VOICE_PIPELINE" }
             let current = set.flatMap { $0.value.map(ConfigWording.editText) }.flatMap { $0.isEmpty ? nil : $0 }
                 ?? ways[0]
-            LabeledContent {
-                Button("Change…") { model.request(.setting(key: "VOICE_PIPELINE")) }
-                    .buttonStyle(.link)
-            } label: {
-                Text("Pipeline")
-                Text(VoiceWording.pipeline(current))
+            LabeledContent("Pipeline") {
+                Text(VoiceWording.pipeline(current) + ", changed under Advanced")
+                    .foregroundStyle(.secondary)
             }
         } else if let only = ways.first {
             Text("Pipeline: " + VoiceWording.pipeline(only) + ".")
@@ -218,7 +270,7 @@ private struct HereSection: View {
         let report = model.models.value
         let inUse = voice.kind == .here
         let showing = ThisMacProgress.showing(model)
-        // The model server starting on its own (Local Models'), not as this setup's part.
+        // The model server starting on its own (Agents › Local's), not as this setup's part.
         let serverElsewhere = model.modelServerRun.isBusy && !showing
         let downloading = model.voiceDownloadRun.isBusy
         let busy = setup.isBusy || model.modelServerRun.isBusy
@@ -281,7 +333,7 @@ private struct HereSection: View {
                     ProgressView().controlSize(.small)
                     Text(VoiceWording.serverStartingElsewhere).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Open Local Models") { model.show(inModels: ModelsAnchor.modelServer) }
+                    Button("Show Model Server") { model.show(inModels: ModelsAnchor.modelServer) }
                 }
             }
             // While a setup runs, or has failed, its own rows are the ones to act on.
@@ -302,14 +354,10 @@ private struct HereSection: View {
         } header: {
             Text(VoiceWording.title(.here))
         } footer: {
-            HStack(spacing: 4) {
-                Text("Models are downloaded, and their servers run, in")
-                    .foregroundStyle(.secondary)
-                Button("Local Models") { model.show(inModels: ModelsAnchor.voiceModels) }
-                    .buttonStyle(.link)
-            }
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Its speech models and its voice LLM's server are below.")
+                .foregroundStyle(.secondary)
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         // The voice picked stays picked until the setup that applies it has worked.
         .onChange(of: setup.phase) { _, phase in

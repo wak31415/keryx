@@ -8,16 +8,17 @@ enum ModelsAnchor {
     static let voiceModels = "voice-models"
     /// The voice LLM's own server.
     static let voiceLLMServer = "voice-llm-server"
-    /// The Advanced disclosure: the model servers' ports.
-    static let advanced = "models-advanced"
+    /// This Mac's voice sections, on Settings › Voice.
+    static let voice: Set<String> = [voiceModels, voiceLLMServer]
 }
 
 extension AppModel {
-    /// Settings › Agents, Local, scrolled to `anchor` (a catalog model's name, or a
-    /// `ModelsAnchor`) and marked a moment.
+    /// Settings › Voice or Agents, Local, scrolled to `anchor` (a catalog model's name, or a
+    /// `ModelsAnchor`) and marked a moment: the voice's own sections on Voice, the rest on
+    /// Agents.
     func show(inModels anchor: String) {
         modelsSpotlight = anchor
-        request(.local(.agents))
+        request(.local(ModelsAnchor.voice.contains(anchor) ? .voice : .agents))
     }
 
     /// Settings › Agents, Local, at the model recommended for this Mac — or at its first

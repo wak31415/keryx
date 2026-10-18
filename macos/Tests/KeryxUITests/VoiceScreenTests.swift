@@ -90,10 +90,10 @@ import KeryxPreview
     // MARK: - Voice
 
     @Test func theModesHaveTheirNames() {
-        #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "A Server Elsewhere"])
+        #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "Another Computer"])
         #expect(VoiceWording.sectionTitle("Lyra") == "How Lyra Speaks")
         #expect(VoiceWording.sectionTitle(nil) == "How the Assistant Speaks")
-        #expect(VoiceMode.allCases.map(VoiceWording.primary) == ["Use OpenAI Realtime", "Set Up", "Check and Use"])
+        #expect(VoiceMode.allCases.map(VoiceWording.primary) == ["Use Cloud Voice", "Set Up", "Check and Use"])
     }
 
     @Test func theFooterSaysWhatIsInUseUntilAnotherIsSaved() {
@@ -101,6 +101,39 @@ import KeryxPreview
         let other = VoiceWording.footer(chosen: .server, inUse: .openai)
         #expect(other.contains("Nothing changes until you choose Check and Use"))
         #expect(other.contains("OpenAI Realtime stays in use"))
+    }
+
+    /// Cloud is OpenAI; Local is This Mac or another computer. The control only shows a
+    /// branch, and the one in use says so.
+    @Test func cloudOrLocalIsReadFromTheMode() {
+        #expect(!VoiceMode.openai.isLocal && VoiceMode.here.isLocal && VoiceMode.server.isLocal)
+        #expect(VoiceWording.branch(local: false, inUse: .openai) == "Cloud · In Use")
+        #expect(VoiceWording.branch(local: true, inUse: .openai) == "Local")
+        #expect(VoiceWording.branch(local: true, inUse: .server) == "Local · In Use")
+        #expect(VoiceWording.branch(local: false, inUse: nil) == "Cloud")
+        #expect(VoiceWording.place(.here, inUse: .here) == "This Mac · In Use")
+        #expect(VoiceWording.place(.server, inUse: .here) == "Another Computer")
+        // Switching to Local opens on the local way in use, else This Mac.
+        #expect(VoiceView.local(inUse: .server) == .server)
+        #expect(VoiceView.local(inUse: .openai) == .here)
+        #expect(VoiceView.local(inUse: nil) == .here)
+    }
+
+    /// Every key setting of the Voice tab has its editor on this view.
+    @Test func theVoiceTabShowsEveryKeySettingOfItsOwn() {
+        let shown = PreviewData.config.filter { $0.tab == SettingsTab.voice.rawValue && !$0.advanced }.map(\.key)
+        #expect(!shown.isEmpty)
+        #expect(Set(shown).subtracting(VoiceView.keys).sorted() == [])
+    }
+
+    @Test func theVoicesLocalPlacesOpenOnVoiceAndTheRestOnAgents() {
+        let model = AppModel.preview()
+        model.show(inModels: ModelsAnchor.voiceModels)
+        #expect((model.settingsTab, model.requested) == (.voice, .local(.voice)))
+        model.show(inModels: ModelsAnchor.voiceLLMServer)
+        #expect(model.settingsTab == .voice)
+        model.show(inModels: ModelsAnchor.modelServer)
+        #expect((model.settingsTab, model.requested) == (.agents, .local(.agents)))
     }
 
     @Test func thisMacSaysWhatItsServerIsDoing() {
