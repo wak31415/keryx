@@ -996,9 +996,10 @@ def test_an_address_with_credentials_in_it_is_refused():
                            report=Recorder(Log()))
 
 
-def test_openai_is_no_voice_server_and_no_key_for_one():
-    assert voice.to_openai(Settings()) == {"VOICE_MODE": "openai", "VOICE_BASE_URL": None,
-                                           "VOICE_API_KEY": None}
+def test_openai_keeps_the_voice_servers_address_and_key_for_the_way_back():
+    """`VOICE_MODE` says where the voice is, so the server's address and key can stay: a
+    switch back to it finds them where they were."""
+    assert voice.to_openai(Settings()) == {"VOICE_MODE": "openai"}
 
 
 @pytest.mark.parametrize(("where", "pipeline", "cleared"), [

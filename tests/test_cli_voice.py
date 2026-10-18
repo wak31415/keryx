@@ -12,6 +12,7 @@ from wording import for_the_app
 
 from keryx.cli import app
 from keryx.cli import voice as cli_voice
+from keryx.config import Settings
 from keryx.config.store import ConfigStore
 from keryx.localmodels import hardware, runtimes, servers, speech, use, voice
 from keryx.localmodels.hardware import Hardware
@@ -192,17 +193,22 @@ def test_voice_on_openai_without_a_key_says_so(machine, monkeypatch):
 # --- keryx voice use openai ----------------------------------------------------------------
 
 
-def test_use_openai_forgets_the_voice_server(machine):
-    ConfigStore().set({"VOICE_BASE_URL": "http://gpu-box:8765/v1", "VOICE_API_KEY": "vk"})
+def test_use_openai_keeps_the_voice_server_for_the_way_back(machine):
+    """server → openai → server: the address and key are where they were, and so is the
+    OpenAI key, which no switch writes."""
+    ConfigStore().set({"VOICE_MODE": "server", "VOICE_BASE_URL": "http://gpu-box:8765/v1",
+                       "VOICE_API_KEY": "vk"})
 
     result = runner.invoke(app, ["voice", "use", "openai", "--json"])
 
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {
-        "saved": {"VOICE_MODE": "openai", "VOICE_BASE_URL": None, "VOICE_API_KEY": None},
-        "restart_needed": True,
-    }
-    assert ConfigStore().stored() == {"VOICE_MODE": "openai"}
+    assert json.loads(result.stdout) == {"saved": {"VOICE_MODE": "openai"},
+                                         "restart_needed": True}
+    assert ConfigStore().stored() == {"VOICE_MODE": "openai",
+                                      "VOICE_BASE_URL": "http://gpu-box:8765/v1",
+                                      "VOICE_API_KEY": "vk"}
+    settings = Settings()
+    assert settings.voice_mode == "openai" and settings.openai_key is not None
 
 
 def test_use_openai_in_words_says_what_it_needs(machine, monkeypatch):

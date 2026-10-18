@@ -59,6 +59,16 @@ def test_a_key_already_set_is_not_asked_for(make_ctx):
     assert ctx.ui.done() and ctx.ui.asked == []
 
 
+def test_a_voice_server_kept_while_openai_is_the_voice_still_asks_for_the_key(make_ctx, world):
+    ConfigStore().set({"VOICE_MODE": "openai", "VOICE_BASE_URL": "http://gpu:8765/v1"})
+    ctx = make_ctx([("voiced", "openai"), ("OpenAI API key", "sk-live")])
+
+    sections.run_voice(ctx)
+
+    assert ConfigStore()._secrets() == {"OPENAI_API_KEY": "sk-live"}
+    assert not any("own voice server" in line for line in ctx.ui.lines())
+
+
 def test_a_key_in_the_environment_wins_and_is_said_to(make_ctx, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
     ctx = make_ctx([])

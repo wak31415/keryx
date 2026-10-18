@@ -66,12 +66,12 @@ only those marked *yes* below, until you say otherwise with `keryx config unlock
 every setting that is a line of defence (who may call, the approval allowlist, filing
 issues in public, spending caps, deletion, the network, the debug switches). Nothing unlocks them.
 
-**In the Mac app** most settings are on the Configuration screen's {count} tabs, and each
+**In the Mac app** most settings are on the Settings screen's {count} tabs, and each
 section below names its own:
 {tabs}.
-The voice's models and this machine's model servers are on screens of their own instead:
-{screens}.
-Each is the one place its settings are changed, and Configuration's search still finds
+The built-in tools and the accounts other services need are on screens of their own
+instead: {screens}.
+Each is the one place its settings are changed, and the search in Settings still finds
 them and takes you there.
 A tab opens on its *key* settings — what you set to get a first call working, or change
 from time to time, how long your calls and tasks are kept and how many tasks a day may

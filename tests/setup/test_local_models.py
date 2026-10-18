@@ -310,7 +310,8 @@ def test_back_to_openai_and_no_local_agent(make_ctx, world):
     local_models.run_section(ctx)
 
     settings = ctx.refresh()
-    assert settings.voice_base_url is None and settings.local_agent_base_url is None
+    assert settings.voice_mode == "openai" and settings.local_agent_base_url is None
+    assert settings.voice_base_url == "http://127.0.0.1:8765/v1"  # kept for the way back
     assert settings.agent_backend == "claude" and settings.enabled_agents == ("claude",)
     assert any("--uninstall" in line for line in ctx.ui.lines("note"))
     assert any("OPENAI_API_KEY" in line for line in ctx.ui.lines("note"))

@@ -284,6 +284,13 @@ def test_a_local_voice_waits_for_the_local_models(plan_of, signed_in):
     assert found["service"]["why"] == "Waits for Voice and Phone."  # a chain waits too
 
 
+def test_a_voice_server_kept_while_openai_is_the_voice_needs_no_local_models(plan_of, signed_in):
+    """Back on OpenAI, the server's address stays for the way back; it asks for nothing."""
+    ConfigStore().set({"VOICE_MODE": "openai", "VOICE_BASE_URL": "http://192.168.1.20:8765/v1"})
+
+    assert steps(plan_of())["local"]["required"] is False
+
+
 @pytest.mark.parametrize("url", ["http://192.168.1.20:8765/v1", "https://voice.example.com/v1"])
 def test_a_warning_about_the_voice_server_holds_nothing_back(plan_of, set_up, url):
     """Unencrypted on the LAN, or public with no key: doctor warns, and calls still work."""

@@ -138,7 +138,7 @@ def build_plan(
     """
     walked = _walked_sections(store)
     found = section_statuses(settings, store, checks, walked=walked)
-    local = _Local(voice=bool(settings.voice_base_url),
+    local = _Local(voice=settings.voice_mode != "openai",
                    agent=BACKENDS[settings.agent_backend].harness is not None)
     wanted = [
         (step, step.required or (step.id == "local" and local.needed))
