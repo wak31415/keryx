@@ -50,11 +50,8 @@ struct IntegrationCard: View {
 
     private func header(_ config: [ConfigRow]?) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            if let logo = IntegrationsWording.logo(integration.id) {
-                LogoTile(image: logo)
-            } else {
-                IconTile(symbol: IntegrationsWording.symbol(integration.id), tint: IntegrationsWording.tint(integration.id))
-            }
+            ServiceTile(id: integration.id, symbol: IntegrationsWording.symbol(integration.id),
+                        tint: IntegrationsWording.tint(integration.id))
             VStack(alignment: .leading, spacing: 2) {
                 Text(integration.title)
                     .font(.body.weight(.semibold))

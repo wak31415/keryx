@@ -66,7 +66,8 @@ struct PluginCard: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            IconTile(symbol: PluginsWording.symbol(plugin.name), tint: PluginsWording.tint(plugin.name))
+            ServiceTile(id: PluginsWording.service(plugin.name), symbol: PluginsWording.symbol(plugin.name),
+                        tint: PluginsWording.tint(plugin.name))
             VStack(alignment: .leading, spacing: 2) {
                 Text(plugin.title)
                     .font(.body.weight(.semibold))

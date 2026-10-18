@@ -463,7 +463,7 @@ public final class AppModel {
         await refresh(parts)
     }
 
-    /// What Refresh (the toolbar's, and ⌘R) reads: `.all`, and what `.all` leaves out that
+    /// What View › Refresh (⌘R) reads: `.all`, and what `.all` leaves out that
     /// the section showing reads (the Phone's Twilio and tunnel reads, Plugins' ssh hosts).
     public func refreshShown() async {
         await refresh(Part.everyday + Part.shown(with: selection, tab: settingsTab))

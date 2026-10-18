@@ -37,16 +37,6 @@ public struct RootView: View {
             } detail: {
                 detail
             }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task { await model.refreshShown() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .help("Refresh")
-                }
-            }
             // A request that only shows its section is answered by showing it.
             .onChange(of: model.requested, initial: true) { _, requested in
                 guard let requested, Self.answers(requested) != nil else { return }

@@ -1,14 +1,30 @@
 import AppKit
 import SwiftUI
 
-/// The marks of the services Keryx connects to whose owners let an integration show them,
-/// each the vendor's own file, unmodified. Only these: Slack and Twilio forbid it, Google,
-/// Gmail, Anthropic and Claude want their approval first, and OpenAI's permission does not
-/// pass to a fork, so every other card keeps its symbol tile.
+/// The marks of the services Keryx connects to. Only GitHub's ships, because only GitHub
+/// lets its file be redistributed: brand.github.com permits one "to inform others that your
+/// project integrates with GitHub", in black, unchanged. GitHub and the Invertocat logo are
+/// trademarks of GitHub, Inc.
 ///
-/// GitHub and the Invertocat logo are trademarks of GitHub, Inc. (brand.github.com permits
-/// one "to inform others that your project integrates with GitHub", in black, unchanged).
+/// The others (Slack and Twilio forbid redistribution; Google, Anthropic and OpenAI ask for
+/// approval or do not let permission pass to a fork) are read from the vendor's own site
+/// when a card is shown (`url`), so nothing of theirs is in the repository.
 enum Logo {
+    /// Each vendor's own icon: Google's product icons on its CDN, Slack's and Anthropic's
+    /// site icons, and OpenAI's through Google's site-icon service, since openai.com refuses
+    /// a request that is not a browser's.
+    static func url(_ id: String) -> URL? {
+        let address: String? = switch id {
+        case "google": "https://www.gstatic.com/images/branding/product/2x/googleg_48dp.png"
+        case "gmail": "https://www.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png"
+        case "slack": "https://slack.com/favicon.ico"
+        case "openai-admin": "https://www.google.com/s2/favicons?domain=openai.com&sz=128"
+        case "anthropic-admin": "https://www.anthropic.com/favicon.ico"
+        default: nil
+        }
+        return address.flatMap(URL.init(string:))
+    }
+
     static let github = image(##"""
 <svg width="98" height="96" viewBox="0 0 98 96" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g clip-path="url(#clip0_730_27126)">
@@ -28,10 +44,37 @@ enum Logo {
     }
 }
 
+/// A service's tile: its own mark where there is one (GitHub's shipped, the others read from
+/// the vendor while shown), else, or until it arrives, the symbol tile.
+struct ServiceTile: View {
+    let id: String
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 28
+
+    @Environment(\.loadsRemoteLogos) private var loadsRemoteLogos
+
+    var body: some View {
+        if id == "github" {
+            LogoTile(image: Image(nsImage: Logo.github), size: size)
+        } else if loadsRemoteLogos, let url = Logo.url(id) {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    LogoTile(image: image, size: size)
+                } else {
+                    IconTile(symbol: symbol, tint: tint, size: size)
+                }
+            }
+        } else {
+            IconTile(symbol: symbol, tint: tint, size: size)
+        }
+    }
+}
+
 /// A service's own mark on a white rounded tile with a hairline edge, as the Mac shows an
 /// app's icon: the same in light and dark, so a black mark is never recoloured.
 struct LogoTile: View {
-    let image: NSImage
+    let image: Image
     var size: CGFloat = 28
 
     var body: some View {
@@ -41,11 +84,24 @@ struct LogoTile: View {
             .overlay { shape.strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
             .frame(width: size, height: size)
             .overlay {
-                Image(nsImage: image)
+                image
                     .resizable()
                     .scaledToFit()
                     .padding(size * 0.18)
             }
             .accessibilityHidden(true)
+    }
+}
+
+private struct LoadsRemoteLogosKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Whether a service tile reads its mark from the vendor; false in the snapshots and the
+    /// tests, which never reach the network.
+    package var loadsRemoteLogos: Bool {
+        get { self[LoadsRemoteLogosKey.self] }
+        set { self[LoadsRemoteLogosKey.self] = newValue }
     }
 }

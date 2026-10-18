@@ -82,7 +82,7 @@ public struct SignInSheet: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            IconTile(symbol: Self.symbol(kind), tint: Self.tint(kind))
+            ServiceTile(id: Self.service(kind), symbol: Self.symbol(kind), tint: Self.tint(kind))
             Text(SignInWording.title(kind))
                 .font(.headline)
         }
@@ -362,6 +362,15 @@ public struct SignInSheet: View {
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .gmail: IntegrationsWording.symbol("gmail")
         case .googleWorkspace: IntegrationsWording.symbol("google")
+        }
+    }
+
+    /// The integration whose mark the sheet wears: Google's two; the agents keep their symbol.
+    static func service(_ provider: SignInProvider) -> String {
+        switch provider {
+        case .gmail: "gmail"
+        case .googleWorkspace: "google"
+        case .claude, .codex: ""
         }
     }
 

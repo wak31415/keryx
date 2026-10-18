@@ -21,12 +21,16 @@ import KeryxPreview
         }
     }
 
-    /// Only a mark its owner lets an integration show is drawn, and it decodes; the rest
-    /// keep their symbol tile.
-    @Test func onlyGitHubShowsItsOwnMark() {
-        let marked = PreviewData.integrations.integrations.map(\.id).filter { IntegrationsWording.logo($0) != nil }
-        #expect(marked == ["github"])
+    /// Every card wears its service's mark: GitHub's shipped (and it decodes), every other
+    /// read from the vendor over https, never shipped.
+    @Test func everyCardHasItsServicesMark() {
         #expect(Logo.github.size == CGSize(width: 98, height: 96))
+        #expect(Logo.url("github") == nil)
+        for id in PreviewData.integrations.integrations.map(\.id) where id != "github" {
+            #expect(Logo.url(id)?.scheme == "https", "\(id)")
+        }
+        #expect(PluginsWording.service("send_to_slack") == "slack")
+        #expect(Logo.url(PluginsWording.service("check_billing")) == nil)
     }
 
     @Test func catalogHasEveryState() {

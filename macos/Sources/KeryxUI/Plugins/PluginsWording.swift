@@ -200,6 +200,16 @@ enum PluginsWording {
         }
     }
 
+    /// The integration whose mark a plugin wears: the service it is a voice for, none for
+    /// the two that read Keryx's own sources.
+    static func service(_ name: String) -> String {
+        switch name {
+        case "send_to_slack": "slack"
+        case "check_email": "gmail"
+        default: ""
+        }
+    }
+
     static func tint(_ name: String) -> Color {
         switch name {
         case "send_to_slack": .purple

@@ -1,4 +1,3 @@
-import AppKit
 import KeryxKit
 import SwiftUI
 
@@ -230,12 +229,6 @@ enum IntegrationsWording {
         case "openai-admin", "anthropic-admin": "key.fill"
         default: "link"
         }
-    }
-
-    /// The service's own mark, where its owner lets an integration show it (`Logo`); the
-    /// others keep their symbol tile.
-    static func logo(_ id: String) -> NSImage? {
-        id == "github" ? Logo.github : nil
     }
 
     /// The tile's colour: one per account, none a brand's.
