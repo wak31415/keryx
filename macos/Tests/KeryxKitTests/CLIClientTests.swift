@@ -25,7 +25,6 @@ import KeryxPreview
     @Test func everyRequestRunsWhereTheLocationSays() async throws {
         var location = KeryxLocation.fixture
         location.environment["KERYX_ACTOR"] = "service"
-        location.environment["JARVIS_ACTOR"] = "service"
         let fake = FakeRunner { _ in Self.ok(PreviewData.data("status.json")) }
         let client = CLIClient(location: location, runner: fake)
         _ = try await client.status()
@@ -34,7 +33,6 @@ import KeryxPreview
         #expect(request.arguments == location.prefixArguments + ["status", "--json"])
         #expect(request.workingDirectory == location.checkout)
         #expect(request.environment["KERYX_ACTOR"] == nil)
-        #expect(request.environment["JARVIS_ACTOR"] == nil)
         #expect(request.environment["NO_COLOR"] == "1")
         #expect(request.environment["KERYX_HOME"] == location.environment["KERYX_HOME"])
         #expect(request.stdin == nil)

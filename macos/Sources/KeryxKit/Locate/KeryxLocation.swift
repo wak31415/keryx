@@ -54,13 +54,12 @@ public protocol Locating: Sendable {
 }
 
 /// The environment every `keryx` the app runs gets. The app is the owner at a terminal and
-/// never the service, so neither actor variable survives (a `KERYX_ACTOR=service` would
-/// bind the owner to what the service may change); and the output is plain, wide text.
+/// never the service, so `KERYX_ACTOR` does not survive (`service` would bind the owner to
+/// what the service may change); and the output is plain, wide text.
 public enum Sanitise {
     public static func environment(_ env: [String: String]) -> [String: String] {
         var result = env
         result.removeValue(forKey: "KERYX_ACTOR")
-        result.removeValue(forKey: "JARVIS_ACTOR")
         result["NO_COLOR"] = "1"
         result["TERM"] = "dumb"
         result["COLUMNS"] = "200"

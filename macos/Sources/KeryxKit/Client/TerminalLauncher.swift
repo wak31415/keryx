@@ -53,7 +53,7 @@ public enum TerminalLauncher {
             // Delete the file first: it has done its job once the shell has read it.
             #"rm -f -- "$0""#,
             // The owner at a terminal, never the service.
-            "unset KERYX_ACTOR JARVIS_ACTOR",
+            "unset KERYX_ACTOR",
         ]
         for name in exported {
             if let value = location.environment[name] {

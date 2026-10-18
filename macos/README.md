@@ -238,9 +238,8 @@ Refresh (⌘R) reads everything again.
   approval calls, which is `keryx approvals --disable`.
 - **A secret goes on stdin.** It reaches `keryx config set KEY --stdin`, never argv or a
   log, and the app never shows it again.
-- **It runs as the owner, never as the service.** It removes `KERYX_ACTOR` and
-  `JARVIS_ACTOR` from every command's environment, because the service may change less
-  than the owner at a terminal.
+- **It runs as the owner, never as the service.** It removes `KERYX_ACTOR` from every
+  command's environment, because the service may change less than the owner at a terminal.
 
 Commands are logged to the unified log (subsystem `dev.keryx.app`, category `commands`) as
 the subcommand, its verb and its flags from fixed lists, with every other word shown as

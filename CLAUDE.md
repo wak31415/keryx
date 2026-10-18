@@ -460,8 +460,8 @@ remember:
   refuses when they belong to another `KERYX_HOME`. A voice LLM's remote
   address and model typed and not yet checked are drafts in the app's own defaults, never
   Keryx's settings: only Check and Use writes `VOICE_LLM_*`. It strips
-  `KERYX_ACTOR` and `JARVIS_ACTOR` (`Sanitise.environment`), because it is the owner at a
-  terminal and never the service. It finds Keryx the way the service runs — the folder
+  `KERYX_ACTOR` (`Sanitise.environment`), because it is the owner at a terminal and never
+  the service. It finds Keryx the way the service runs — the folder
   chosen in its Settings, then `~/Library/LaunchAgents/dev.keryx.agent.plist`'s program,
   working directory and environment, then a login shell — with a checkout optional, and
   runs each command in the checkout, else in `/` as launchd does.
