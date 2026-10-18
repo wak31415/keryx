@@ -58,13 +58,13 @@ struct ApprovalCallsSection: View {
         }
     }
 
-    /// "When a prompt has waited 5 minutes · at most 4 an hour", once the approvals have
+    /// "When a Claude Code prompt has waited 5 minutes, at most 4 an hour", once the approvals have
     /// loaded and while the calls are not paused.
     private var caption: String? {
         guard let report = model.approvals.value, !paused.wrappedValue else { return nil }
         let minutes = Int((report.escalateAfterS / 60).rounded())
         let wait = minutes == 1 ? "1 minute" : "\(minutes) minutes"
-        return "When a Claude Code prompt has waited \(wait) · at most \(report.maxPerHour) an hour"
+        return "When a Claude Code prompt has waited \(wait), at most \(report.maxPerHour) an hour"
     }
 
     private func write(_ on: Bool) {

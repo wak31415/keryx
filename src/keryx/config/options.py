@@ -390,7 +390,7 @@ def assistant_names(settings: Settings, sources: Sources) -> Found:
 
     def detail(persona: Persona) -> str:
         voice = f"{persona.voice.capitalize()} voice"
-        return f"Keryx's default · the {voice}" if persona.name == default else f"The {voice}"
+        return f"The {voice} (Keryx's default)" if persona.name == default else f"The {voice}"
 
     return Found([Option(persona.name, persona.name, detail(persona))
                   for persona in PERSONAS.values()], "builtin", False)
@@ -512,7 +512,7 @@ def _speech(kind: str, values: tuple[str, ...]) -> Callable[[Settings, Sources],
     fetches them)."""
     def option(value: str, ready: bool) -> Option:
         label, about = SPEECH_ABOUT[value]
-        return Option(value, label, f"{about} · downloaded" if ready else about)
+        return Option(value, label, f"{about} (downloaded)" if ready else about)
 
     def found(settings: Settings, sources: Sources) -> Found:
         return Found([option(v, sources.speech_ready(kind, v)) for v in values],

@@ -482,7 +482,7 @@ package struct ModelsFrame: View {
         case let .running(done, total)?:
             HStack(spacing: 10) {
                 StatusLine(tone: .working,
-                           text: "Downloading · \(RunSteps.sizes(done: done, total: total) ?? "")",
+                           text: "Downloading — \(RunSteps.sizes(done: done, total: total) ?? "")",
                            fraction: total > 0 ? Double(done) / Double(total) : nil)
                 Button("Cancel") {
                     wizard.stopped.insert(.download(entry.name))

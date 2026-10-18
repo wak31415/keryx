@@ -180,7 +180,7 @@ package struct PhoneLineFrame: View {
         if steps.reachDone, !changing.contains(3) {
             FoldedSection(title: "3  Reaching This Mac",
                           summary: [steps.tunnelKind.map(PhoneSteps.tunnelName), steps.savedHost]
-                              .compactMap { $0 }.joined(separator: " · ")) {
+                              .compactMap { $0 }.joined(separator: ", ")) {
                 changing.insert(3)
             }
         } else {

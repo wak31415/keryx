@@ -254,7 +254,7 @@ package struct FinishFrame: View {
             if model.voiceLLMRun.phase == .cancelling { return Line(tone: .working, text: VoiceLLMWording.stopping) }
             if case let .running(activity)? = model.voiceLLMRun.phase {
                 let sizes = activity.progress.flatMap { RunSteps.sizes(done: $0.done, total: $0.total) }
-                return Line(tone: .working, text: VoiceWording.running(activity.message) + (sizes.map { " · \($0)" } ?? ""),
+                return Line(tone: .working, text: VoiceWording.running(activity.message) + (sizes.map { " — \($0)" } ?? ""),
                             fraction: activity.progress?.fraction, cancel: { stop(voiceLLMStep) })
             }
             if let failure = model.voiceLLMRun.failure {
@@ -267,7 +267,7 @@ package struct FinishFrame: View {
             }
             if case let .running(activity)? = model.voiceDownloadRun.phase {
                 let sizes = activity.progress.flatMap { RunSteps.sizes(done: $0.done, total: $0.total) }
-                return Line(tone: .working, text: "Downloading the speech models" + (sizes.map { " · \($0)" } ?? ""),
+                return Line(tone: .working, text: "Downloading the speech models" + (sizes.map { " — \($0)" } ?? ""),
                             fraction: activity.progress?.fraction, cancel: { stop(.downloadSpeech) })
             }
             if let failure = model.voiceDownloadRun.failure {
@@ -359,7 +359,7 @@ package struct FinishFrame: View {
         let title = model.models.value?.models.first { $0.name == name }?.title ?? name
         switch model.downloads.active[name] {
         case let .running(done, total)?:
-            return Line(tone: .working, text: "Downloading \(title) · \(RunSteps.sizes(done: done, total: total) ?? "")",
+            return Line(tone: .working, text: "Downloading \(title) — \(RunSteps.sizes(done: done, total: total) ?? "")",
                         fraction: total > 0 ? Double(done) / Double(total) : nil, cancel: { stop(.download(name)) })
         case let .failed(failure)?:
             return Line(tone: .problem, text: failure.message, failure: failure,

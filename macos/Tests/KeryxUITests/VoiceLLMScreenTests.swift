@@ -214,8 +214,8 @@ import KeryxTestSupport
         let all = MemoryShares.of(PreviewData.models, voice: PreviewData.voiceOwnLLM)
         #expect(all.shares.map(\.kind) == [.agent, .voiceLLM, .speech])
         #expect(all.shares.map(\.approximate) == [false, false, true])
-        #expect(MemoryBar.legend(all.shares[2]) == "Speech models · about \(Formatting.gigabytes(3))")
-        #expect(MemoryBar.legend(all.shares[0]) == "Agent: Qwen3-Coder 30B-A3B · \(Formatting.gigabytes(25))")
+        #expect(MemoryBar.legend(all.shares[2]) == "Speech models (about \(Formatting.gigabytes(3)))")
+        #expect(MemoryBar.legend(all.shares[0]) == "Agent: Qwen3-Coder 30B-A3B (\(Formatting.gigabytes(25)))")
         // More than the Mac gives models: drawn in proportion across the bar, and nothing
         // said of it. Less: each a part of what it gives.
         #expect(MemoryBar.widths(all, available: 27, total: 340).map(\.width) == [250, 60, 30])

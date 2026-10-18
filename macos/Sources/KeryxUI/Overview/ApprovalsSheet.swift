@@ -83,11 +83,11 @@ package struct ApprovalsSheet: View {
         }
     }
 
-    /// "2 answered before Keryx called · 1 at the keyboard after a call": the CLI's two
+    /// "2 answered before Keryx called, 1 at the keyboard after a call": the CLI's two
     /// counts, both of prompts settled at the keyboard, before and after Keryx rang. (The
     /// audit does not count answers given on the phone, so neither does this.)
     nonisolated static func summary(_ report: ApprovalsReport) -> String {
-        "\(report.cancelledBeforeCall) answered before Keryx called · "
+        "\(report.cancelledBeforeCall) answered before Keryx called, "
             + "\(report.answeredAfterCall) at the keyboard after a call"
     }
 }

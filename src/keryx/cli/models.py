@@ -86,14 +86,14 @@ def models_list(
         return
     typer.echo(f"# {machine.describe()}; models in {download.models_dir(settings.cache_dir)}")
     for row in rows:
-        marks = "".join([
-            "✓ fits " if row["fits"] else "✗ too big ",
-            "· downloaded " if row["downloaded"] else "",
-            "· recommended " if row["recommended"] else "",
-            "· tested " if row["tested"] else "",
-        ])
+        marks = ", ".join(mark for mark in [
+            "✓ fits" if row["fits"] else "✗ too big",
+            "downloaded" if row["downloaded"] else "",
+            "recommended" if row["recommended"] else "",
+            "tested" if row["tested"] else "",
+        ] if mark)
         typer.echo(f"{row['name']:<22} {row['size_gb']:>5} GB  needs {row['needs_gb']:>3} GB  "
-                   f"{marks}— {row['note']}")
+                   f"{marks} — {row['note']}")
     words = advice.voice_llm or "the agent's model"
     typer.echo(f"# with the voice here: {_key(advice.with_local_voice) or 'nothing fits'} for "
                f"the agent, and the voice's words from {words}")

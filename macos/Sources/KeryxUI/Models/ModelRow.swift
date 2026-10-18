@@ -142,10 +142,10 @@ struct ModelRow: View {
         return entry.fits ? .download : .tooBig
     }
 
-    /// "18.6 GB download · 25 GB memory": what it downloads, and the memory it takes while
+    /// "18.6 GB download, 25 GB memory": what it downloads, and the memory it takes while
     /// it runs.
     static func sizes(_ entry: CatalogModel) -> String {
-        "\(Formatting.gigabytes(entry.sizeGb)) download · \(Formatting.gigabytes(entry.needsGb)) memory"
+        "\(Formatting.gigabytes(entry.sizeGb)) download, \(Formatting.gigabytes(entry.needsGb)) memory"
     }
 
     /// "4.2 of 7.1 GB", in the total's unit; "Starting…" until the size is known.

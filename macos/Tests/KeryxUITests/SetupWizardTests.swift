@@ -901,7 +901,7 @@ import KeryxTestSupport
     }
 
     @Test func phoneNumbersInThePickerAreGroupedToo() {
-        #expect(PhoneWording.label(PreviewData.phoneNumbers.numbers[0]) == "Office · +1 555 000 1111")
+        #expect(PhoneWording.label(PreviewData.phoneNumbers.numbers[0]) == "Office (+1 555 000 1111)")
         #expect(WizardWording.sharedWords(tight: false, assistant: "Lyra")
             == "Lyra thinks with the work model, so answers come a little slower.")
         #expect(FixAction("service:install")?.action(SetupContext()).title == "Start Keryx")

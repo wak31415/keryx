@@ -148,14 +148,14 @@ package enum PinWording {
         case .none: "Not set"
         case .set: "Set"
         case .unusable: "No usable PIN"
-        case .environment(usable: true): "Set · Overridden by the environment"
+        case .environment(usable: true): "Set in the environment"
         case .environment(usable: false): "The environment's PIN doesn't work"
-        case .jarvis: "Set · still where Jarvis kept it"
+        case .jarvis: "Set, still in Jarvis's files"
         case .unknown: status.set ? "Set" : "Not set"
         }
         guard status.locked else { return place }
         let until = status.lockedUntil.map { " until \(time($0, now: now))" } ?? ""
-        return "\(place) · locked\(until)"
+        return "\(place), locked\(until)"
     }
 
     // MARK: - The two fields

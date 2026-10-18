@@ -80,10 +80,10 @@ enum LocalRefusal: Equatable {
     }
 
     /// Under the model server's status: llama.cpp installed or not, and whether it starts at
-    /// login. "llama.cpp installed · starts at login".
+    /// login. "llama.cpp installed, starts at login".
     static func serverCaption(_ llm: LLMServer) -> String {
         let program = llm.binary == nil ? "llama.cpp not installed; Start Model Server installs it" : "llama.cpp installed"
-        return [program, llm.unitInstalled ? "starts at login" : nil].compactMap { $0 }.joined(separator: " · ")
+        return [program, llm.unitInstalled ? "starts at login" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Where Local Models should be shown when asked to without saying where: the

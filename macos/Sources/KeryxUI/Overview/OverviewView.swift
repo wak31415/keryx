@@ -54,12 +54,16 @@ private struct ServiceSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(headline)
                         .font(.title3.weight(.semibold))
-                    Text(byline)
+                    Text(status.assistant.name)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
             }
             .padding(.vertical, 4)
+
+            LabeledContent("Agent") {
+                Text(Wording.agent(status.agents.default))
+            }
 
             LabeledContent("Answering calls") {
                 let line = answering
@@ -161,12 +165,6 @@ private struct ServiceSection: View {
         status.health.reachable ? "Keryx is answering calls" : model.menuState.headline
     }
 
-    /// "Lyra · Claude": the assistant, and the agent it sends work to.
-    private var byline: String {
-        [status.assistant.name, Wording.agent(status.agents.default)]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
     /// Whether Keryx answers calls, in a word (`ServiceWording.answering`).
     private var answering: ServiceWording.Answering {
         ServiceWording.answering(status, step: model.answeringStep, change: model.serviceChange,
@@ -195,7 +193,7 @@ private struct ServiceSection: View {
         var parts: [String] = []
         if tasks.running > 0 { parts.append("\(tasks.running) running") }
         if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet told") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private var liveCallsTitle: String {
