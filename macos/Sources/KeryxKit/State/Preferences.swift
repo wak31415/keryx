@@ -55,7 +55,7 @@ public final class Preferences: @unchecked Sendable {
     /// What was typed for a voice LLM on a server elsewhere — its address, its model — and
     /// not yet checked and used: kept here, in the app's own preferences, and never in
     /// Keryx's settings (`VOICE_LLM_BASE_URL` ships every call to whoever is there, so it is
-    /// written only by Check and Use, once the server has answered). An empty draft is none.
+    /// written only by Apply, once the server has answered). An empty draft is none.
     public var voiceLLMDraftAddress: String? {
         get { defaults.string(forKey: Keys.voiceLLMDraftAddress) }
         set { setDraft(newValue, forKey: Keys.voiceLLMDraftAddress) }
