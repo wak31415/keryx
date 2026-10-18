@@ -92,7 +92,7 @@ public struct SetupMarkResult: Codable, Sendable, Equatable {
 /// nor how many there are — and whether wrong guesses have locked PIN entry.
 public struct PinStatus: Codable, Sendable, Equatable {
     public var set: Bool
-    /// `environment`, `file` or `jarvis` (still in an unmigrated `~/.jarvis`); see `place`.
+    /// `environment` or `file`; see `place`.
     public var source: String?
     /// No PIN anywhere, so the first call may enrol one.
     public var enrolmentOpen: Bool
@@ -110,8 +110,6 @@ public enum PinSource: String, Sendable, CaseIterable {
     case environment
     /// `KERYX_HOME/pin`, the usual place.
     case file
-    /// `~/.jarvis`, until `keryx migrate` moves it.
-    case jarvis
 }
 
 /// `keryx pin set --stdin [--replace] --json`.

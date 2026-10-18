@@ -57,8 +57,6 @@ public struct RootView: View {
         switch model.menuState {
         case .notFound:
             LocateView()
-        case .needsMigration:
-            MigrationView()
         default:
             switch model.selection {
             case .overview: OverviewView()
@@ -70,10 +68,9 @@ public struct RootView: View {
         }
     }
 
-    /// Keryx is not found, or must move its files first: one screen stands in for every
-    /// section.
+    /// Keryx is not found: one screen stands in for every section.
     private var onboarding: Bool {
-        model.menuState == .notFound || model.menuState == .needsMigration
+        model.menuState == .notFound
     }
 
     /// "Lyra · running", once the status has named the assistant.

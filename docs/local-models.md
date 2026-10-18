@@ -159,7 +159,7 @@ server); `voice llm`'s `done` is `source`, `model`, `url`, `voice_restarted` and
 --json` prints JSON lines: `{"event": "step", "step": …, "message": …}` before each slow step
 (`install`, `configure`, `unit`, `start`; a warning is a step line too), then exactly one of
 `done` (with its `base_url`), `error` (`message`) or `cancelled`. It exits 2 for a refusal
-before anything is tried (no local model, no installer, a migration still to run), 1 for what
+before anything is tried (no local model, no installer), 1 for what
 stopped it — the message names the server's log when it did not come up — and 130 for a
 SIGTERM, which leaves a half-done install for the next run.
 

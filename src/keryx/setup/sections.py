@@ -28,7 +28,6 @@ from keryx.config import (
     is_secret,
     pin_file,
 )
-from keryx.config.files import legacy_home
 from keryx.config.permissions import is_protected, service_writable, writable_keys
 from keryx.config.store import ConfigError, validate
 from keryx.doctor import service_manager_check
@@ -39,8 +38,6 @@ from keryx.setup.phone import numbers_problem
 from keryx.setup.pin import (
     ENVIRONMENT,
     FILE,
-    IN_JARVIS,
-    JARVIS,
     UNUSABLE,
     environment_pin_said,
     environment_pin_usable,
@@ -54,26 +51,6 @@ from keryx.setup.ui import Choice, Prompter
 NOT_MANUAL = frozenset(
     {"KERYX_PIN", "ALLOWED_CALLERS", "OWNER_NUMBER", "OWNER_NAME", "ASSISTANT_NAME"}
 )
-
-
-# --- import ----------------------------------------------------------------------------
-
-
-def run_import(ctx: SetupContext) -> None:
-    """Point at `keryx migrate`, when files from before the XDG layout are still about.
-
-    Not done from here: a migration stops the service and moves the database under it,
-    which wants the owner's attention on its own, and a plan they can read first.
-    """
-    refusal = ctx.settings.storage_refusal()
-    if refusal is None:
-        ctx.ui.success("everything is where Keryx looks for it")
-        return
-    ctx.ui.warn(refusal)
-    ctx.ui.note(
-        "`keryx migrate --dry-run` shows what would move; `keryx migrate` moves it, "
-        "stopping and restarting the service around it."
-    )
 
 
 # --- voice -----------------------------------------------------------------------------
@@ -316,9 +293,6 @@ def run_pin(ctx: SetupContext) -> None:
     if where == ENVIRONMENT:
         usable = environment_pin_usable(settings)
         (ui.success if usable else ui.error)(f"PIN: {environment_pin_said(usable=usable)}")
-        return
-    if where == JARVIS:  # `keryx migrate` refuses two different PINs: move the old one first
-        ui.error(IN_JARVIS.format(path=legacy_home()))
         return
     replacing = False
     if where == FILE:

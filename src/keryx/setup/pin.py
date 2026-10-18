@@ -21,7 +21,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from keryx.config import Settings
-from keryx.config.files import legacy_home
 from keryx.config.pin import (
     PIN_FROM_ENV,
     PIN_FROM_FILE,
@@ -40,8 +39,6 @@ ENVIRONMENT = "environment"
 FILE = "file"
 #: `KERYX_HOME/pin` is there and holds no usable PIN: no PIN, and still a shut door.
 UNUSABLE = "unusable"
-#: Only in an unmigrated `~/.jarvis`: the machine has a PIN that has not moved yet.
-JARVIS = "jarvis"
 
 #: What `keryx pin set` says, word for word (the Mac app shows them).
 DIFFER = "The two PINs differ."
@@ -52,10 +49,6 @@ IN_ENVIRONMENT = (
     "remove it from the environment first."
 )
 UNUSABLE_THERE = "{path} holds no usable PIN; --replace puts the new one in its place."
-IN_JARVIS = (
-    "The PIN is still in {path}, from when Keryx was Jarvis: run `keryx migrate` to move it "
-    "before setting a new one."
-)
 NOT_WRITTEN = "The PIN could not be written to {path}; `keryx pin` says what is there now."
 TERMINAL = "Type the PIN in the Keryx app or `keryx setup`; it is not echoed there."
 
@@ -66,18 +59,17 @@ def environment_pin_variable() -> str | None:
     Read from the environment itself rather than `Settings.pin`: a malformed one leaves the
     field empty in the settings a report loads (`DOCTOR_FALLBACKS`), and yet `keryx serve`
     refuses to start on it, so a PIN written beside it is one nothing would ever read.
-    Names match as the settings match them, in any case; the new name first.
+    Names match as the settings match them, in any case.
     """
     present = {name.upper(): name for name, value in os.environ.items() if value.strip()}
     return next((present[name] for name in env_var_names("pin") if name in present), None)
 
 
 def existing_pin(settings: Settings) -> str | None:
-    """Where this machine's PIN is (`ENVIRONMENT`, `FILE`, `UNUSABLE`, `JARVIS`), or None.
+    """Where this machine's PIN is (`ENVIRONMENT`, `FILE`, `UNUSABLE`), or None.
 
     In the order `Settings.pin` and `pin_enrolment_open` read them: the environment wins,
-    usable or not, then `KERYX_HOME/pin`, usable or not, then a PIN `keryx migrate` has yet
-    to move.
+    usable or not, then `KERYX_HOME/pin`, usable or not.
     """
     if settings.pin_source == PIN_FROM_ENV or environment_pin_variable():
         return ENVIRONMENT
@@ -85,8 +77,6 @@ def existing_pin(settings: Settings) -> str | None:
         return FILE
     if pin_file(settings.config_dir).exists():
         return UNUSABLE
-    if pin_file(legacy_home()).exists():
-        return JARVIS
     return None
 
 
@@ -158,11 +148,6 @@ def set_refusal(settings: Settings, *, replace: bool) -> str | None:
     where = existing_pin(settings)
     if where == ENVIRONMENT:
         return IN_ENVIRONMENT.format(name=environment_pin_variable() or "KERYX_PIN")
-    if where == JARVIS:
-        return IN_JARVIS.format(path=legacy_home())
-    if refusal := settings.storage_refusal():
-        # A PIN written now would meet the old one in `keryx migrate`, which refuses two.
-        return f"The PIN waits until the old files have moved: {refusal}"
     if where == FILE and not replace:
         return ALREADY_SET
     if where == UNUSABLE and not replace:
@@ -179,10 +164,10 @@ def pin_status(settings: Settings, guard: PinGuard | None = None) -> dict[str, A
     until = (guard or PinGuard.for_settings(settings)).locked_until()
     return {
         # A malformed one in the environment is no PIN, and still the one that counts.
-        "set": where in (FILE, JARVIS)
+        "set": where == FILE
         or (where == ENVIRONMENT and environment_pin_usable(settings)),
-        "source": {ENVIRONMENT: "environment", FILE: "file", UNUSABLE: "file",
-                   JARVIS: "jarvis"}.get(where) if where else None,
+        "source": {ENVIRONMENT: "environment", FILE: "file", UNUSABLE: "file"}.get(where)
+        if where else None,
         "enrolment_open": settings.pin_enrolment_open and where is None,
         "locked": until is not None,
         "locked_until": (
@@ -192,19 +177,12 @@ def pin_status(settings: Settings, guard: PinGuard | None = None) -> dict[str, A
     }
 
 
-#: How the text output says where a PIN is, by `pin_status`'s `source`.
-SOURCES_SAID = {
-    "file": "set, kept in KERYX_HOME/pin",
-    "jarvis": "set, but still in ~/.jarvis until `keryx migrate` moves it",
-}
-
-
 def format_pin_status(found: dict[str, Any]) -> list[str]:
     """`pin_status` as a person reads it."""
     if found["source"] == "environment":
         lines = [f"PIN: {environment_pin_said(usable=found['set'])}"]
     elif found["set"]:
-        lines = [f"PIN: {SOURCES_SAID[found['source']]}"]
+        lines = ["PIN: set, kept in KERYX_HOME/pin"]
     elif found["source"] == "file":
         lines = ["PIN: none usable (the file there is not a PIN, and no call can set one)"]
     else:

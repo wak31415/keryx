@@ -2,7 +2,7 @@ import Foundation
 import KeryxKit
 
 /// A `KeryxClient` that answers from `PreviewData`, for SwiftUI previews and snapshots.
-/// Every document can be replaced (an empty list, a `KeryxError`, the migration status);
+/// Every document can be replaced (an empty list, a `KeryxError`);
 /// writes succeed unless `writeError` says otherwise; and a pull replays `pull.jsonl` or
 /// holds at a progress value until it is cancelled. The `StreamEvent` streams (`models
 /// start`, `voice download`, a sign-in) follow a `Script` each.
@@ -80,8 +80,6 @@ public struct PreviewClient: KeryxClient {
     let signInScript: Script<SignedIn>
     let profileReply: Result<ProfileQuestions, KeryxError>
     let profileResultReply: Result<ProfileResult, KeryxError>
-    let migrationPlanReply: Result<MigrationPlan, KeryxError>
-    let migrationScript: Script<MigrationDone>
     let projectQuestionReply: Result<ProjectContextQuestion, KeryxError>
     let projectDraftScript: Script<ProjectDraft>
     let projectResultReply: Result<ProjectContextResult, KeryxError>
@@ -121,8 +119,6 @@ public struct PreviewClient: KeryxClient {
         signIn: Script<SignedIn> = .replay,
         profile: Result<ProfileQuestions, KeryxError> = .success(PreviewData.profileQuestions),
         profileResult: Result<ProfileResult, KeryxError> = .success(PreviewClient.profileWritten),
-        migrationPlan: Result<MigrationPlan, KeryxError> = .success(PreviewData.migrationPlan),
-        migration: Script<MigrationDone> = .replay,
         projectQuestion: Result<ProjectContextQuestion, KeryxError> = .success(PreviewData.projectContextQuestion),
         projectDraft: Script<ProjectDraft> = .replay,
         projectResult: Result<ProjectContextResult, KeryxError> = .success(PreviewClient.projectsKept),
@@ -161,8 +157,6 @@ public struct PreviewClient: KeryxClient {
         signInScript = signIn
         profileReply = profile
         profileResultReply = profileResult
-        migrationPlanReply = migrationPlan
-        migrationScript = migration
         projectQuestionReply = projectQuestion
         projectDraftScript = projectDraft
         projectResultReply = projectResult
@@ -340,12 +334,6 @@ public struct PreviewClient: KeryxClient {
     public func applyProfile(_ answers: ProfileAnswers) async throws -> ProfileResult {
         try check()
         return try profileResultReply.get()
-    }
-
-    public func migrationPlan() async throws -> MigrationPlan { try migrationPlanReply.get() }
-
-    public func migrate() -> MigrationStream {
-        Self.stream(migrationScript, replay: PreviewData.migrateLines)
     }
 
     public func projectContextQuestion() async throws -> ProjectContextQuestion { try projectQuestionReply.get() }

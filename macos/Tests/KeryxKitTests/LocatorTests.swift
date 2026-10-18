@@ -593,8 +593,8 @@ import KeryxPreview
 
     // MARK: - Sanitise
 
-    @Test func actorVariablesAreStripped() {
-        #expect(Sanitise.environment(["KERYX_ACTOR": "service", "JARVIS_ACTOR": "service", "PATH": "/bin"])
+    @Test func theActorVariableIsStripped() {
+        #expect(Sanitise.environment(["KERYX_ACTOR": "service", "PATH": "/bin"])
             == ["PATH": "/bin", "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"])
     }
 }

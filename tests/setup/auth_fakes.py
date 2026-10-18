@@ -133,7 +133,7 @@ AMBIENT = {
     "OPENAI_API_KEY": "sk-proj-ambient", "CODEX_API_KEY": "sk-codex-ambient",
     "CODEX_ACCESS_TOKEN": "codex-access-ambient", "ANTHROPIC_API_KEY": "sk-ant-api-ambient",
     "ANTHROPIC_AUTH_TOKEN": "ant-auth-ambient", "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-ambient",
-    "KERYX_PIN": "48291573", "JARVIS_PIN": "73829154", "TWILIO_AUTH_TOKEN": "twilio-ambient",
+    "KERYX_PIN": "48291573", "TWILIO_AUTH_TOKEN": "twilio-ambient",
     "SLACK_BOT_TOKEN": "xoxb-ambient", "OPENAI_ADMIN_KEY": "sk-admin-ambient",
     "VOICE_API_KEY": "voice-ambient", "GOOGLE_OAUTH_CLIENT_SECRET": "gocspx-ambient",
     # Settings reads a variable whatever its case, so a child must not be lent one either.

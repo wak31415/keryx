@@ -9,7 +9,7 @@ from cli_patch import patch_cli
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from keryx.cli import app, common
+from keryx.cli import app
 from keryx.config import Settings
 from keryx.config.store import ConfigStore
 from keryx.localmodels import catalog, download, hardware, pull, servers, use
@@ -348,29 +348,6 @@ def test_pull_without_json_leaves_a_terminate_alone(models_settings, monkeypatch
     assert runner.invoke(app, ["models", "pull", CODER.key]).exit_code == 0
     assert during == [before]
 
-
-@pytest.fixture
-def old_jarvis_dir(models_settings, tmp_path):
-    """An install from before the rename: Jarvis's data directory still holds a file."""
-    old = tmp_path / "home" / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-    assert models_settings.storage_refusal()
-    return models_settings
-
-
-def test_pull_json_tells_the_migration_refusal_on_stdout(old_jarvis_dir):
-    plain = runner.invoke(app, ["models", "pull", CODER.key])
-    result = runner.invoke(app, ["models", "pull", CODER.key, "--json"])
-
-    assert result.exit_code == plain.exit_code == 2
-    sentence = plain.stderr.strip()
-    assert sentence.startswith("keryx cannot do that yet:") and "keryx migrate" in sentence
-    assert result.stdout.splitlines() == [json.dumps(
-        {"event": "error", "message": common.MIGRATE_FIRST, "detail": sentence})]
-    assert result.stderr == ""
-
-
 def broken_settings(monkeypatch) -> None:
     try:
         Settings(_env_file=None, openai_api_key="test", port="not a port")
@@ -440,13 +417,6 @@ def _cancelled(monkeypatch, tmp_path):
 
     monkeypatch.setattr(download, "download", interrupted)
 
-
-def _refused(monkeypatch, tmp_path):
-    old = tmp_path / "home" / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-
-
 def _unloadable(monkeypatch, tmp_path):
     broken_settings(monkeypatch)
 
@@ -454,7 +424,7 @@ def _unloadable(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("arrange", "ending", "code"),
     [(_done, "done", 0), (_adopted, "adopted", 0), (_failed, "error", 1),
-     (_cancelled, "cancelled", 130), (_refused, "error", 2), (_unloadable, "error", 1)],
+     (_cancelled, "cancelled", 130), (_unloadable, "error", 1)],
 )
 def test_pull_json_ends_with_exactly_one_ending(
     models_settings, monkeypatch, tmp_path, arrange, ending, code

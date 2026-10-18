@@ -150,10 +150,7 @@ def _control_units(action: str, *, every: bool, as_json: bool) -> None:
     def refuse(message: str, *, detail: str | None = None) -> None:
         said(units.Control(False, 1, message, detail, []))
 
-    # A stop reads nothing a migration moves, and must work whatever is left to move; a
-    # start would hand the manager a `keryx serve` that refuses to run until it has.
-    settings = _configure_readonly(refuse=refuse if as_json else None,
-                                   migrated=action == "start")
+    settings = _configure_readonly(refuse=refuse if as_json else None)
     store = _restart_store(settings)
     outcome = units.control(settings, action, every=every, settle=store.settle_stopped)
     if action == "start" and outcome.ok:

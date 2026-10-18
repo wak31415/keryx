@@ -158,17 +158,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let commitTurn: Duration = .milliseconds(150)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Moving Jarvis's files is finished before anything else: killed part way, it would
-        // leave the service stopped and the files half moved.
-        if model.migrationRun.isRunning {
-            NSApp.activate()
-            let alert = NSAlert()
-            alert.messageText = Quitting.migratingTitle
-            alert.informativeText = Quitting.migratingDetail
-            alert.addButton(withTitle: "OK")
-            alert.runModal()
-            return .terminateCancel
-        }
         // Read now: the current Apple event is this quit's only while it is being handled.
         let sessionEnding = AppLifecycle.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent)
         // ⌘Q never ends editing by itself, and SwiftUI sends no `onDisappear` as the app

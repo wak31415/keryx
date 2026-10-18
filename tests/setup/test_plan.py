@@ -427,21 +427,6 @@ def test_a_step_whose_checks_pass_still_waits_for_a_blocker(plan_of, signed_in):
         BLOCKED, "Waits for Local models."
     )
 
-
-def test_the_migration_comes_first_and_holds_everything_back(plan_of, signed_out, tmp_path):
-    (tmp_path / ".env").write_text("OWNER_NAME=Ada\n")
-
-    plan = plan_of()
-
-    migrate = plan["steps"][0]
-    assert (migrate["id"], migrate["required"], migrate["state"]) == ("migrate", True, NEEDED)
-    assert ".env" in migrate["why"]
-    assert all("migrate" in step["blocked_by"] for step in plan["steps"][1:])
-    assert {step["state"] for step in plan["steps"][1:]} <= {BLOCKED, FAILED}
-    assert steps(plan)["voice"]["why"] == "Waits for Migration."
-    assert migrate["fix"] == "migrate" and steps(plan)["voice"]["fix"] is None
-
-
 def test_the_checklist_marks_each_step(plan_of, signed_out):
     lines = format_plan(plan_of())
 
@@ -468,7 +453,7 @@ def test_mark_leaves_a_deferrable_step_for_later(step):
     assert step in ConfigStore().walked_sections()
 
 
-@pytest.mark.parametrize("step", ["migrate", "voice", "agents", "owner"])
+@pytest.mark.parametrize("step", ["voice", "agents", "owner"])
 def test_mark_refuses_a_required_step(step):
     with pytest.raises(ValueError, match="is required; finish it in the app"):
         mark_step(ConfigStore(), step)
@@ -584,7 +569,7 @@ def test_mark_refuses_a_step_that_is_not_one():
 
 
 def test_the_step_ids_are_the_contract():
-    assert STEP_IDS == ("migrate", *REQUIRED, *OPTIONALS)
+    assert STEP_IDS == (*REQUIRED, *OPTIONALS)
     assert setup_plan.SCHEMA == 1
 
 
@@ -619,7 +604,6 @@ COMMAND_DETAILS = [
     ("Claude Code agent", "/venv/bin/claude (2.1.0); no credential — `keryx auth login claude`"),
     ("tunnel", "run `brew install cloudflared`"),
     ("voice server program", "uv tool install speech-to-speech"),
-    ("storage", "/home/you/.env is configuration Keryx no longer reads — run `keryx migrate`"),
     ("Claude Code agent", "no login found; run claude and /login once"),
     ("voice server", "refused the session: Traceback (most recent call last)"),
     ("data dir writable", "the folder at /data is read-only"),
@@ -638,28 +622,20 @@ def test_why_never_names_a_command(plan_of, signed_out, name, detail):
     assert detail in [check["detail"] for check in voice["checks"]]
 
 
-def test_no_why_on_a_machine_with_everything_missing_names_a_command(
-    plan_of, signed_out, tmp_path
-):
-    plans = [plan_of(active=False)]
-    (tmp_path / ".env").write_text("OWNER_NAME=Ada\n")
-    plans.append(plan_of())
-
-    whys = [step["why"] for plan in plans for step in plan["steps"] if step["why"]]
+def test_no_why_on_a_machine_with_everything_missing_names_a_command(plan_of, signed_out):
+    whys = [step["why"] for step in plan_of(active=False)["steps"] if step["why"]]
 
     assert whys and not [why for why in whys if not for_the_app(why)]
 
 
 def _plans(plan_of, tmp_path, monkeypatch) -> list[dict]:
-    """The plan on a fresh machine, with the service stopped, part-way set up, with a
-    migration to run, and without settings at all."""
+    """The plan on a fresh machine, with the service stopped, part-way set up, and without
+    settings at all."""
     found = [plan_of(active=False)]
     ConfigStore().set({"OWNER_NAME": "Ada", "OPENAI_API_KEY": "sk-test",
                        "PUBLIC_HOST": "https://not-a-host.example.com",
                        "TWILIO_ACCOUNT_SID": "AC1", "TWILIO_AUTH_TOKEN": "t",
                        "TWILIO_NUMBER": "+15557654321", "ISSUE_REPORTING": "true"})
-    found.append(plan_of())
-    (tmp_path / ".env").write_text("OWNER_NAME=Ada\n")
     found.append(plan_of())
     found.append(setup_plan.failed_plan("PORT Input should be a valid integer"))
     return found

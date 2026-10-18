@@ -222,9 +222,7 @@ hashing would suggest a protection that does not exist. The file sits beside
 **Where the PIN is kept does not depend on a setting.** It is in the configuration
 directory, which only the `KERYX_HOME` environment variable can move. It is not in
 `DATA_DIR`, which a setting can move. When the PIN was kept at `DATA_DIR/pin`, pointing
-`DATA_DIR` at an empty directory found no PIN, and no PIN means enrollment is open. A PIN
-still in an old `~/.jarvis` directory also keeps enrollment closed, until `keryx migrate`
-moves it.
+`DATA_DIR` at an empty directory found no PIN, and no PIN means enrollment is open.
 
 **What a coding agent can and cannot do to the PIN.** A coding agent runs as you with full
 permissions, so it can delete `KERYX_HOME/pin`, as it can edit any of your files. It can
@@ -393,13 +391,10 @@ approval socket), and the cache. `keryx doctor` warns when:
 - any of these can be read by anyone else (`--fix` tightens the permissions and changes
   nothing else);
 - one of them is inside a git working tree;
-- a secret has been written into `config.toml` by hand;
-- an imported copy of an old `.env` is still on disk.
+- a secret has been written into `config.toml` by hand.
 
-Keryx reads nothing from the working directory. It used to read a `.env` in the checkout,
-and a checkout is the one place where a secret is one `git add` away from leaving the
-machine. `keryx serve` refuses to start while a `.env` is there, or while files remain in an
-old `~/.jarvis`, until `keryx migrate` has moved them.
+Keryx reads nothing from the working directory, not even a `.env`: a checkout is the one
+place where a secret is one `git add` away from leaving the machine.
 
 A secret is never put on a command line, where `ps` and your shell history would keep it.
 `keryx config set KEY --stdin` reads it from standard input, and `--from-env VAR` reads it
@@ -437,9 +432,9 @@ This is **a rule Keryx's own tools obey, not a sandbox.** A coding agent runs as
 shell, and can edit `config.toml` directly, as it can edit any of your files. What the rule
 buys is that the ordinary paths refuse, and say so: the tool the voice model is given, and
 the commands a coding agent would reach for. `keryx config set` is limited to the
-service-writable keys. `config import-env`, `auth login`, `memory seed`, `setup`,
+service-writable keys. `auth login`, `memory seed`, `setup`,
 `setup mark`, `setup profile --apply`, `setup project-context` (its draft and its
-`--apply`), `pin set`, `migrate` (its `--json` plan and run too), `plugins install`,
+`--apply`), `pin set`, `plugins install`,
 `plugins remove`, `config lock|unlock`, `models use`, `models start|stop`, `voice use`, and
 `service install|uninstall` refuse the service outright.
 

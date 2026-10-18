@@ -26,15 +26,6 @@ import KeryxTestSupport
         return plan
     }
 
-    /// The plan with a `migrate` step leading.
-    var migrating: SetupPlan {
-        var plan = fresh
-        let migrate = SetupStep(id: "migrate", title: "Migration", required: true, state: "needed", why: nil,
-                                blockedBy: [], walked: false, checks: [], fix: "migrate")
-        plan.steps.insert(migrate, at: 0)
-        return plan
-    }
-
     /// Every frame a run shows from Welcome, Continue after Continue.
     func walk(_ mode: SetupWizardMode, _ plan: SetupPlan, config: [ConfigRow]? = nil) -> [WizardFrame] {
         let wizard = SetupWizard(mode: mode)
@@ -48,13 +39,6 @@ import KeryxTestSupport
     @Test func aNewMacWalksFiveFrames() {
         #expect(walk(.firstRun, fresh) == [.welcome, .aboutYou, .models, .phone, .finish])
         #expect(WizardFlow.questions(mode: .firstRun, facts: WizardFacts(plan: fresh)) == 3)
-    }
-
-    @Test func theMigrationComesFirstOnlyWhileFilesAreStillToMove() {
-        #expect(walk(.firstRun, migrating) == [.welcome, .migrate, .aboutYou, .models, .phone, .finish])
-        #expect(walk(.review, migrating).contains(.migrate))
-        #expect(!walk(.review, fresh).contains(.migrate), "review shows it only when it is needed")
-        #expect(!walk(.firstRun, with(migrating, ["migrate"], .done)).contains(.migrate))
     }
 
     @Test func firstRunSkipsAFrameWithNothingLeft() {
@@ -655,7 +639,7 @@ import KeryxTestSupport
         #expect(CheckRow.voice.frame == .models && CheckRow.work.frame == .models)
         #expect(CheckRow.phone.frame == .phone)
         #expect(CheckRow.step("owner").frame == .aboutYou && CheckRow.step("pin").frame == .aboutYou)
-        #expect(CheckRow.step("local").frame == .models && CheckRow.step("migrate").frame == .migrate)
+        #expect(CheckRow.step("local").frame == .models)
         #expect(CheckRow.step("issues").frame == nil, "the main window's checklist mends it")
         let both = LocalIntent(voiceHere: true, workHere: true, model: "m")
         let voiceOnly = LocalIntent(voiceHere: true, workHere: false, model: "m")
@@ -670,11 +654,11 @@ import KeryxTestSupport
         #expect(CheckRow.rows(ownerLeft, local: false) == [.voice, .work, .phone, .service, .step("owner")])
         #expect(CheckingRules.ending(ownerLeft) == .checking)
         #expect(WizardWording.checkRow(.step("owner"), plan: ownerLeft) == "Your Details")
-        // The PIN, a migration, and the local models when this run puts something here.
-        var several = with(migrating, ["pin"], .needed)
+        // The PIN, and the local models when this run puts something here.
+        var several = with(fresh, ["pin"], .needed)
         several = with(several, ["local"], .optional)
         let rows = CheckRow.rows(several, local: true)
-        #expect(rows.contains(.step("migrate")) && rows.contains(.step("pin")) && rows.contains(.step("owner")))
+        #expect(rows.contains(.step("pin")) && rows.contains(.step("owner")))
         #expect(rows.last == .step("local"))
         #expect(!CheckRow.rows(several, local: false).contains(.step("local")))
         #expect(CheckRow.rows(ready, local: false) == CheckRow.fixed)
@@ -771,14 +755,9 @@ import KeryxTestSupport
         #expect(WizardWording.welcomeButton(resuming: true) == "Continue Setup")
     }
 
-    @Test func theMoveIsSaidInAFewLinesWithoutAPath() {
-        let lines = WizardWording.moveSummary(PreviewData.migrationPlan)
-        #expect(lines == ["9 files and folders move to Keryx's folders.",
-                          "Keryx stops while they move, and starts again after.",
-                          "The Jarvis folder is renamed aside. Nothing is deleted."])
-        #expect(lines.allSatisfy { !$0.contains("/") })
-        #expect(WizardWording.moveSummary(PreviewData.migrationPlanNothing) == ["Nothing is left to move."])
-        #expect(WizardPaths.short("/Users/you/.jarvis/pin") == "~/.jarvis/pin")
+    @Test func aFolderIsSaidFromTheHomeFolder() {
+        #expect(WizardPaths.short("/Users/you/code/keryx") == "~/code/keryx")
+        #expect(WizardPaths.short("/opt/keryx") == "/opt/keryx")
     }
 
     @Test func readyNamesTheNumberAndThePinStillToChoose() {
@@ -789,13 +768,12 @@ import KeryxTestSupport
 
     @Test func everyFrameAndStateIsInTheCatalog() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
-        for id in ["wizard-welcome", "wizard-welcome-resuming", "wizard-welcome-review", "wizard-move-files",
-                   "wizard-move-files-conflict", "wizard-move-files-moving", "wizard-move-files-failed",
+        for id in ["wizard-welcome", "wizard-welcome-resuming", "wizard-welcome-review",
                    "wizard-about-you", "wizard-about-you-review", "wizard-models", "wizard-models-this-mac-voice",
                    "wizard-models-this-mac-both", "wizard-models-voice-model", "wizard-models-elsewhere",
                    "wizard-about-you-pin-set", "wizard-about-you-pin-started-with", "wizard-loading",
                    "wizard-needs-updating", "wizard-not-pointed", "wizard-checking-stopped", "wizard-checking-review",
-                   "wizard-checking-details-left", "wizard-phone-installing-tunnel", "onboarding-migration-moving",
+                   "wizard-checking-details-left", "wizard-phone-installing-tunnel",
                    "wizard-phone", "wizard-checking", "wizard-checking-failed", "wizard-ready",
                    "wizard-nearly-ready", "wizard-profile", "wizard-projects-draft"] {
             #expect(ids.contains(id), "missing \(id)")
@@ -891,9 +869,6 @@ import KeryxTestSupport
                 .plain("Plain.")])
         #expect(ProjectContextSheet.progress("[tool] Read README.md") == "Reading README.md")
         #expect(ProjectContextSheet.progress("[tool] Grep TODO") == "Grep TODO")
-        #expect(MigrationSections.said(StreamFailure("The migration stopped before it finished. Migrating again picks "
-            + "up where it stopped.", detail: "x")).message
-            == "The move stopped before it finished. Try Again picks up where it stopped.")
         #expect(WizardWording.signedIn("stored subscription login", agent: "Claude") == "Signed in on your Claude plan")
         #expect(WizardWording.signedIn("ANTHROPIC_API_KEY (API key)", agent: "Claude") == "Signed in with an API key")
         #expect(PhoneSteps.tunnelName("cloudflared") == "Cloudflare Tunnel")

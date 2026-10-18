@@ -22,7 +22,6 @@ from keryx import cli, status
 from keryx.cli import app
 from keryx.cli import pin as cli_pin
 from keryx.config import Settings, pin_file, read_enrolled_pin, write_enrolled_pin
-from keryx.config.files import legacy_home
 from keryx.config.pin import PIN_PATTERN
 from keryx.config.settings import ConfigFileError
 from keryx.pin_guard import PinGuard
@@ -315,8 +314,8 @@ def test_an_unusable_pin_file_is_replaced_only_when_asked(home, logs):
     assert read_enrolled_pin(home) == NEW
 
 
-@pytest.mark.parametrize("variable", ["KERYX_PIN", "JARVIS_PIN"])
-def test_a_pin_in_the_environment_wins_and_is_never_shadowed(home, logs, monkeypatch, variable):
+def test_a_pin_in_the_environment_wins_and_is_never_shadowed(home, logs, monkeypatch):
+    variable = "KERYX_PIN"
     monkeypatch.setenv(variable, FIRST)
 
     result = run("set", "--stdin", "--replace", "--json", input=twice(NEW))
@@ -328,12 +327,10 @@ def test_a_pin_in_the_environment_wins_and_is_never_shadowed(home, logs, monkeyp
     assert_silent_about(result, logs, FIRST, NEW)
 
 
-@pytest.mark.parametrize("variable", ["KERYX_PIN", "JARVIS_PIN"])
-def test_a_malformed_pin_in_the_environment_is_still_the_environments(
-    home, logs, monkeypatch, variable
-):
+def test_a_malformed_pin_in_the_environment_is_still_the_environments(home, logs, monkeypatch):
     """`serve` refuses to start on it, so a file written beside it would be a PIN nothing
     reads, reported as a success."""
+    variable = "KERYX_PIN"
     monkeypatch.setenv(variable, "12345")
 
     found = pin_status()
@@ -347,27 +344,32 @@ def test_a_malformed_pin_in_the_environment_is_still_the_environments(
     assert_silent_about(result, logs, NEW)
 
 
-def test_a_pin_still_in_jarvis_waits_for_the_migration(home, logs):
-    legacy = legacy_home()
-    legacy.mkdir(parents=True)
-    pin_file(legacy).write_text(f"{FIRST}\n")
+def test_a_pin_under_the_old_name_is_no_pin(home, monkeypatch):
+    """Keryx never shipped as Jarvis: `JARVIS_PIN` is any other variable."""
+    monkeypatch.setenv("JARVIS_PIN", FIRST)
 
-    result = run("set", "--stdin", "--replace", "--json", input=twice(NEW))
+    found = pin_status()
+    result = run("set", "--stdin", "--json", input=twice(NEW))
 
-    assert result.exit_code == 1
-    assert "keryx migrate" in result.stderr
-    assert not pin_file(home).exists()
-    assert_silent_about(result, logs, FIRST, NEW)
+    assert (found["set"], found["source"], found["enrolment_open"]) == (False, None, True)
+    assert result.exit_code == 0, result.output
+    assert read_enrolled_pin(home) == NEW
 
 
-def test_old_files_waiting_to_move_hold_the_pin_back_too(home, tmp_path):
+def test_a_pin_in_a_jarvis_directory_shuts_no_door(home):
+    pin_file(Path.home() / ".jarvis").parent.mkdir(parents=True)
+    pin_file(Path.home() / ".jarvis").write_text(f"{FIRST}\n")
+
+    assert pin_status()["enrolment_open"] is True
+
+
+def test_a_dotenv_in_the_working_directory_holds_nothing_back(home):
     (Path.cwd() / ".env").write_text("OWNER_NAME=x\n")
 
     result = run("set", "--stdin", "--json", input=twice(NEW))
 
-    assert result.exit_code == 1
-    assert "keryx migrate" in result.stderr
-    assert not pin_file(home).exists()
+    assert result.exit_code == 0, result.output
+    assert read_enrolled_pin(home) == NEW
 
 
 # --- owner-only -------------------------------------------------------------------------------
@@ -380,9 +382,8 @@ class Untouchable:
         raise AssertionError(f"stdin was touched ({name}) before the actor was checked")
 
 
-@pytest.mark.parametrize("actor", ["KERYX_ACTOR", "JARVIS_ACTOR"])
-def test_the_service_is_refused_before_stdin_is_read(home, monkeypatch, capsys, actor):
-    monkeypatch.setenv(actor, "service")
+def test_the_service_is_refused_before_stdin_is_read(home, monkeypatch, capsys):
+    monkeypatch.setenv("KERYX_ACTOR", "service")
     monkeypatch.setattr(sys, "stdin", Untouchable())
 
     with pytest.raises(typer.Exit) as refused:
@@ -515,18 +516,8 @@ def test_a_pin_in_the_environment_is_reported_as_the_environments(home, monkeypa
     assert (found["set"], found["source"], found["enrolment_open"]) == (True, "environment", False)
 
 
-def test_a_pin_still_in_jarvis_is_set_and_shuts_the_door(home):
-    legacy = legacy_home()
-    legacy.mkdir(parents=True)
-    pin_file(legacy).write_text(f"{FIRST}\n")
-
-    found = pin_status()
-
-    assert (found["set"], found["source"], found["enrolment_open"]) == (True, "jarvis", False)
-
-
-@pytest.mark.parametrize("variable", ["KERYX_PIN", "JARVIS_PIN"])
-def test_the_status_text_names_the_variable_actually_set(home, monkeypatch, variable):
+def test_the_status_text_names_the_variable_actually_set(home, monkeypatch):
+    variable = "KERYX_PIN"
     monkeypatch.setenv(variable, FIRST)
     usable = run().stdout
     monkeypatch.setenv(variable, "12345")

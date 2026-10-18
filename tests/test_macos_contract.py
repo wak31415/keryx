@@ -33,7 +33,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-from cli_patch import patch_cli
 from setup.auth_fakes import (
     CONSENT,
     DEVICE_AUTH,
@@ -90,7 +89,6 @@ MODELS_START = "models start --json"
 AUTH_LOGINS = {name: f"auth login {name} --json"
                for name in ("claude", "codex", "gmail", "google-workspace")}
 VOICE_DOWNLOAD = "voice download --json"
-MIGRATE = "migrate --yes --json"
 #: The project-context draft: `--explore` or `--folder PATH` is added to it.
 PROJECT_CONTEXT = "setup project-context --json"
 #: Where the voice's words come from, each its own stream, and the voice LLM's start.
@@ -102,7 +100,7 @@ VOICE_LLMS = (VOICE_LLM_SHARED, VOICE_LLM_HERE, VOICE_LLM_REMOTE, VOICE_LLM_STAR
 #: One agent's smoke test, told as it runs: NAME is claude, codex or local.
 AUTH_SMOKE = "auth smoke NAME --json"
 #: The command lines the app reads as JSON lines; the pull's is the one every contract has.
-STREAMS = (PULL, VOICE_HERE, MODELS_START, VOICE_DOWNLOAD, *AUTH_LOGINS.values(), MIGRATE,
+STREAMS = (PULL, VOICE_HERE, MODELS_START, VOICE_DOWNLOAD, *AUTH_LOGINS.values(),
            PROJECT_CONTEXT, *VOICE_LLMS, AUTH_SMOKE)
 #: Keryx stopped without being removed, and started again: the app's Quit, and its launch.
 SERVICE_CONTROL = ("service stop --json", "service stop --all --json", "service start --json",
@@ -123,7 +121,7 @@ COMMANDS = {
     "phone numbers --json", "phone webhooks --json", "phone webhooks --apply --json",
     "phone tunnel --json", "plugins list --json", "tools --json", "plugins hosts --json",
     "setup profile --json", "setup profile --preview --json", "setup profile --apply --json",
-    "migrate --json", "setup project-context --describe --json",
+    "setup project-context --describe --json",
     "setup project-context --apply --json", "config options ASSISTANT_NAME --json",
     "setup mark phone --json", *SERVICE_CONTROL,
 }
@@ -748,14 +746,6 @@ def _failed(monkeypatch, settings):
 def _unknown(monkeypatch, settings):
     return ["models", "pull", "no-such-model", "--json"]
 
-
-def _migration_refused(monkeypatch, settings):
-    old = Path.home() / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-    assert Settings().storage_refusal()
-
-
 def _cancelled(monkeypatch, settings):
     _missing(settings)
     monkeypatch.setattr(download, "already_on_disk", lambda entry: None)
@@ -771,7 +761,7 @@ def _cancelled(monkeypatch, settings):
 #: download ran (so `progress` came first).
 PULLS = [(_done, "done", 0, True), (_adopted, "adopted", 0, False),
          (_failed, "error", 1, True), (_unknown, "error", 2, False),
-         (_migration_refused, "error", 2, False), (_cancelled, "cancelled", 130, True)]
+         (_cancelled, "cancelled", 130, True)]
 
 
 def test_the_pulls_below_reach_every_event_the_contract_names():
@@ -1177,67 +1167,6 @@ def keeps_its_promise(stream: dict, events: list[dict], ending: str, code: int) 
     assert code in (allowed if isinstance(allowed, list) else [allowed])
 
 
-# --- the stream: migrate --yes --json ----------------------------------------------------
-
-
-def _jarvis_left(monkeypatch, settings):
-    """`~/.jarvis` with one file of Jarvis's in it, to move; the service is not installed."""
-    legacy = Path.home() / ".jarvis"
-    legacy.mkdir(mode=0o700)
-    (legacy / "pin-failures.json").write_text("{}")
-    return legacy
-
-
-def _migrate_done(monkeypatch, settings):
-    _jarvis_left(monkeypatch, settings)
-
-
-def _migrate_nothing(monkeypatch, settings):
-    pass
-
-
-def _migrate_conflict(monkeypatch, settings):
-    (_jarvis_left(monkeypatch, settings) / "memory.md").write_text("# Not the same memory\n")
-
-
-def _migrate_cancelled(monkeypatch, settings):
-    _jarvis_left(monkeypatch, settings)
-
-    def interrupted(*args, **kwargs):
-        raise KeyboardInterrupt  # what the SIGTERM handler turns the app's Cancel into
-
-    patch_cli(monkeypatch, "make_plan", interrupted)
-
-
-#: Each way `migrate --yes --json` ends: how to arrange it, its ending, its exit code, and
-#: whether a step was told first.
-MIGRATIONS = [(_migrate_done, "done", 0, True), (_migrate_nothing, "done", 0, False),
-              (_migrate_conflict, "error", 2, False),
-              (_migrate_cancelled, "cancelled", 130, False)]
-
-
-def test_the_migrations_below_reach_every_event_the_contract_names():
-    stream = awaited_stream(MIGRATE)
-
-    assert {ending for _, ending, _, _ in MIGRATIONS} == set(stream["terminal"])
-    assert set(stream["events"]) == {*stream["terminal"], "step"}
-
-
-@pytest.mark.parametrize(("arrange", "ending", "code", "stepped"), MIGRATIONS)
-def test_a_migration_ends_once_whatever_the_contract_says(
-    seeded, monkeypatch, arrange, ending, code, stepped
-):
-    arrange(monkeypatch, seeded)
-
-    result = runner.invoke(app, MIGRATE.split())
-
-    events = [json.loads(line) for line in result.stdout.splitlines()]
-    assert ends_once(events) == ending and result.exit_code == code, events
-    assert (events[0]["event"] == "step") is stepped
-    if (promise := promised(MIGRATE)) is not None:
-        keeps_its_promise(promise, events, ending, result.exit_code)
-
-
 # --- the stream: setup project-context --json --------------------------------------------
 
 
@@ -1513,7 +1442,6 @@ def test_the_app_knows_exactly_the_fix_ids_the_cli_can_send():
     assert set(fixes.ACTIONS) - AWAITING_FIX_IDS <= named
     assert set(ids["signins"]) == set(fixes.SIGNINS)
     assert set(ids["prefixes"]) == set(fixes.PREFIXES)
-
 
 
 # --- the constants: what the app draws from a figure the CLI keeps ------------------------

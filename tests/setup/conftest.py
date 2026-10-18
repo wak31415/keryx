@@ -15,7 +15,7 @@ from .fakes import FakeWorld, ScriptedPrompter
 @pytest.fixture
 def machine(tmp_path, monkeypatch, every_agent_installed):
     """Where things live on the scratch machine, and a loader that reads the store."""
-    monkeypatch.chdir(tmp_path)  # a legacy `.secrets/` or `.env` is looked for here
+    monkeypatch.chdir(tmp_path)
     paths = {
         "data_dir": tmp_path / "keryx",
         "projects_root": tmp_path / "projects",

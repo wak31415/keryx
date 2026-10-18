@@ -2,8 +2,7 @@
   "schema": 1,
   "storage": {
     "ok": true,
-    "error": null,
-    "migration_required": false
+    "error": null
   },
   "service": {
     "ok": true,

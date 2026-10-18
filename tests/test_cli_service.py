@@ -28,7 +28,6 @@ TERMINAL = {"done", "error", "cancelled"}
 URL = "http://127.0.0.1:8090/v1"
 
 
-
 def told(event: dict) -> str:
     """An error event's sentence and its detail: everything it says, wherever it says it."""
     return f"{event['message']} {event.get('detail') or ''}"
@@ -370,10 +369,9 @@ def test_service_stop_in_words(machine):
                                           "tunnel  dev.keryx.tunnel       not-installed"]
 
 
-@pytest.mark.parametrize("variable", ["KERYX_ACTOR", "JARVIS_ACTOR"])
 @pytest.mark.parametrize("verb", ["stop", "start"])
-def test_stop_and_start_are_the_owners_alone(machine, monkeypatch, variable, verb):
-    monkeypatch.setenv(variable, "service")
+def test_stop_and_start_are_the_owners_alone(machine, monkeypatch, verb):
+    monkeypatch.setenv("KERYX_ACTOR", "service")
     machine.installed = {"dev.keryx.agent"}
 
     result = runner.invoke(app, ["service", verb, "--all", "--json"])
@@ -382,21 +380,6 @@ def test_stop_and_start_are_the_owners_alone(machine, monkeypatch, variable, ver
     document = json.loads(result.stdout)
     assert document["ok"] is False and "only the owner may" in document["message"]
     assert document["units"] == []
-
-
-def test_a_migration_still_to_run_refuses_a_start_and_not_a_stop(machine):
-    old = Path.home() / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-    machine.installed = {"dev.keryx.agent"}
-
-    started = runner.invoke(app, ["service", "start", "--json"])
-
-    assert started.exit_code == 2 and machine.scripts == []
-    document = json.loads(started.stdout)
-    assert document["ok"] is False and "migrate" in document["message"]
-    assert runner.invoke(app, ["service", "stop", "--json"]).exit_code == 0
-
 
 @pytest.mark.parametrize("message", [
     units.STOPPED_MAIN, units.STOPPED_ALL, units.RUNNING_MAIN, units.RUNNING_ALL,
@@ -566,14 +549,6 @@ def _unit_failed(monkeypatch, machine, tmp_path):
     chosen()
     machine.script_code = 4
 
-
-def _migration(monkeypatch, machine, tmp_path):
-    chosen()
-    old = tmp_path / "home" / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-
-
 def _service(monkeypatch, machine, tmp_path):
     chosen()
     monkeypatch.setenv("KERYX_ACTOR", "service")
@@ -606,7 +581,6 @@ def _unexpected(monkeypatch, machine, tmp_path):
      (_never_up, "error", 1, "did not come up"),
      (_another_model, "error", 1, "serves someone-elses"),
      (_unit_failed, "error", 1, "--llm exited with 4"),
-     (_migration, "error", 2, "keryx cannot do that yet"),
      (_service, "error", 1, "only the owner may"),
      (_cancelled, "cancelled", 130, None),
      (_unexpected, "error", 1, "the installer is not executable")],

@@ -37,29 +37,6 @@ extension ScreenCatalog {
             Entry("wizard-not-found", size: size) {
                 wizard(.welcome, model: AppModel.preview(location: .failure(LocateFailure(lookedAt: []))))
             },
-            // Move Your Files
-            Entry("wizard-move-files", size: size) { wizard(.migrate, model: migrating()) },
-            Entry("wizard-move-files-conflict", size: size) {
-                wizard(.migrate, model: migrating(plan: .success(PreviewData.migrationPlanConflict)))
-            },
-            Entry("wizard-move-files-moving", size: size) {
-                wizard(.migrate, model: {
-                    let model = migrating(run: .holding([.step(step: "move", message: "Moving Keryx's files.")]))
-                    model.migrate()
-                    return model
-                }())
-            },
-            Entry("wizard-move-files-failed", size: size) {
-                wizard(.migrate, model: {
-                    let model = migrating(run: .events([
-                        .step(step: "move", message: "Moving Keryx's files."),
-                        .error(StreamFailure("The migration stopped before it finished. Migrating again picks up "
-                            + "where it stopped.", detail: "OSError: [Errno 28] No space left on device")),
-                    ]))
-                    model.migrate()
-                    return model
-                }())
-            },
             // About You
             Entry("wizard-about-you", size: size) { wizard(.aboutYou, model: fresh()) },
             Entry("wizard-about-you-typed", size: size) {
@@ -236,7 +213,7 @@ extension ScreenCatalog {
 
     /// The frames up to `frame`, in order: what Back walks.
     private static func path(to frame: WizardFrame) -> [WizardFrame] {
-        Array(WizardFrame.allCases.prefix { $0 != frame }.filter { $0 != .migrate || frame == .migrate }) + [frame]
+        Array(WizardFrame.allCases.prefix { $0 != frame }) + [frame]
     }
 
     // MARK: - Models
@@ -335,15 +312,6 @@ extension ScreenCatalog {
                      claudeSignedIn: true, pin: PreviewData.pinFile, phone: .reachable, voiceDownload: voiceDownload)
     }
 
-    /// A Mac whose old Jarvis files must move first: `migrate` leads, and the rest waits.
-    @MainActor private static func migrating(
-        plan: Result<MigrationPlan, KeryxError> = .success(PreviewData.migrationPlan),
-        run: PreviewClient.Script<MigrationDone> = .replay
-    ) -> AppModel {
-        AppModel.preview(client: PreviewClient(setupPlan: .success(migratingPlan), pin: .success(PreviewData.pinNone),
-                                               migrationPlan: plan, migration: run))
-    }
-
     private static func set(_ config: inout [ConfigRow], _ key: String, _ value: JSONValue?) {
         guard let index = config.firstIndex(where: { $0.key == key }) else { return }
         config[index].set = value != nil
@@ -401,28 +369,6 @@ extension ScreenCatalog {
         report.voiceLlmRecommended = "qwen3.5-4b"
         report.voiceLlmSeparate = true
         return report
-    }
-
-    /// A Mac whose old Jarvis files must move first (`keryx setup plan` while the storage
-    /// refusal stands), written by hand from the new-Mac plan.
-    private static var migratingPlan: SetupPlan {
-        var plan = PreviewData.setupPlan
-        let json = """
-        {"id": "migrate", "title": "Migration", "required": true, "state": "needed",
-         "why": "Storage: /Users/you/.jarvis still holds Keryx's files from when it was Jarvis.",
-         "blocked_by": [], "walked": false, "checks": [], "fix": "migrate"}
-        """
-        guard let migrate = try? JSON.decoder.decode(SetupStep.self, from: Data(json.utf8)) else {
-            fatalError("Setup+Catalog: the migrate step does not decode")
-        }
-        plan.steps = plan.steps.map { step in
-            var waiting = step
-            waiting.blockedBy = ["migrate"] + step.blockedBy
-            waiting.state = SetupStepState.blocked.rawValue
-            return waiting
-        }
-        plan.steps.insert(migrate, at: 0)
-        return plan
     }
 
     /// What "About you" would write, as `--preview` says it.
