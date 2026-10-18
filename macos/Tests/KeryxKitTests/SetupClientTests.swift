@@ -196,8 +196,6 @@ import KeryxPreview
         #expect(installs.last?.timeout == CLIClient.installerTimeout)
         #expect(installed.ok)
 
-        _ = try await installer.uninstallService()
-        #expect(Self.words(installs.last) == ["service", "uninstall", "--json"])
         _ = try await installer.stopModelServer()
         #expect(Self.words(installs.last) == ["models", "stop", "--json"])
     }

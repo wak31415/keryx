@@ -574,12 +574,6 @@
     "message": "string"
    }
   },
-  "service uninstall --json": {
-   "": {
-    "ok": "boolean",
-    "message": "string"
-   }
-  },
   "setup mark STEP --json": {
    "": {
     "id": "string",

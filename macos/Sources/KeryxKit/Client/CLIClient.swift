@@ -348,10 +348,6 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         try await decode(["service", "install", "--json"], timeout: Self.installerTimeout)
     }
 
-    public func uninstallService() async throws -> ServiceResult {
-        try await decode(["service", "uninstall", "--json"], timeout: Self.installerTimeout)
-    }
-
     /// Every exit (0 ok, 1 a unit failed, 2 refused) prints the same document, so every one
     /// is decoded; `ok: false` is then thrown as a failure, same as any other command's.
     public func stopService(all: Bool, detached: Bool = false) async throws -> ServiceControlResult {
