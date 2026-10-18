@@ -371,7 +371,7 @@ struct ReportText: View {
                 flush()
                 blocks.append(.heading(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)))
             } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
-                lines.append("•  " + line.dropFirst(2))
+                lines.append("–  " + line.dropFirst(2))
             } else {
                 lines.append(raw)
             }

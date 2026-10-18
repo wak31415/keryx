@@ -3,11 +3,6 @@
   "current": "",
   "options": [
     {
-      "value": "",
-      "label": "The assistant's own voice",
-      "detail": null
-    },
-    {
       "value": "alloy",
       "label": "Alloy",
       "detail": null
@@ -25,7 +20,7 @@
     {
       "value": "cedar",
       "label": "Cedar",
-      "detail": "Jarvis's voice"
+      "detail": null
     },
     {
       "value": "coral",
@@ -40,7 +35,7 @@
     {
       "value": "marin",
       "label": "Marin",
-      "detail": "Lyra's voice"
+      "detail": null
     },
     {
       "value": "sage",

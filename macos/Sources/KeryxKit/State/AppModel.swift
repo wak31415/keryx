@@ -639,7 +639,14 @@ public final class AppModel {
     /// Sets a plain setting by its key. `restart`: Keryx reads it, so the restart banner
     /// shows; false for one only another server reads (a voice LLM's draft address).
     public func set(key: String, to value: String, restart: Bool = true) async -> KeryxError? {
-        await writeSetting(restart: restart) { try await $0.set(key: key, value: value) }
+        if let error = await writeSetting(restart: restart, { try await $0.set(key: key, value: value) }) {
+            return error
+        }
+        // A new assistant name brings its own voice back: a voice picked before is let go.
+        if key == "ASSISTANT_NAME", configText("OPENAI_VOICE") != nil {
+            return await unset("OPENAI_VOICE")
+        }
+        return nil
     }
 
     /// Chooses one of a setting's options (`config options`): an option whose value is

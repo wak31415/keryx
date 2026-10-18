@@ -666,7 +666,9 @@ other built-in persona, or any name of the owner's. Three rulings:
   persona's; on a voice of the owner's own, see "A model is an address". A voice
   the organization may not use is refused with the whole `session.update`, instructions and
   tools included, so a persona's voice is a constant that has been heard, never a guess. A
-  coding agent's name is refused as an assistant's.
+  coding agent's name is refused as an assistant's. The Mac app shows the voice in use by
+  name and never explains the pairing: choosing a name there unsets `OPENAI_VOICE`, so the
+  name's own voice follows (`AppModel.set`).
 - **The old name is read, never written, for one release.** `JARVIS_ACTOR=service` is the
   service as much as `KERYX_ACTOR` (a security point: a subagent of either build running the
   other's command must stay the service), and `serve` sets both. `JARVIS_PIN` and

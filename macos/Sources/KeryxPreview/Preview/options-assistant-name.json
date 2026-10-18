@@ -5,12 +5,12 @@
     {
       "value": "Lyra",
       "label": "Lyra",
-      "detail": "The Marin voice (Keryx's default)"
+      "detail": null
     },
     {
       "value": "Jarvis",
       "label": "Jarvis",
-      "detail": "The Cedar voice"
+      "detail": null
     }
   ],
   "source": "builtin",

@@ -31,7 +31,7 @@ from keryx.config.settings import Settings, field_for
 from keryx.endpoints import Endpoint, probe
 from keryx.localmodels.catalog import MODELS, VOICES, ModelEntry, fits
 from keryx.localmodels.hardware import Hardware
-from keryx.persona import PERSONAS, Persona
+from keryx.persona import PERSONAS
 
 #: How long any one source may take: the owner is holding a dropdown open.
 TIMEOUT_S = 5.0
@@ -373,27 +373,17 @@ web_search_models = _openai(
 
 
 def realtime_voices(settings: Settings, sources: Sources) -> Found:
-    """The Realtime voices; blank is the assistant's own, which the persona chooses."""
-    owners = {persona.voice: persona.name for persona in PERSONAS.values()}
-    voices = [
-        Option(voice, voice.capitalize(), f"{owners[voice]}'s voice" if voice in owners else None)
-        for voice in REALTIME_VOICES
-    ]
-    return Found([Option("", "The assistant's own voice"), *voices], "builtin", False)
+    """The Realtime voices, by name only. Unset, the voice is the persona's, which the app
+    shows as that voice; choosing a persona again lets a chosen voice go."""
+    return Found([Option(voice, voice.capitalize()) for voice in REALTIME_VOICES], "builtin", False)
 
 
 def assistant_names(settings: Settings, sources: Sources) -> Found:
-    """The built-in personas, each with the voice it brings (`OPENAI_VOICE` set beats it).
-    Free-form: any name of the owner's is one, and the setting's own rule refuses a coding
-    agent's."""
-    default = _default("assistant_name")
-
-    def detail(persona: Persona) -> str:
-        voice = f"{persona.voice.capitalize()} voice"
-        return f"The {voice} (Keryx's default)" if persona.name == default else f"The {voice}"
-
-    return Found([Option(persona.name, persona.name, detail(persona))
-                  for persona in PERSONAS.values()], "builtin", False)
+    """The built-in personas, by name only (each sets its voice; `OPENAI_VOICE` set beats
+    it). Free-form: any name of the owner's is one, and the setting's own rule refuses a
+    coding agent's."""
+    names = [Option(persona.name, persona.name) for persona in PERSONAS.values()]
+    return Found(names, "builtin", False)
 
 
 def _aliased(models: dict[str, str], label: Callable[[str, str], str]) -> list[Option]:

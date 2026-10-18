@@ -73,7 +73,7 @@ from keryx.config.pin import (
     write_enrolled_pin,
 )
 from keryx.endpoints import LOOPBACK_HOST, OPENAI_BASE_URL, RESPONSES_API, Endpoint
-from keryx.persona import DEFAULT_NAME, DEFAULT_VOICE, PERSONAS, voice_for
+from keryx.persona import DEFAULT_NAME, PERSONAS, voice_for
 
 log = logging.getLogger("keryx.config")
 
@@ -386,20 +386,15 @@ class Settings(BaseSettings):
     )
     assistant_name: str = setting(
         DEFAULT_NAME,
-        "What the assistant on the phone is called: the name it answers to and introduces "
-        "itself by. Lyra and Jarvis each bring a voice of their own; any other name — letters, "
-        f"spaces, apostrophes and hyphens, up to 32 — speaks in `OPENAI_VOICE`, or "
-        f"`{DEFAULT_VOICE}`.",
+        "The name the assistant answers to on the phone.",
         title="Assistant name",
         group="profile", advanced=False,
         service_writable=True,
     )
     openai_voice: str = setting(
         "",
-        "The Realtime voice the assistant speaks in. Empty is the assistant's own "
-        "(`ASSISTANT_NAME`); a voice the key's organization may not use makes every call fail "
-        "to open. Sent to OpenAI only, and for one release to a voice server elsewhere that "
-        "has no `VOICE_SERVER_VOICE`.",
+        "The OpenAI Realtime voice the assistant speaks in. A voice the key's organization may "
+        "not use stops every call from opening.",
         title="Assistant voice",
         group="voice_model", advanced=False,
         service_writable=True,

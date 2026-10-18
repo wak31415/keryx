@@ -872,9 +872,9 @@ def test_options_as_text_is_one_option_a_line_the_error_first(home, option_sourc
 
 
 def test_options_as_text_shows_a_blank_value(home, option_sources):
-    lines = run("config", "options", "OPENAI_VOICE").output.splitlines()
+    lines = run("config", "options", "CODEX_MODEL").output.splitlines()
 
-    assert lines[0].startswith('""') and "The assistant's own voice" in lines[0]
+    assert lines[0].startswith('""') and "Codex's default" in lines[0]
 
 
 def test_options_refuses_a_setting_without_a_list(home):

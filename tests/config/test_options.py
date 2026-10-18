@@ -319,18 +319,14 @@ def test_a_voice_server_that_does_not_answer_offers_only_the_current(keyed):
 # --- the Realtime voices -----------------------------------------------------------------------
 
 
-def test_voices_are_the_realtime_ones_and_the_assistants_own(settings):
+def test_voices_are_the_realtime_ones_by_name_only(settings):
     found = options_for("OPENAI_VOICE", settings, sources())
 
     assert values(found) == [
-        "", "alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer",
-        "verse",
+        "alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse",
     ]
-    by_value = {option.value: option for option in found.options}
-    assert by_value[""].label == "The assistant's own voice"
-    assert (by_value["marin"].label, by_value["marin"].detail) == ("Marin", "Lyra's voice")
-    assert by_value["cedar"].detail == "Jarvis's voice"
-    assert by_value["alloy"].detail is None
+    assert all(option.detail is None for option in found.options)
+    assert {option.value: option.label for option in found.options}["marin"] == "Marin"
     assert (found.source, found.live, found.free_form, found.error) == (
         "builtin", False, False, None
     )
@@ -348,13 +344,10 @@ def test_a_voice_set_outside_the_list_is_still_offered(settings):
 # --- the assistant's name ----------------------------------------------------------------------
 
 
-def test_the_assistant_names_are_the_personas_each_with_its_voice(settings):
+def test_the_assistant_names_are_the_personas_by_name_only(settings):
     found = options_for("ASSISTANT_NAME", settings, sources())
 
-    assert found.options == [
-        Option("Lyra", "Lyra", "The Marin voice (Keryx's default)"),
-        Option("Jarvis", "Jarvis", "The Cedar voice"),
-    ]
+    assert found.options == [Option("Lyra", "Lyra"), Option("Jarvis", "Jarvis")]
     # Any name of the owner's is one too: the setting's own rule refuses an agent's.
     assert (found.current, found.source, found.live, found.free_form, found.error) == (
         "Lyra", "builtin", False, True, None

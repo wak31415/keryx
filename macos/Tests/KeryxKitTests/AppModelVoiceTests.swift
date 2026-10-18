@@ -58,6 +58,30 @@ extension AppModelTests {
         #expect(model.configNeedsRestart)
     }
 
+    /// Choosing an assistant name brings its own voice back: a voice picked before is let go,
+    /// and with none picked nothing more is written.
+    @Test func aNewAssistantNameLetsAPickedVoiceGo() async {
+        let picked = PreviewData.config.map { row -> ConfigRow in
+            var row = row
+            if row.key == "OPENAI_VOICE" { row.value = .string("ash") }
+            return row
+        }
+        let client = StubClient { $0.config = .success(picked) }
+        let model = makeModel(client: client)
+        await model.start()
+        defer { model.stop() }
+        #expect(await model.set(key: "ASSISTANT_NAME", to: "Jarvis") == nil)
+        #expect(Array(client.calls.suffix(4))
+            == ["config set ASSISTANT_NAME Jarvis", "config list", "config unset OPENAI_VOICE", "config list"])
+
+        let plain = StubClient()
+        let unpicked = makeModel(client: plain)
+        await unpicked.start()
+        defer { unpicked.stop() }
+        #expect(await unpicked.set(key: "ASSISTANT_NAME", to: "Jarvis") == nil)
+        #expect(!plain.calls.contains("config unset OPENAI_VOICE"))
+    }
+
     @Test func choosingAnEmptyOptionUnsetsTheSettingNeverSetsItEmpty() async {
         let client = StubClient()
         let model = makeModel(client: client)

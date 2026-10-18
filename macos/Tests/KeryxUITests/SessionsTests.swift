@@ -89,7 +89,7 @@ import KeryxPreview
         #expect(blocks == [
             .heading("What I did"),
             .paragraph("Added `x`.\nSecond line."),
-            .paragraph("•  one\n•  two"),
+            .paragraph("–  one\n–  two"),
             .code("let a = 1"),
             .paragraph("After"),
         ])

@@ -240,7 +240,7 @@ struct MemoryText: View {
                         .font(level == 1 ? .headline : .subheadline.weight(.semibold))
                         .padding(.top, level == 1 ? 0 : 4)
                 case let .item(words):
-                    Text("•  " + words).font(.callout)
+                    Text("–  " + words).font(.callout)
                 case let .plain(words):
                     Text(words).font(.callout)
                 }

@@ -47,7 +47,7 @@ In the Mac app: the General tab.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
-| `ASSISTANT_NAME` | Assistant name | key | `Lyra` | yes | What the assistant on the phone is called: the name it answers to and introduces itself by. Lyra and Jarvis each bring a voice of their own; any other name — letters, spaces, apostrophes and hyphens, up to 32 — speaks in `OPENAI_VOICE`, or `marin`. |
+| `ASSISTANT_NAME` | Assistant name | key | `Lyra` | yes | The name the assistant answers to on the phone. |
 | `CLOCK_FORMAT` | Clock format | key | `24h` | yes | How the voice prompt writes the time of day (`14:05` or `2:05 PM`), and so how the assistant tends to say it. |
 | `OWNER_NAME` | Your name | key |  | no | Your name, as the assistant uses it; blank is "the owner". Only a name: everything else the assistant knows about you is in its memory. |
 
@@ -82,7 +82,7 @@ In the Mac app: the Voice tab.
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
 | `OPENAI_REALTIME_MODEL` | Realtime model | key | `gpt-realtime-2.1` | no | The realtime speech-to-speech model a call runs on, on OpenAI. A voice server elsewhere is sent it too (as `?model=`); the voice pipeline here never is. |
-| `OPENAI_VOICE` | Assistant voice | key | `` | yes | The Realtime voice the assistant speaks in. Empty is the assistant's own (`ASSISTANT_NAME`); a voice the key's organization may not use makes every call fail to open. Sent to OpenAI only, and for one release to a voice server elsewhere that has no `VOICE_SERVER_VOICE`. |
+| `OPENAI_VOICE` | Assistant voice | key | `` | yes | The OpenAI Realtime voice the assistant speaks in. A voice the key's organization may not use stops every call from opening. |
 | `VOICE_MODE` | Where the voice runs | key |  | never | Where a call's voice runs: `openai` is OpenAI Realtime, `here` the speech pipeline on this machine (`VOICE_SERVER_*`), `server` a Realtime server elsewhere (`VOICE_BASE_URL`). Blank is worked out from `VOICE_BASE_URL`, as it was before this was a setting: blank is OpenAI, this machine's voice port is here, any other address a server. |
 | `VOICE_BASE_URL` | Voice server URL | key |  | never | A voice server of your own that speaks the OpenAI Realtime protocol, as its `…/v1` address (`http://127.0.0.1:8765/v1` is the one `keryx setup` installs). Blank is OpenAI. |
 | `VOICE_API_KEY` | Voice server API key | key | (secret) | never | The Bearer key for that voice server, when it checks one. |
