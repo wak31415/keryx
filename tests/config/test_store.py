@@ -5,7 +5,6 @@ import os
 import re
 import stat
 import tomllib
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -14,12 +13,10 @@ from keryx.config import (
     Settings,
     keryx_home,
     permissions,
-    pin_file,
-    read_enrolled_pin,
     write_enrolled_pin,
 )
 from keryx.config.files import dump_toml, read_toml, write_private
-from keryx.config.settings import ConfigFileError, _TomlLayer, env_var_name, field_for
+from keryx.config.settings import ConfigFileError, _TomlLayer, field_for
 from keryx.config.store import (
     FROM_DEFAULT,
     FROM_ENV,
@@ -190,7 +187,7 @@ def test_the_environment_beats_both_files_and_secrets_beat_config(store, monkeyp
 
 
 def test_a_env_in_the_working_directory_is_never_read(store):
-    """A checkout is the one place a secret must never live; `keryx migrate` moves it."""
+    """A checkout is the one place a secret must never live."""
     Path(".env").write_text("OPENAI_VOICE=from-dotenv\nPORT=7000\n")
 
     settings = Settings(openai_api_key="x")
@@ -306,122 +303,15 @@ def test_walked_sections_are_remembered(store):
     assert store.stored() == {}
 
 
-# --- importing a legacy .env ------------------------------------------------------------
-
-
-def write_env(tmp_path, text):
-    path = tmp_path / "repo" / ".env"
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(text)
-    return path
-
-
-def test_import_env_moves_values_and_renames_the_file(store, tmp_path):
-    env = write_env(
-        tmp_path,
-        "OPENAI_API_KEY=sk-live\nOPENAI_VOICE=marin\nPORT=8080\nWHATEVER=1\n"
-        f"DATA_DIR={tmp_path / 'data'}\nSUBAGENT_MODEL=claude-opus-5-5\n",
-    )
-
-    report = store.import_env(env, today=date(2026, 9, 27))
-
-    assert sorted(report.imported) == ["DATA_DIR", "OPENAI_API_KEY", "OPENAI_VOICE"]
-    assert sorted(report.defaults) == ["CLAUDE_MODEL", "PORT"]  # its old name, read as the new
-    assert report.unknown == ["WHATEVER"]
-    assert read_toml(store.secrets_path) == {"OPENAI_API_KEY": "sk-live"}
-    assert not env.exists()
-    assert report.renamed_to == env.with_name(".env.imported-2026-09-27")
-    assert report.renamed_to.exists()
-
-
-def test_import_env_never_overwrites_an_earlier_import(store, tmp_path):
-    for _ in range(2):
-        env = write_env(tmp_path, "OPENAI_VOICE=marin\n")
-        store.import_env(env, today=date(2026, 9, 27))
-
-    assert (tmp_path / "repo" / ".env.imported-2026-09-27-2").exists()
-
-
-def test_import_env_resolves_relative_paths_against_the_env_file(store, tmp_path):
-    env = write_env(tmp_path, "DATA_DIR=state\n")
-
-    store.import_env(env)
-
-    assert store.stored()["DATA_DIR"] == str(tmp_path / "repo" / "state")
-
-
-def test_import_env_moves_the_pin_to_its_own_file(store, tmp_path):
-    env = write_env(tmp_path, f"KERYX_PIN=482915\nDATA_DIR={tmp_path / 'data'}\n")
-
-    report = store.import_env(env)
-
-    assert report.pin == "moved to KERYX_HOME/pin"
-    assert pin_file(store.home).read_text().strip() == "482915"
-    assert "KERYX_PIN" not in store.stored()
-
-
-def test_a_env_from_before_the_rename_imports_under_the_new_names(store, tmp_path):
-    env = write_env(tmp_path, "JARVIS_PIN=482915\nJARVIS_CHECKOUT=/srv/keryx\n")
-
-    report = store.import_env(env)
-
-    assert report.pin == "moved to KERYX_HOME/pin"
-    assert pin_file(store.home).read_text().strip() == "482915"
-    assert store.stored() == {"KERYX_CHECKOUT": "/srv/keryx"}
-
-
-def test_an_old_name_in_the_environment_is_read_and_the_new_one_wins(store, monkeypatch):
+def test_the_names_from_before_the_release_are_no_settings(store, monkeypatch):
+    """No build ever shipped as Jarvis: `JARVIS_PIN` is not a PIN, nor a key to store."""
     monkeypatch.setenv("JARVIS_PIN", "482915")
+    monkeypatch.setenv("JARVIS_CHECKOUT", "/srv/keryx")
 
-    assert Settings(openai_api_key="x").pin == "482915"
-    assert store.source_of("KERYX_PIN") == FROM_ENV
-    assert field_for("JARVIS_PIN") == "pin" and env_var_name("pin") == "KERYX_PIN"
+    settings = Settings(openai_api_key="x")
 
-    monkeypatch.setenv("KERYX_PIN", "13572468")
-    assert Settings(openai_api_key="x").pin == "13572468"
-
-
-def test_import_env_refuses_everything_over_a_different_enrolled_pin(store, tmp_path):
-    write_enrolled_pin(store.home, "111357")
-    env = write_env(tmp_path, "KERYX_PIN=482915\nOPENAI_VOICE=marin\n")
-
-    with pytest.raises(ConfigError, match="Nothing was imported"):
-        store.import_env(env)
-
-    assert env.exists() and store.stored() == {}
-    assert pin_file(store.home).read_text().strip() == "111357"
-
-
-def test_import_env_refuses_an_invalid_file_whole(store, tmp_path):
-    env = write_env(tmp_path, "OPENAI_VOICE=marin\nPORT=eighty\n")
-
-    with pytest.raises(ConfigError, match="PORT"):
-        store.import_env(env)
-
-    assert env.exists() and store.stored() == {}
-
-
-def test_import_env_copies_the_legacy_google_client_file(store, tmp_path):
-    env = write_env(tmp_path, f"DATA_DIR={tmp_path / 'data'}\n")
-    client = env.parent / ".secrets" / "client_secret.json"
-    client.parent.mkdir()
-    client.write_text('{"installed": {"client_id": "id", "client_secret": "shh"}}')
-
-    report = store.import_env(env)
-
-    assert report.client_file == store.home / "google_client_secret.json"
-    assert mode(report.client_file) == 0o600
-    settings = Settings(_env_file=None, openai_api_key="x")
-    assert settings.google_oauth_client() == ("id", "shh")
-
-
-def test_import_env_refuses_a_client_file_that_is_not_one(store, tmp_path):
-    env = write_env(tmp_path, "GOOGLE_CLIENT_SECRETS_FILE=client.json\n")
-    (env.parent / "client.json").write_text("{}")
-
-    with pytest.raises(ConfigError, match="not a Google OAuth client"):
-        store.import_env(env)
-
+    assert (settings.pin, settings.keryx_checkout) == (None, None)
+    assert field_for("JARVIS_PIN") is None and field_for("JARVIS_CHECKOUT") is None
 
 # --- what the review found -------------------------------------------------------------
 
@@ -453,59 +343,6 @@ def test_the_service_names_an_agent_in_any_case(store, settings):
 
     assert store.stored()["AGENT_BACKEND"] == "codex"
 
-
-def test_import_env_is_the_owners_alone(store, tmp_path):
-    env = write_env(tmp_path, "ALLOWED_CALLERS=+15550000000\nKERYX_PIN=482915\n")
-
-    with pytest.raises(ConfigError, match="only the owner"):
-        store.import_env(env, actor="service")
-
-    assert env.exists() and store.stored() == {}
-
-
-def test_import_env_puts_the_pin_beside_the_store_wherever_data_lives(
-    store, tmp_path, monkeypatch
-):
-    """Where the PIN is must not depend on a setting: `DATA_DIR` moves nothing of it."""
-    monkeypatch.setenv("DATA_DIR", str(tmp_path / "from-env"))
-    env = write_env(tmp_path, f"KERYX_PIN=482915\nDATA_DIR={tmp_path / 'from-dotenv'}\n")
-
-    store.import_env(env)
-
-    assert read_enrolled_pin(store.home) == "482915"
-    assert not (tmp_path / "from-env").exists()
-    assert not (tmp_path / "from-dotenv").exists()
-
-
-def test_import_env_from_a_relative_path_stores_absolute_paths(store, tmp_path, monkeypatch):
-    write_env(tmp_path, "DATA_DIR=./data\n")
-    monkeypatch.chdir(tmp_path / "repo")
-
-    store.import_env(Path(".env"))
-
-    assert store.stored()["DATA_DIR"] == str(tmp_path / "repo" / "data")
-
-
-def test_import_env_keeps_what_the_store_already_had(store, tmp_path):
-    store.set({"OPENAI_API_KEY": "sk-new"})
-    env = write_env(tmp_path, "OPENAI_API_KEY=sk-stale\nOPENAI_VOICE=marin\n")
-
-    report = store.import_env(env)
-
-    assert report.kept == ["OPENAI_API_KEY"]
-    assert read_toml(store.secrets_path) == {"OPENAI_API_KEY": "sk-new"}
-    assert store.stored()["OPENAI_VOICE"] == "marin"
-
-
-def test_the_renamed_env_is_owner_only(store, tmp_path):
-    env = write_env(tmp_path, "OPENAI_API_KEY=sk\n")
-    env.chmod(0o664)
-
-    report = store.import_env(env)
-
-    assert mode(report.renamed_to) == 0o600
-
-
 # --- a renamed setting ------------------------------------------------------------------
 
 #: Each rename of 2026-10-07, the old name first: read for a release, never created.
@@ -532,9 +369,8 @@ def test_a_store_that_still_has_the_old_name_keeps_working(store, old, new, valu
 
 
 #: Every alias pair, old name first, with a value each can hold: the three renames of
-#: 2026-10-07 and the two of 2026-09-29.
-ALIASES = [*RENAMES, ("JARVIS_CHECKOUT", "KERYX_CHECKOUT", "/srv/keryx"),
-           ("FAKE_AGENTS", "DEMO_MODE", True)]
+#: 2026-10-07 and the one of 2026-09-29.
+ALIASES = [*RENAMES, ("FAKE_AGENTS", "DEMO_MODE", True)]
 
 
 def _stale(value):
@@ -606,16 +442,3 @@ def test_an_override_never_creates_an_old_name(store):
     store.lock("CLAUDE_MODEL")
 
     assert read_toml(store.config_path)["service_writable"] == {"CLAUDE_MODEL": False}
-
-
-@pytest.mark.parametrize("named", ["CLAUDE_MODEL", "SUBAGENT_MODEL"])
-def test_import_env_keeps_a_setting_the_store_has_under_its_old_name(store, tmp_path, named):
-    """The store's value has been the one in use, whichever name it is stored under."""
-    write_private(store.config_path, dump_toml({"SUBAGENT_MODEL": "claude-sonnet-5"}, ""))
-    env = write_env(tmp_path, f"{named}=claude-haiku-5\n")
-
-    report = store.import_env(env)
-
-    assert report.kept == ["CLAUDE_MODEL"] and report.imported == []
-    assert read_toml(store.config_path) == {"SUBAGENT_MODEL": "claude-sonnet-5"}
-    assert load().claude_model == "claude-sonnet-5"

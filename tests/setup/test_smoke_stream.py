@@ -4,7 +4,6 @@ it runs — JSON lines for the Mac app, or lines of text at a terminal. The agen
 
 import dataclasses
 import json
-from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -198,19 +197,6 @@ def test_a_cancel_stops_it_and_says_so(signed_in, monkeypatch):
 
     assert [e["event"] for e in events] == ["step", "cancelled"]
     assert code == 130
-
-
-def test_a_migration_still_to_run_is_refused(signed_in, monkeypatch):
-    old = Path.home() / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-    agent = smoke(monkeypatch, RunResult(ok=True, spoken_summary="ready"))
-
-    events, code = streamed("claude")
-
-    assert [e["event"] for e in events] == ["error"] and code == 2
-    assert agent.asked == []
-
 
 def test_a_cancel_landing_after_a_failed_ending_still_exits_1():
     lines: list[str] = []

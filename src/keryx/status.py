@@ -1,10 +1,10 @@
 """`keryx status`: one document for the Mac app's menu bar, which asks every 10-30 s.
 
-It is a *report*, never a refusal. A machine that still needs `keryx migrate`, a service
-that is not installed, a settings file that will not parse — each is a fact the document
-states, in the part it belongs to, and the command still exits 0. So every part is
-computed on its own (`_part`): one that raises becomes `{"ok": False, "error": …}` over
-that part's defaults (`DEFAULTS`), and the others render as if nothing happened. The
+It is a *report*, never a refusal. A service that is not installed, a settings file that
+will not parse — each is a fact the document states, in the part it belongs to, and the
+command still exits 0. So every part is computed on its own (`_part`): one that raises
+becomes `{"ok": False, "error": …}` over that part's defaults (`DEFAULTS`), and the others
+render as if nothing happened. The
 defaults are one table so a failed part can never drift in shape from a good one: the
 app's decoder treats every field in it as required.
 
@@ -41,13 +41,11 @@ SCHEMA = 1
 #: The loopback health GET's bound: the app asks every ten seconds, and a Keryx too busy to
 #: answer in this long is reported as not answering rather than waited on.
 HEALTH_TIMEOUT_S = 1.5
-#: The `tasks` part's error while the database is still where Jarvis left it.
-NEEDS_MIGRATE = "needs keryx migrate"
 
 #: Every part's fields as they read when the part could not be computed. A good part is
 #: these, overlaid with what was found; a failed one is exactly these.
 DEFAULTS: dict[str, dict[str, Any]] = {
-    "storage": {"migration_required": False},
+    "storage": {},
     "service": {"manager": None, "unit": None, "installed": False, "active": False},
     "health": {"reachable": False, "live_sessions": None},
     "version": {"running": None, "checkout": None},
@@ -105,8 +103,6 @@ def _part(name: str, compute: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 
 
 def _storage(settings: Settings, problems: Mapping[str, str]) -> dict[str, Any]:
-    if refusal := settings.storage_refusal():
-        return {"ok": False, "error": refusal, "migration_required": True}
     if broken := problems.get("config_file"):
         return {"ok": False, "error": broken}
     return {}
@@ -159,10 +155,7 @@ def _agents(settings: Settings) -> dict[str, Any]:
 def _tasks(settings: Settings) -> dict[str, Any]:
     """The counts, exact, from the store's own queries: `unreported` is `count_unreported`,
     the count the call briefing reads and the same rule as `told(task) is False`. Never
-    opens a database `keryx migrate` has yet to move (opening one creates it), and never
-    creates one where there is none yet."""
-    if settings.storage_refusal():
-        return {"ok": False, "error": NEEDS_MIGRATE}
+    creates a database where there is none yet."""
     path = settings.data_dir / TASK_DB_NAME
     if not path.exists():
         return {}

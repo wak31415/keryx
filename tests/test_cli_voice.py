@@ -3,7 +3,6 @@
 import json
 import os
 import signal
-from pathlib import Path
 
 import pytest
 from cli_patch import patch_cli
@@ -62,7 +61,6 @@ class Machine:
     def run(self, argv):
         self.scripts.append(list(argv))
         return self.script_code
-
 
 
 def told(event: dict) -> str:
@@ -630,14 +628,6 @@ def _never_up(monkeypatch, machine, tmp_path):
     ConfigStore().set(WORDS)
     machine.s2s, machine.wait_problem = "/bin/s2s", "no answer"
 
-
-def _migration(monkeypatch, machine, tmp_path):
-    ConfigStore().set(WORDS)
-    old = tmp_path / "home" / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-
-
 def _service(monkeypatch, machine, tmp_path):
     ConfigStore().set(WORDS)
     monkeypatch.setenv("KERYX_ACTOR", "service")
@@ -695,7 +685,6 @@ def _save_refused(monkeypatch, machine, tmp_path):
      (_too_little_disk, "error", 1, "needs about 5 GB free"),
      (_unit_failed, "error", 1, "--voice exited with 4"),
      (_never_up, "error", 1, "did not come up"),
-     (_migration, "error", 2, "keryx cannot do that yet"),
      (_cancelled, "cancelled", 130, None),
      (_service, "error", 1, "only the owner may"),
      (_unexpected, "error", 1, "uv is not executable")],
@@ -801,13 +790,6 @@ def _dl_cancelled(monkeypatch, machine):
 def _dl_service(monkeypatch, machine):
     monkeypatch.setenv("KERYX_ACTOR", "service")
 
-
-def _dl_migration(monkeypatch, machine):
-    old = Path(os.environ["HOME"]) / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-
-
 def _dl_unexpected(monkeypatch, machine):
     machine.s2s, machine.fetched = "/bin/s2s", PermissionError("python is not executable")
 
@@ -820,7 +802,6 @@ def _dl_unexpected(monkeypatch, machine):
      (_dl_failed, "error", 1, "could not be downloaded"),
      (_dl_cancelled, "cancelled", 130, None),
      (_dl_service, "error", 1, "only the owner may"),
-     (_dl_migration, "error", 2, "keryx cannot do that yet"),
      (_dl_unexpected, "error", 1, "python is not executable")],
 )
 def test_download_json_ends_with_exactly_one_ending(machine, monkeypatch, arrange, ending, code,

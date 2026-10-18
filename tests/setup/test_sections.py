@@ -217,8 +217,8 @@ def test_a_pin_in_the_environment_is_never_touched(make_ctx, monkeypatch):
     assert not pin_file(ctx.settings.config_dir).exists()
 
 
-@pytest.mark.parametrize("variable", ["KERYX_PIN", "JARVIS_PIN"])
-def test_the_pin_step_names_the_variable_actually_set(make_ctx, monkeypatch, variable):
+def test_the_pin_step_names_the_variable_actually_set(make_ctx, monkeypatch):
+    variable = "KERYX_PIN"
     monkeypatch.setenv(variable, "482915")
     ctx = make_ctx([], review=True)
 
@@ -228,7 +228,7 @@ def test_the_pin_step_names_the_variable_actually_set(make_ctx, monkeypatch, var
 
 
 def test_a_malformed_pin_in_the_environment_is_called_unusable(make_ctx, monkeypatch):
-    monkeypatch.setenv("JARVIS_PIN", "12345")
+    monkeypatch.setenv("KERYX_PIN", "12345")
     ctx = make_ctx([], review=True)
     # The wizard's loader gives up on the field (`DOCTOR_FALLBACKS`); so does this one.
     ctx.load = lambda: Settings(_env_file=None, openai_api_key="test", pin=None,
@@ -237,24 +237,9 @@ def test_a_malformed_pin_in_the_environment_is_called_unusable(make_ctx, monkeyp
     sections.run_pin(ctx)
 
     assert ctx.ui.asked == []
-    assert any("JARVIS_PIN is set but isn't 6-8 digits" in line
+    assert any("KERYX_PIN is set but isn't 6-8 digits" in line
                for line in ctx.ui.lines("error"))
     assert not pin_file(ctx.settings.config_dir).exists()
-
-
-def test_a_pin_still_in_jarvis_waits_for_the_migration(make_ctx):
-    from keryx.config.files import legacy_home
-
-    legacy_home().mkdir(parents=True)
-    pin_file(legacy_home()).write_text("482915\n")
-    ctx = make_ctx([], review=True)
-
-    sections.run_pin(ctx)
-
-    assert ctx.ui.asked == []
-    assert any("keryx migrate" in line for line in ctx.ui.lines("error"))
-    assert not pin_file(ctx.settings.config_dir).exists()
-
 
 def test_an_unusable_pin_file_is_replaced_after_asking(make_ctx):
     ctx = make_ctx([("New PIN", "739104"), ("same PIN", "739104"), ("Replace the PIN", True)])
@@ -332,30 +317,6 @@ def test_the_checklist_locks_and_unlocks_what_changed(make_ctx):
     assert "VAD_MODE" not in overrides
     choices = [c.value for c in ctx.ui.choices[next(iter(ctx.ui.choices))]]
     assert "ALLOWED_CALLERS" not in choices and "OPENAI_API_KEY" not in choices
-
-
-# --- import --------------------------------------------------------------------------------
-
-
-def test_files_from_before_the_xdg_layout_point_at_migrate(make_ctx, tmp_path):
-    """Not moved from here: a migration stops the service, and wants a plan read first."""
-    (tmp_path / ".env").write_text("OPENAI_API_KEY=sk-old\nOWNER_NAME=Ada\n")
-    ctx = make_ctx([])
-
-    sections.run_import(ctx)
-
-    assert ctx.ui.asked == []
-    assert ConfigStore().stored() == {}
-    assert (tmp_path / ".env").exists()
-    assert any(".env" in line for line in ctx.ui.lines("warn"))
-    assert any("keryx migrate" in line for line in ctx.ui.lines("note"))
-
-
-def test_nothing_from_before_asks_nothing(make_ctx):
-    ctx = make_ctx([])
-    sections.run_import(ctx)
-    assert ctx.ui.asked == []
-    assert ctx.ui.lines("success") == ["everything is where Keryx looks for it"]
 
 
 # --- the service -----------------------------------------------------------------------------

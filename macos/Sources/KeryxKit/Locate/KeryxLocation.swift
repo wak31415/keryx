@@ -30,9 +30,7 @@ public struct KeryxLocation: Sendable, Equatable {
         self.source = source
     }
 
-    /// Where a `keryx` with no checkout runs: `/`, as launchd runs it. Never `HOME`: the
-    /// CLI refuses to run beside a `.env`, and an unrelated one there would read as a Keryx
-    /// waiting for `keryx migrate` — which would then import it.
+    /// Where a `keryx` with no checkout runs: `/`, as launchd runs it.
     public static let noCheckoutDirectory = "/"
 
     /// The folder a command runs in: the checkout's, else `noCheckoutDirectory` — whatever

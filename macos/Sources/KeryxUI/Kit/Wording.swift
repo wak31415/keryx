@@ -26,7 +26,6 @@ public enum Wording {
         switch state {
         case .locating: nil
         case .notFound: "not found"
-        case .needsMigration: "needs to move its files"
         case .stopped: "stopped"
         case .notInstalled: "not installed"
         case .idle: "running"

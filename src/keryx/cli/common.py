@@ -31,22 +31,6 @@ from keryx.notify.twilio_out import TwilioAdmin
 from keryx.restart.store import RECORD_NAME, RestartStore
 from keryx.setup.sections import repo_root
 
-#: What the old command says, for one release (`pyproject.toml`'s `jarvis` script).
-RENAMED_MESSAGE = (
-    "Jarvis is now Keryx: run `keryx migrate`, then `keryx` wherever you ran `jarvis`."
-)
-
-
-def renamed() -> None:
-    """The `jarvis` command: whatever it was asked, say what happened and fail.
-
-    It fails rather than forwarding, so a unit installed before the rename stops in a
-    restart loop that names the fix, instead of starting a service from the old directories.
-    """
-    typer.echo(RENAMED_MESSAGE, err=True)
-    raise SystemExit(1)
-
-
 LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 #: How much of a task description fits in the `tasks list` table.
 MAX_DESCRIPTION_CHARS = 60
@@ -153,32 +137,25 @@ def _load_settings_optional() -> Settings:
     return _load_settings_reporting()[0]
 
 
-#: What a stream says, for a person, when its settings file will not parse, or the files
-#: from before the rename are still to be moved; the terminal's sentence is the `detail`.
+#: What a stream says, for a person, when its settings file will not parse; the terminal's
+#: sentence is the `detail`.
 SETTINGS_UNREADABLE = "Keryx's settings file could not be read."
-MIGRATE_FIRST = "Keryx cannot do that until its files from before are moved: migrate first."
 
 
 def _configure_readonly(
-    *, quiet: bool = True, migrated: bool = True, refuse: Callable[..., None] | None = None
+    *, quiet: bool = True, refuse: Callable[..., None] | None = None
 ) -> Settings:
     """`_configure` for the read-only commands (no `OPENAI_API_KEY` required).
 
     `quiet` because these print an answer, and `LOG_LEVEL` is the service's setting: the
-    INFO lines it wants in `keryx.log` (a schema created, a migration run) are noise above
+    INFO lines it wants in `keryx.log` (a schema created, a schema upgraded) are noise above
     a table. Warnings still show, and `LOG_LEVEL=DEBUG` still means everything.
 
-    `migrated` refuses, like `serve`, while `keryx migrate` has yet to run: before it, the
-    data these commands read is still in the old place, so they would answer from an empty
-    one — and `keryx tasks list` would create a new `tasks.db` for the migration to trip
-    over. The restart watchdog, which must report whatever it finds, passes False, and so
-    does `setup`, whose wizard says it in its own words.
-
-    `refuse` is told each way this stops — the refusal above, or settings that will not
-    load — in place of stderr, before the same exit code: a JSON-lines stream (`models pull
-    --json`), whose reader has only stdout. It is told as `EventLines.error` takes it: a
-    sentence for a person, and what a terminal reads as the `detail`. Without it, settings
-    that will not load raise, as they always have.
+    `refuse` is told when the settings will not load, in place of stderr, before the same
+    exit code: a JSON-lines stream (`models pull --json`), whose reader has only stdout. It
+    is told as `EventLines.error` takes it: a sentence for a person, and what a terminal
+    reads as the `detail`. Without it, settings that will not load raise, as they always
+    have.
     """
     try:
         settings = _load_settings_optional()
@@ -190,13 +167,6 @@ def _configure_readonly(
         else:
             refuse(SETTINGS_UNREADABLE, detail=redact_known(str(error)))
         raise typer.Exit(1) from None
-    if migrated and (refusal := settings.storage_refusal()):
-        message = f"keryx cannot do that yet: {refusal}"
-        if refuse is None:
-            typer.echo(message, err=True)
-        else:
-            refuse(MIGRATE_FIRST, detail=message)
-        raise typer.Exit(2)
     settings.ensure_dirs()
     level = logging.getLevelNamesMapping().get(settings.log_level.upper(), logging.INFO)
     if quiet and level != logging.DEBUG:

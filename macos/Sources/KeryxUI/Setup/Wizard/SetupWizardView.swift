@@ -47,7 +47,6 @@ public struct SetupWizardView: View {
             .onChange(of: model.client == nil) { _, missing in
                 if !missing, reads { Task { await refresh() } }
             }
-            .closeDisabled(model.migrationRun.isRunning)
             .remembersStops(wizard)
             .onDisappear {
                 guard !fixed else { return }
@@ -72,7 +71,6 @@ public struct SetupWizardView: View {
     @ViewBuilder private var frame: some View {
         switch wizard.current {
         case .welcome: WelcomeFrame(close: close)
-        case .migrate: MoveFilesFrame(close: close)
         case .aboutYou: AboutYouFrame()
         case .models: ModelsFrame()
         case .phone: PhoneLineFrame()
@@ -156,38 +154,6 @@ extension View {
     /// by itself.
     func remembersStops(_ wizard: SetupWizard) -> some View {
         modifier(StopWatcher(wizard: wizard))
-    }
-
-    /// The window's close button is off while `disabled`: a migration under way finishes
-    /// before its window can go.
-    func closeDisabled(_ disabled: Bool) -> some View {
-        background(CloseButtonSwitch(disabled: disabled))
-    }
-}
-
-private struct CloseButtonSwitch: NSViewRepresentable {
-    let disabled: Bool
-
-    func makeNSView(context: Context) -> SwitchView { SwitchView() }
-
-    func updateNSView(_ view: SwitchView, context: Context) {
-        view.disabled = disabled
-    }
-
-    /// Sets its window's close button whenever it is told, and once it is in a window.
-    final class SwitchView: NSView {
-        var disabled = false {
-            didSet { apply() }
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            apply()
-        }
-
-        private func apply() {
-            window?.standardWindowButton(.closeButton)?.isEnabled = !disabled
-        }
     }
 }
 

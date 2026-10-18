@@ -134,18 +134,16 @@ def test_the_actor_is_the_service_only_inside_keryx_serve(monkeypatch):
     assert current_actor() == "service"
 
 
-def test_a_subagent_of_the_old_service_is_still_the_service(monkeypatch):
-    """Security, not courtesy: `jarvis serve` marks its subagents with the old name, and
-    one of them running the new command must not be taken for the owner at a terminal."""
+def test_the_name_from_before_the_release_marks_nothing(monkeypatch):
+    """No build ever shipped as Jarvis, so nothing sets `JARVIS_ACTOR`: one variable decides."""
     monkeypatch.setenv("JARVIS_ACTOR", "service")
 
-    assert current_actor() == "service"
+    assert current_actor() == "owner"
 
 
 @pytest.mark.parametrize(
     "old",
-    ["FAKE_AGENTS", "JARVIS_CHECKOUT", "JARVIS_PIN", "SUBAGENT_MODEL", "LLM_SERVER_MODEL",
-     "LLM_SERVER_PORT"],
+    ["FAKE_AGENTS", "SUBAGENT_MODEL", "LLM_SERVER_MODEL", "LLM_SERVER_PORT"],
 )
 def test_an_old_name_is_protected_exactly_as_the_current_one(old):
     """A setting's rules are the same whatever name it is asked for by."""
@@ -153,7 +151,7 @@ def test_an_old_name_is_protected_exactly_as_the_current_one(old):
     overrides = {old: True, new: True}
     assert is_protected(old) == is_protected(new)
     assert service_writable(old, overrides) == service_writable(new, overrides)
-    assert is_protected("FAKE_AGENTS") and is_protected("JARVIS_PIN")
+    assert is_protected("FAKE_AGENTS")
 
 
 def test_an_old_name_cannot_be_unlocked_or_written_by_the_service():

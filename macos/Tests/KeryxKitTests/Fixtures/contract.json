@@ -17,8 +17,7 @@
    },
    "storage": {
     "ok": "boolean",
-    "error": "string|null",
-    "migration_required": "boolean"
+    "error": "string|null"
    },
    "service": {
     "ok": "boolean",
@@ -672,24 +671,6 @@
     "walked": "boolean"
    }
   },
-  "migrate --json": {
-   "": {
-    "nothing_to_do": "boolean",
-    "ready": "boolean",
-    "moves": "array",
-    "imports": "array",
-    "retire": "object|null",
-    "conflicts": "array",
-    "service": "object",
-    "live_calls": "integer|null",
-    "units_pending": "string|null"
-   },
-   "service": {
-    "stops": "string|null",
-    "retires": "array",
-    "installs": "string|null"
-   }
-  },
   "setup project-context --describe --json": {
    "": {
     "title": "string",
@@ -1053,38 +1034,6 @@
     "cancelled": 130
    }
   },
-  "migrate --yes --json": {
-   "events": {
-    "step": {
-     "step": "string",
-     "message": "string",
-     "detail": "string|null"
-    },
-    "done": {
-     "summary": "string",
-     "nothing_to_do": "boolean",
-     "units_pending": "boolean"
-    },
-    "error": {
-     "message": "string",
-     "detail": "string|null"
-    },
-    "cancelled": {}
-   },
-   "terminal": [
-    "done",
-    "error",
-    "cancelled"
-   ],
-   "exit": {
-    "done": 0,
-    "error": [
-     1,
-     2
-    ],
-    "cancelled": 130
-   }
-  },
   "setup project-context --json": {
    "events": {
     "step": {
@@ -1310,7 +1259,6 @@
  },
  "fix_ids": {
   "actions": [
-   "migrate",
    "models:choose",
    "models:start",
    "phone:account",

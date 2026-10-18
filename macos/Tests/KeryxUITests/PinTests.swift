@@ -23,7 +23,7 @@ import KeryxPreview
         #expect(PinWording.kind(status("file", set: false)) == .unusable)
         #expect(PinWording.kind(PreviewData.pinEnvironment) == .environment(usable: true))
         #expect(PinWording.kind(status("environment", set: false)) == .environment(usable: false))
-        #expect(PinWording.kind(status("jarvis", set: true)) == .jarvis)
+        #expect(PinWording.kind(status("jarvis", set: true)) == .unknown, "no Keryx keeps a PIN there")
         #expect(PinWording.kind(status("keychain", set: true)) == .unknown)
     }
 
@@ -33,7 +33,6 @@ import KeryxPreview
         #expect(PinWording.canSet(status("file", set: false)))
         #expect(!PinWording.canSet(PreviewData.pinEnvironment), "the environment's PIN wins over one set here")
         #expect(!PinWording.canSet(status("environment", set: false)))
-        #expect(!PinWording.canSet(status("jarvis", set: true)), "keryx migrate moves it first")
         #expect(!PinWording.canSet(status("keychain", set: true)))
     }
 
@@ -63,11 +62,10 @@ import KeryxPreview
         #expect(none.text.contains("Lyra reads nothing of yours"))
         #expect(PinWording.banner(status(nil, set: false, open: false), assistant: nil).text.hasPrefix("No call can set one."))
         #expect(PinWording.banner(status("environment", set: false), assistant: "Lyra").tone == .blocked)
-        #expect(PinWording.banner(status("jarvis", set: true), assistant: "Lyra").text.contains("where Jarvis kept it"))
         // No setting's name, path or command is ever the banner's sentence: the variable is
         // for the terminal, under Show Details.
         let places: [PinStatus] = [status("file", set: true), status("file", set: false), status("environment", set: true),
-                                   status("environment", set: false), status("jarvis", set: true)]
+                                   status("environment", set: false)]
         for place in places {
             let banner = PinWording.banner(place, assistant: "Lyra")
             #expect(AppFacing.isFit(banner.text) && !banner.text.contains("KERYX_"), "\(banner.text)")

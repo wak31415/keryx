@@ -20,7 +20,6 @@ public struct StatusReport: Codable, Sendable, Equatable {
 public struct Storage: Codable, Sendable, Equatable {
     public var ok: Bool
     public var error: String?
-    public var migrationRequired: Bool
 }
 
 public struct Service: Codable, Sendable, Equatable {

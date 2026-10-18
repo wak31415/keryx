@@ -85,11 +85,6 @@ public protocol KeryxClient: Sendable {
     /// Writes the first memory from `answers`, as the wizard does (`setup profile --apply`).
     /// A refusal is an answer (`status` `refused`, with its problems), not an error.
     func applyProfile(_ answers: ProfileAnswers) async throws -> ProfileResult
-    /// What moving Jarvis's files would do, touching nothing (`migrate --json`).
-    func migrationPlan() async throws -> MigrationPlan
-    /// Moves Jarvis's files (`migrate --yes --json`), step by step. Once a step has come it
-    /// must not be stopped: the CLI finishes the move first, and a kill leaves it half done.
-    func migrate() -> MigrationStream
     /// Project context's question, and what is kept already (`setup project-context
     /// --describe`).
     func projectContextQuestion() async throws -> ProjectContextQuestion

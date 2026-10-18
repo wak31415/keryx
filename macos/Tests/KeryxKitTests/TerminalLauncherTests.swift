@@ -76,7 +76,7 @@ import Testing
         location.checkout = nil
         location.executable = "/Users/x/.local/bin/keryx"
         location.workingDirectory = "/Users/x"
-        let script = TerminalLauncher.script(for: location, arguments: ["migrate"])
+        let script = TerminalLauncher.script(for: location, arguments: ["setup"])
         #expect(script.contains("\ncd '/' || exit 1\n"))
         #expect(!script.contains("cd '/Users/x'"))
     }
@@ -129,9 +129,9 @@ import Testing
         var location = Self.location
         location.executable = "/opt/homebrew/bin/uv"
         location.prefixArguments = ["run", "--project", "/Users/x/my keryx", "--no-sync", "keryx"]
-        let script = TerminalLauncher.script(for: location, arguments: ["migrate"])
+        let script = TerminalLauncher.script(for: location, arguments: ["setup"])
         #expect(script.contains(
-            "exec '/opt/homebrew/bin/uv' 'run' '--project' '/Users/x/my keryx' '--no-sync' 'keryx' 'migrate'"))
+            "exec '/opt/homebrew/bin/uv' 'run' '--project' '/Users/x/my keryx' '--no-sync' 'keryx' 'setup'"))
     }
 
     @Test func scriptIsRunnableShell() async throws {

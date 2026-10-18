@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Runs a TTY-only `keryx` command (`setup`, `migrate`, `auth login`) in Terminal: a
+/// Runs a TTY-only `keryx` command (`setup`, `auth login`) in Terminal: a
 /// `.command` file that sets up what the service would see and `exec`s the command, opened
 /// with `NSWorkspace`. No AppleScript — no Automation prompt, and nothing interpolated into
 /// script text that is not single-quoted. No secret is ever written into it: only the

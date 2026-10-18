@@ -116,6 +116,12 @@ public protocol StreamDone: Equatable, Sendable {
     static var stoppedWithoutSaying: String { get }
 }
 
+/// A JSON boolean, never a number standing in for one.
+func jsonBoolean(_ value: Any?) -> Bool? {
+    guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+    return number.boolValue
+}
+
 /// `keryx models start --json`'s `done`: the model server answers at `url` and serves
 /// `servedModel`.
 public struct ModelServerStarted: StreamDone {

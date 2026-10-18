@@ -4,7 +4,7 @@ import Testing
 import KeryxPreview
 
 /// Keeping Keryx answering calls while the app is open: started once setup has reached the
-/// service step, never before a migration or while a step it waits for is left, never beside
+/// service step, never while a step it waits for is left, never beside
 /// a Keryx started by hand, and stopped when the app quits.
 @MainActor
 @Suite struct AppModelAnsweringTests {
@@ -43,18 +43,6 @@ import KeryxPreview
     /// The plan the CLI prints for a unit installed but not running: the step fails on its
     /// "Background process" check, whose fix is `service:start`.
     static var stoppedPlan: SetupPlan { plan(service: "failed", fix: "service:start") }
-
-    /// `plan` with a migration still to run in front of every step.
-    static func migrating(_ plan: SetupPlan) -> SetupPlan {
-        var plan = plan
-        var migrate = plan.steps[0]
-        migrate.id = "migrate"
-        migrate.title = "Migration"
-        migrate.state = "needed"
-        plan.steps.insert(migrate, at: 0)
-        plan.ready = false
-        return plan
-    }
 
     /// A service report with Keryx's unit `installed` or not.
     static func units(installed: Bool) -> ServiceReport {
@@ -105,13 +93,9 @@ import KeryxPreview
                                        status: Self.stopped) == .waitingForSetup, "failed for something a start can't mend")
         #expect(AppModel.answeringStep(plan: PreviewData.setupPlan, status: Self.notInstalled) == .waitingForSetup,
                 "a fresh Mac: the phone, the voice and the agents are left")
-        #expect(AppModel.answeringStep(plan: Self.migrating(Self.plan(service: "needed")), status: Self.notInstalled)
-            == .waitingForSetup, "never before the migration, whatever the service step says")
     }
 
     @Test func nothingStartsWithoutAStatusThatCanBeTrusted() {
-        var migration = Self.notInstalled
-        migration.storage.migrationRequired = true
         var unreadable = Self.notInstalled
         unreadable.storage.ok = false
         var noManager = Self.notInstalled
@@ -119,7 +103,7 @@ import KeryxPreview
         var unknown = Self.notInstalled
         unknown.service.ok = false
         let plan = Self.plan(service: "needed")
-        for status in [migration, unreadable, noManager, unknown] {
+        for status in [unreadable, noManager, unknown] {
             #expect(AppModel.answeringStep(plan: plan, status: status) == .unknown)
         }
         #expect(AppModel.answeringStep(plan: plan, status: nil) == .unknown)
@@ -177,20 +161,6 @@ import KeryxPreview
         defer { model.stop() }
         await model.ensureAnswering()
         await model.refresh(.setupPlan)
-        #expect(installs(client) == 0)
-    }
-
-    @Test func nothingStartsBeforeTheMigration() async {
-        var migration = Self.notInstalled
-        migration.storage.migrationRequired = true
-        let client = StubClient {
-            $0.status = .success(migration)
-            $0.setupPlan = .success(Self.migrating(Self.plan(service: "needed")))
-        }
-        let model = makeModel(client: client)
-        await model.start()
-        defer { model.stop() }
-        await model.ensureAnswering()
         #expect(installs(client) == 0)
     }
 

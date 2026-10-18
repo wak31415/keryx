@@ -33,7 +33,6 @@ package struct PinSheet: View {
     /// showed one was).
     @State private var changeAgreed = false
     @State private var askingChange = false
-    @State private var migrateFailure: KeryxError?
     @FocusState private var focus: Field?
     /// The owner has said yes to replacing a working PIN (`PinFlow`'s question). Without
     /// it, a working PIN is shown, never offered for replacing.
@@ -160,14 +159,6 @@ package struct PinSheet: View {
             if let terminal = banner.terminal {
                 DetailsDisclosure(terminal, heading: "For the Terminal")
             }
-            if PinWording.kind(status) == .jarvis {
-                LabeledContent {
-                    Button("Migrate…") { migrate() }
-                        .disabled(model.location.value == nil)
-                } label: {
-                    Text("Move Keryx's files from Jarvis")
-                }
-            }
             if let lock = PinWording.lockLine(status) {
                 Label {
                     Text(lock)
@@ -266,16 +257,6 @@ package struct PinSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(PinFlow.replaceWarning)
-        }
-        .errorAlert($migrateFailure)
-    }
-
-    private func migrate() {
-        guard let location = model.location.value else { return }
-        do {
-            try TerminalLauncher.open(location, arguments: ["migrate"])
-        } catch {
-            migrateFailure = (error as? KeryxError) ?? .terminal(error.localizedDescription)
         }
     }
 

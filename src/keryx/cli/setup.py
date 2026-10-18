@@ -50,7 +50,7 @@ def setup(
     """
     if ctx.invoked_subcommand is not None:
         return
-    settings = _configure_readonly(migrated=False)  # the wizard says so, in its own words
+    settings = _configure_readonly()
     if instructions:
         typer.echo(agent_instructions(settings, ConfigStore()))
         return
@@ -81,8 +81,8 @@ def setup_plan(
     """The steps to a first working call, and which are done: a report, so it exits 0.
 
     What the Mac app's Setup Assistant walks. It asks what `keryx doctor` asks, Twilio
-    included; a migration still to run is its first step, and settings that will not load
-    fail every step with the reason, as `keryx status` reports them — never a refusal.
+    included, and settings that will not load fail every step with the reason, as `keryx
+    status` reports them — never a refusal.
     """
     try:
         settings, problems = _load_settings_reporting()
@@ -109,15 +109,11 @@ def setup_mark(
     the phone or the service left for later (still not done, so not ready: "deferred")."""
     _owner_only("mark a setup step")
     try:
-        settings = _load_settings_optional()
+        _load_settings_optional()
     except (ConfigFileError, ValidationError) as error:
         summary = _config_summary(error) if isinstance(error, ValidationError) else str(error)
         typer.echo(f"nothing is marked while the settings do not load: {summary}", err=True)
         raise typer.Exit(1) from None
-    if (refusal := settings.storage_refusal()) is not None:
-        # What it saves would land where `keryx migrate` is about to move the old files.
-        typer.echo(f"nothing is marked until the old files have moved: {refusal}", err=True)
-        raise typer.Exit(2)
     store = ConfigStore()
     try:
         marked = mark_step(store, step)

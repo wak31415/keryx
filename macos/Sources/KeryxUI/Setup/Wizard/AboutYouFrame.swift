@@ -217,7 +217,7 @@ package struct AboutYouFrame: View {
         }
     }
 
-    /// A PIN that works, one Keryx was started with, or one still with Jarvis's files.
+    /// A PIN that works, or one Keryx was started with.
     @ViewBuilder private func pinState(_ status: PinStatus, kind: PinWording.Kind, assistant who: String) -> some View {
         switch kind {
         case .set:

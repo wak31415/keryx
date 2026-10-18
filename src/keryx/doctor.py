@@ -52,9 +52,8 @@ from keryx.config import (
     field_title,
     pin_file,
 )
-from keryx.config.files import HOME_ENV, LEGACY_HOME_ENV
 from keryx.config.permissions import is_protected
-from keryx.config.settings import LEGACY_ENV_FILE, env_var_names, is_secret
+from keryx.config.settings import env_var_names, is_secret
 from keryx.config.store import ConfigStore
 from keryx.continuity.memory import memory_path, read_memory
 from keryx.endpoints import Endpoint, Probe, probe, warnings
@@ -142,7 +141,6 @@ CHECK_TITLES = {
     "data dir private": "Data folder private",
     "outside git": "Settings outside Git",
     "config.toml": "Settings file",
-    "old .env": "Old .env file",
 }
 
 
@@ -218,7 +216,6 @@ def run_doctor_checks(
     problems = config_problems or {}
     store = store or ConfigStore()
     checks = [
-        _storage_check(settings),
         _config_check(store),
         *_voice_checks(settings),
         _agent_config_check(settings),
@@ -244,7 +241,6 @@ def run_doctor_checks(
         _git_check(settings, store),
         _secrets_in_config_check(store),
         _unlocked_check(store),
-        _imported_env_check(),
         google_check(settings),
         _memory_check(settings),
         _projects_root_check(settings),
@@ -259,34 +255,13 @@ def run_doctor_checks(
 # --- configuration ---------------------------------------------------------
 
 
-def _storage_check(settings: Settings) -> Check:
-    """Whether an install from before the XDG layout is still waiting for `keryx migrate`.
-
-    Hard, because `keryx serve` refuses to start in that state (`storage_refusal`), and
-    missing rather than failed: nothing is broken, a step has not been taken yet.
-    """
-    refusal = settings.storage_refusal()
-    if refusal is None:
-        return Check("storage", True, "the XDG directories", section="import")
-    if refusal.startswith(f"{LEGACY_HOME_ENV}="):  # the environment's: nothing to move
-        return Check("storage", False, f"{LEGACY_HOME_ENV} is set and {HOME_ENV} is not, so "
-                     "Keryx would not find its settings", section="import", unset=True,
-                     hint=refusal)
-    if "no longer reads" in refusal:  # a `.env` or Google client file in the working dir
-        detail = "settings in an old .env file have not been moved into Keryx's store yet"
-    else:
-        detail = "files from when Keryx was called Jarvis have not been moved yet"
-    return Check("storage", False, detail, section="import", unset=True, hint=refusal,
-                 fix="migrate")
-
-
 def _config_check(store: ConfigStore) -> Check:
     """Where the configuration lives."""
     if store.config_path.is_file():
-        return Check("configuration", True, "saved", severity="soft", section="import",
+        return Check("configuration", True, "saved", severity="soft", section="settings",
                      hint=str(store.config_path))
-    return Check("configuration", True, "nothing saved yet", severity="soft", section="import",
-                 hint=str(store.home))
+    return Check("configuration", True, "nothing saved yet", severity="soft",
+                 section="settings", hint=str(store.home))
 
 
 def _voice_checks(settings: Settings) -> list[Check]:
@@ -1140,22 +1115,6 @@ def _unlocked_check(store: ConfigStore) -> Check:
         )
     return Check("protected settings", True, "none unlocked", severity="soft",
                  section="security")
-
-
-def _imported_env_check() -> Check:
-    leftovers = sorted(Path.cwd().glob(f"{LEGACY_ENV_FILE.name}.imported-*"))
-    if leftovers:
-        return Check(
-            "old .env",
-            False,
-            f"{len(leftovers)} old .env "
-            f"{'copy still holds' if len(leftovers) == 1 else 'copies still hold'} the secrets "
-            "that were imported — delete them once Keryx runs from the store",
-            severity="soft",
-            section="security",
-            hint=", ".join(str(path) for path in leftovers),
-        )
-    return Check("old .env", True, "none left behind", severity="soft", section="security")
 
 
 # --- google, and what Keryx knows -----------------------------------------------

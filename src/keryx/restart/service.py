@@ -543,7 +543,7 @@ def is_present(target: ServiceTarget) -> bool:
     """Installed, as `doctor`, `keryx status` and the setup plan mean it: the manager has
     it loaded, or its unit file is where its installer put it — a job `keryx service stop`
     booted out is still installed, only stopped. `is_installed` keeps meaning loaded, for
-    `keryx restart` and `keryx migrate`, which act on the job itself."""
+    `keryx restart`, which acts on the job itself."""
     return is_installed(target) or unit_file(target).is_file()
 
 
@@ -588,8 +588,7 @@ def is_active(
     """Whether the service is running, or on its way up or down. Asks; changes nothing.
 
     Anything short of a clear "stopped" counts as running — `activating`, `deactivating`,
-    a probe that timed out — because the one caller (`keryx migrate`) must not move a
-    database out from under a process that still has it open.
+    a probe that timed out.
     """
     if target.manager == "systemd":
         command = ["systemctl", "--user", "is-active", target.unit]

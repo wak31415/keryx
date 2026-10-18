@@ -7,8 +7,7 @@ import repeated_directories
 from cli_patch import patch_cli
 
 from keryx.config import Settings
-from keryx.config.files import LEGACY_HOME_ENV
-from keryx.config.permissions import ACTOR_ENVS
+from keryx.config.permissions import ACTOR_ENV
 from keryx.config.settings import env_var_names
 
 
@@ -69,9 +68,7 @@ def _isolated_env(monkeypatch, tmp_path):
 
     `HOME`, every `XDG_*_HOME` and the working directory move into the test's own
     directory as well. Every default
-    Keryx has for where it keeps things is derived from them, and one check looks for a
-    legacy `~/.jarvis` — which on a developer's machine really is there, holding every call
-    they ever made.
+    Keryx has for where it keeps things is derived from them.
     """
     for name in _settings_env_var_names():
         monkeypatch.delenv(name, raising=False)
@@ -80,8 +77,7 @@ def _isolated_env(monkeypatch, tmp_path):
     for name, relative in XDG_HOMES.items():
         monkeypatch.setenv(name, str(home / relative))
     monkeypatch.setenv("KERYX_HOME", str(tmp_path / "keryx-home"))
-    for name in (*ACTOR_ENVS, LEGACY_HOME_ENV):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv(ACTOR_ENV, raising=False)
     # The account's home, as the user database has it, is where the service manager reads
     # the owner's real units: never in a test, whose units are under its own `HOME`.
     monkeypatch.setattr("keryx.restart.service.account_home", lambda: home)
@@ -92,8 +88,7 @@ def _isolated_env(monkeypatch, tmp_path):
     monkeypatch.setattr("keryx.phone.CLOUDFLARED_SYSTEM_DIRS", ())
     # The Claude CLI's own directory is derived from `HOME` unless this moves it.
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
-    # And the working directory: a `.env` in the checkout the suite runs from is what
-    # `keryx serve` refuses to start beside, and what `keryx migrate` would import.
+    # And the working directory, so nothing a test writes lands in the checkout.
     working = tmp_path / "cwd"
     working.mkdir()
     monkeypatch.chdir(working)
@@ -168,9 +163,8 @@ def every_agent_installed(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_checkout_env(monkeypatch, tmp_path):
-    """`keryx migrate` reads a `.env` and `.secrets/` in the checkout the service runs in,
-    and in a test that checkout would be this one — a developer's real one, with every key
-    in it. Pointed at a directory of the test's own instead."""
+    """In a test the checkout Keryx runs from would be this one — a developer's real one.
+    Pointed at a directory of the test's own instead."""
     patch_cli(monkeypatch, "repo_root", lambda: tmp_path / "checkout")
 
 

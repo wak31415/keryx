@@ -32,7 +32,7 @@ public struct AgentSmoked: StreamDone {
     }
 
     public init?(event: [String: Any]) {
-        guard let ok = MigrationDone.boolean(event["ok"]), let summary = event["summary"] as? String else {
+        guard let ok = jsonBoolean(event["ok"]), let summary = event["summary"] as? String else {
             return nil
         }
         self.init(ok: ok, summary: summary, detail: event["detail"] as? String)

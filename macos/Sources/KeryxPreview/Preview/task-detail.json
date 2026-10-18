@@ -23,7 +23,7 @@
     "callback_requested": false,
     "told": true
   },
-  "report": "# Task 40\n\nadd the status command's --json flag\n\n---\n\n## What I did\n\nAdded `keryx status --json`, building the document from the probes `status.py` already had names for: the restart store, the supervisor, the health check and the task counts. Each part reports its own `ok`/`error` so one broken probe never takes the rest of the page down with it, the same shape the approvals and doctor documents already use.\n\n## Testing\n\nAdded `tests/test_status.py` with a fake set of probes, covering the migration-required path (the database is never opened), one probe raising an exception while the others still render, and the exact JSON shape against the sample in the plan. `uv run pytest -q` and `uv run ruff check src tests` are both clean.\n\n## Notes\n\nThe service needs a restart to pick this up, since `cli.py` changed. Text mode still prints the same six lines as before; `--json` is additive.",
+  "report": "# Task 40\n\nadd the status command's --json flag\n\n---\n\n## What I did\n\nAdded `keryx status --json`, building the document from the probes `status.py` already had names for: the restart store, the supervisor, the health check and the task counts. Each part reports its own `ok`/`error` so one broken probe never takes the rest of the page down with it, the same shape the approvals and doctor documents already use.\n\n## Testing\n\nAdded `tests/test_status.py` with a fake set of probes, covering a settings file that will not parse, one probe raising an exception while the others still render, and the exact JSON shape against the sample in the plan. `uv run pytest -q` and `uv run ruff check src tests` are both clean.\n\n## Notes\n\nThe service needs a restart to pick this up, since `cli.py` changed. Text mode still prints the same six lines as before; `--json` is additive.",
   "report_truncated": false,
   "log": [
     {
@@ -84,7 +84,7 @@
     {
       "time": "21:11:20",
       "kind": "progress",
-      "text": "fixed the migration-required case: it was still opening the database"
+      "text": "fixed the broken-settings case: it was still opening the database"
     },
     {
       "time": "21:13:45",

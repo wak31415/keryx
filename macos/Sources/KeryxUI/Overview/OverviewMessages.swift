@@ -47,7 +47,7 @@ enum OverviewMessages {
     }
 
     /// The sentence for a check's section; nil for a section the Overview leaves to the
-    /// setup (the profile, the project briefs, a migration, which has a screen of its own).
+    /// setup (the profile, the project briefs).
     static func sentence(_ check: DoctorCheck, who: String, context: SetupContext) -> String? {
         let fix = FixAction(check.fix)
         switch check.section {
@@ -93,7 +93,7 @@ enum OverviewMessages {
             case "outside git": return "Keryx's private files are inside a git folder"
             default: return "Keryx can't read some of its settings"
             }
-        case "profile", "projects", "import":
+        case "profile", "projects":
             return nil
         default:
             return "\(title(ofSection: check.section)) needs attention"
@@ -139,7 +139,7 @@ enum OverviewMessages {
         case .voiceHere?, .voiceDownload?, .voiceLLM?: return .request(.local(.voice))
         case .startModelServer?, .chooseModel?: return .request(.local(.agents))
         case .startKeryx?: return .start
-        case .phoneTunnel?, .migrate?, nil: break
+        case .phoneTunnel?, nil: break
         }
         switch check.section {
         case "voice": return .request(.settings(.voice))

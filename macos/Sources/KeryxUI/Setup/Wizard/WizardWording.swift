@@ -44,49 +44,6 @@ package enum WizardWording {
         + "Point it at the keryx command, or install Keryx first."
     package static let checkingThisMac = "Checking this Mac…"
 
-    // MARK: - Move Your Files
-
-    package static let moveTitle = "Move Your Files"
-    package static let moveSentence = "Keryx used to be called Jarvis, and its files are still where Jarvis kept "
-        + "them. Keryx moves them before anything else is set up."
-
-    /// The plan in three lines at most: what moves, the service, the old folder.
-    package static func moveSummary(_ plan: MigrationPlan) -> [String] {
-        var lines: [String] = []
-        let moving = plan.moving.count
-        let imports = plan.imports.count
-        if moving > 0 {
-            lines.append(moving == 1 ? "One file or folder moves to Keryx's folders."
-                : "\(moving) files and folders move to Keryx's folders.")
-        }
-        if imports > 0 {
-            lines.append(imports == 1 ? "The settings in an old .env file are imported."
-                : "The settings in \(imports) old .env files are imported.")
-        }
-        if plan.service.stops != nil {
-            lines.append("Keryx stops while they move, and starts again after.")
-        } else if !plan.service.retires.isEmpty || plan.service.installs != nil {
-            lines.append("Keryx answers calls in Jarvis's place.")
-        }
-        if plan.retire != nil {
-            lines.append("The Jarvis folder is renamed aside. Nothing is deleted.")
-        }
-        if let pending = plan.unitsPending { lines.append(pending) }
-        if moving == 0, imports == 0, lines.isEmpty {
-            lines.append("Nothing is left to move.")
-        }
-        return Array(lines.prefix(4))
-    }
-
-    /// Why Move Files cannot run now, when it is not conflicts: a call going on.
-    package static func moveBlocked(_ plan: MigrationPlan) -> String? {
-        guard plan.conflicts.isEmpty, !plan.ready, !plan.nothingToDo else { return nil }
-        if let calls = plan.liveCalls, calls > 0 {
-            return "A call is going on, and moving the files would cut it off. Try again once the line is clear."
-        }
-        return nil
-    }
-
     // MARK: - About You
 
     package static let aboutTitle = "About You"
@@ -270,7 +227,6 @@ package enum WizardWording {
             switch id {
             case "owner": "Your Details"
             case "pin": "Your PIN"
-            case "migrate": "Your Files from Jarvis"
             case "local": "This Mac's Models"
             default: plan?.step(id).map(stepTitle) ?? Wording.titleCase(id)
             }

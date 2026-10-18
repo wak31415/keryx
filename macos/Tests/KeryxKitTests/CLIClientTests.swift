@@ -188,17 +188,6 @@ import KeryxPreview
 
     // MARK: - Errors
 
-    @Test func migrationRequiredIsClassified() async throws {
-        let sentence = "/Users/x/.config/jarvis still holds … — run `keryx migrate`"
-        let fake = FakeRunner { _ in
-            .init(exitCode: 2, stdout: Data(), stderr: Data("keryx cannot do that yet: \(sentence)\n".utf8))
-        }
-        let client = CLIClient(location: .fixture, runner: fake)
-        await #expect(throws: KeryxError.migrationRequired(sentence)) {
-            try await client.tasks(includeInternal: false, limit: 50)
-        }
-    }
-
     @Test func restartRefusedForLiveCalls() async throws {
         let fake = FakeRunner { _ in
             .init(exitCode: 1,
@@ -242,7 +231,7 @@ import KeryxPreview
 
     @Test func errorsHaveWords() {
         let errors: [KeryxError] = [
-            .notFound(LocateFailure(lookedAt: ["a."])), .migrationRequired("x"), .liveCalls(1),
+            .notFound(LocateFailure(lookedAt: ["a."])), .liveCalls(1),
             .failed(command: "keryx status", exitCode: 1, message: ""),
             .decoding(command: "keryx status", detail: "d"), .timedOut(command: "keryx status"),
             .launch("l"), .terminal("t"), .refused("r"),
@@ -257,8 +246,7 @@ import KeryxPreview
 
     @Test func errorsSayWhatHappenedInSentences() {
         let errors: [KeryxError] = [
-            .notFound(LocateFailure(lookedAt: ["no folder chosen"])), .migrationRequired("run keryx migrate"),
-            .liveCalls(2), .failed(command: "keryx status", exitCode: 1, message: "database is locked"),
+            .notFound(LocateFailure(lookedAt: ["no folder chosen"])), .liveCalls(2), .failed(command: "keryx status", exitCode: 1, message: "database is locked"),
             .failed(command: "keryx status", exitCode: 3, message: ""),
             .decoding(command: "keryx status", detail: "d"), .timedOut(command: "keryx status"),
             .launch("no such file"), .terminal("Terminal could not be opened"),
@@ -276,9 +264,6 @@ import KeryxPreview
         let notFound = KeryxError.notFound(LocateFailure(lookedAt: ["There is no ~/.local/bin/keryx."]))
         #expect(notFound.message == "Looked for Keryx and didn't find it.")
         #expect(notFound.details == "There is no ~/.local/bin/keryx.")
-        let migration = KeryxError.migrationRequired("/Users/you/.jarvis still holds Keryx's files")
-        #expect(!migration.message.contains("/Users"))
-        #expect(migration.details == "/Users/you/.jarvis still holds Keryx's files")
         #expect(KeryxError.sentence("llama.cpp could not be installed") == "llama.cpp could not be installed.")
         #expect(KeryxError.sentence("done.") == "Done.")
         let refused = KeryxError.failed(command: "keryx tasks list", exitCode: 1, message: "database is locked")

@@ -5,9 +5,6 @@ import Foundation
 public enum KeryxError: Error, Equatable, Sendable {
     /// The locator found no `keryx` to run.
     case notFound(LocateFailure)
-    /// The CLI's own sentence after `keryx cannot do that yet: ` — `keryx migrate` has yet
-    /// to run.
-    case migrationRequired(String)
     /// `keryx restart` refused: this many live sessions would be cut off.
     case liveCalls(Int)
     /// `message` is the trimmed stderr, else the trimmed stdout.
@@ -25,7 +22,6 @@ public enum KeryxError: Error, Equatable, Sendable {
     public var title: String {
         switch self {
         case .notFound: "Keryx Isn't on This Mac"
-        case .migrationRequired: "Keryx Needs to Move Its Files"
         case .liveCalls: "Calls in Progress"
         case .failed: "Keryx Reported a Problem"
         case .decoding: "Unexpected Answer from Keryx"
@@ -52,8 +48,6 @@ public enum KeryxError: Error, Equatable, Sendable {
         switch self {
         case .notFound:
             return "Looked for Keryx and didn't find it."
-        case .migrationRequired:
-            return "Keryx's files are still where Jarvis kept them, and move before it runs again."
         case let .liveCalls(count):
             let calls = count == 1 ? "1 call is" : "\(count) calls are"
             return "\(calls) in progress, and restarting would end \(count == 1 ? "it" : "them")."
@@ -102,7 +96,7 @@ public enum KeryxError: Error, Equatable, Sendable {
         switch self {
         case let .notFound(failure):
             return failure.lookedAt.isEmpty ? nil : failure.lookedAt.joined(separator: "\n")
-        case let .migrationRequired(sentence), let .launch(sentence), let .terminal(sentence):
+        case let .launch(sentence), let .terminal(sentence):
             return sentence.isEmpty ? nil : sentence
         case let .failed(command, exitCode, message):
             if message.isEmpty { return "\(command) exited with status \(exitCode)." }

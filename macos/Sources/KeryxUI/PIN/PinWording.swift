@@ -15,8 +15,6 @@ package enum PinWording {
         case unusable
         /// `KERYX_PIN` in the environment, which wins; `usable` false when it isn't 6-8 digits.
         case environment(usable: Bool)
-        /// Still in an unmigrated `~/.jarvis`.
-        case jarvis
         /// A place this build does not know.
         case unknown
     }
@@ -24,14 +22,13 @@ package enum PinWording {
     package static func kind(_ status: PinStatus) -> Kind {
         switch status.place {
         case .environment: .environment(usable: status.set)
-        case .jarvis: .jarvis
         case .file: status.set ? .set : .unusable
         case nil: status.source == nil ? .none : .unknown
         }
     }
 
     /// The app may write a PIN: there is none, or one in `KERYX_HOME/pin`. Not past the
-    /// environment's, which would win over it, nor beside one still in `~/.jarvis`.
+    /// environment's, which would win over it.
     package static func canSet(_ status: PinStatus) -> Bool {
         [.none, .set, .unusable].contains(kind(status))
     }
@@ -116,10 +113,6 @@ package enum PinWording {
                           text: "The PIN set in the environment Keryx runs in isn't 6 to 8 digits, so the phone can't "
                               + "use it and Keryx won't start with it. Fix it there, or remove it there to set one here.",
                           terminal: "KERYX_PIN, in the environment Keryx runs in (its launch agent's)")
-        case .jarvis:
-            return Banner(symbol: "shippingbox", tone: .attention, title: "Still Where Jarvis Kept It",
-                          text: "The PIN is still where Jarvis kept it. Once Keryx's files have moved, it can be "
-                              + "changed here.")
         case .unknown:
             return Banner(symbol: "questionmark.circle", tone: .attention, title: "Kept Somewhere New",
                           text: "Keryx keeps this PIN somewhere this app doesn't know. Update the app to change it here.")
@@ -150,7 +143,6 @@ package enum PinWording {
         case .unusable: "No usable PIN"
         case .environment(usable: true): "Set · Overridden by the environment"
         case .environment(usable: false): "The environment's PIN doesn't work"
-        case .jarvis: "Set · still where Jarvis kept it"
         case .unknown: status.set ? "Set" : "Not set"
         }
         guard status.locked else { return place }
@@ -228,8 +220,8 @@ package enum PinWording {
 
     /// Where a refusal belongs, and its sentence. Exit 2 is the digits not doing (they
     /// differ, or are not a usable PIN): said under the fields. Exit 1 is this Mac not
-    /// taking a PIN now (one is already set, the environment's wins, it is still in
-    /// `~/.jarvis`, it could not be written): said above them.
+    /// taking a PIN now (one is already set, the environment's wins, it could not be
+    /// written): said above them.
     package static func failure(_ error: KeryxError) -> (aboutTheDigits: Bool, text: String) {
         guard case let .failed(_, exitCode, message) = error, !message.isEmpty, !error.isOlderKeryx else {
             return (false, error.message)

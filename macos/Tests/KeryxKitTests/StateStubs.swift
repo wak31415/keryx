@@ -85,8 +85,6 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         }
         var profile: Result<ProfileQuestions, KeryxError> = .success(PreviewData.profileQuestions)
         var profileResult: Result<ProfileResult, KeryxError> = .success(PreviewClient.profileWritten)
-        var migrationPlan: Result<MigrationPlan, KeryxError> = .success(PreviewData.migrationPlan)
-        var migrate: @Sendable () -> MigrationStream = { MigrationStream(AsyncThrowingStream { $0.finish() }) }
         var projectQuestion: Result<ProjectContextQuestion, KeryxError> = .success(PreviewData.projectContextQuestion)
         var projectDraft: @Sendable (ProjectScope) -> ProjectDraftStream = { _ in
             ProjectDraftStream(AsyncThrowingStream { $0.finish() })
@@ -323,14 +321,6 @@ final class StubClient: KeryxClient, @unchecked Sendable {
     func applyProfile(_ answers: ProfileAnswers) async throws -> ProfileResult {
         try lock.withLock { replies.piped.append(try answers.json()) }
         return try answer("setup profile --apply") { $0.profileResult }
-    }
-    func migrationPlan() async throws -> MigrationPlan { try answer("migrate") { $0.migrationPlan } }
-    func migrate() -> MigrationStream {
-        let make = lock.withLock {
-            recorded.append("migrate --yes")
-            return replies.migrate
-        }
-        return make()
     }
     func projectContextQuestion() async throws -> ProjectContextQuestion {
         try answer("setup project-context --describe") { $0.projectQuestion }

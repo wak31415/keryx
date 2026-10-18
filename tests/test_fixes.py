@@ -8,7 +8,7 @@ from keryx.integrations.accounts import INTEGRATIONS
 
 @pytest.mark.parametrize("fix", [
     None, "pin", "service:install", "models:start", "models:choose", "voice:here",
-    "voice:download", "voice:llm", "phone:account", "phone:webhooks", "phone:tunnel", "migrate",
+    "voice:download", "voice:llm", "phone:account", "phone:webhooks", "phone:tunnel",
     "signin:claude", "signin:codex", "signin:gmail", "signin:google-workspace",
     "secret:OPENAI_API_KEY", "secret:TWILIO_AUTH_TOKEN", "setting:OWNER_NAME",
     "setting:PUBLIC_HOST", *(f"plugin:{name}" for name in plugins.PLUGINS),
@@ -21,7 +21,7 @@ def test_the_ids_the_app_knows(fix):
 @pytest.mark.parametrize("fix", [
     "", "doctor --fix", "signin:gh", "signin:", "secret:OWNER_NAME", "setting:OPENAI_API_KEY",
     "setting:owner_name", "setting:NOT_A_SETTING", "setting:KERYX_PIN", "secret:KERYX_PIN",
-    "setting:JARVIS_PIN", "plugin:nope", "integration:nope", "models:pull", "keryx setup",
+    "plugin:nope", "integration:nope", "models:pull", "keryx setup",
 ])
 def test_anything_else_is_not_one(fix):
     """A key as `config list --json` spells it, a secret only as `secret:`, and never the

@@ -7,7 +7,6 @@ import Foundation
 /// or output. A command whose caller was cancelled throws `CancellationError`, whatever the
 /// child it stopped said on the way out.
 public struct CLIClient: KeryxClient, AgentSmokeTesting {
-    static let migrationMarker = "keryx cannot do that yet:"
     static let restartReason = "from the Mac app"
 
     private let location: KeryxLocation
@@ -250,16 +249,6 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
     public func applyProfile(_ answers: ProfileAnswers) async throws -> ProfileResult {
         try await decode(["setup", "profile", "--apply", "--json"], acceptedExitCodes: [0, 1],
                          stdin: try answers.json())
-    }
-
-    public func migrationPlan() async throws -> MigrationPlan {
-        try await decode(["migrate", "--json"], timeout: .seconds(60))
-    }
-
-    /// No timeout: stopping the service first waits up to half a minute, and moving a large
-    /// install can take longer.
-    public func migrate() -> MigrationStream {
-        events(["migrate", "--yes", "--json"])
     }
 
     public func projectContextQuestion() async throws -> ProjectContextQuestion {
@@ -611,9 +600,6 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
 
     private func check(_ result: CommandResult, command: String) throws {
         guard result.exitCode != 0 else { return }
-        if result.exitCode == 2, let sentence = Self.migrationSentence(in: result.stderrText) {
-            throw KeryxError.migrationRequired(sentence)
-        }
         throw Self.failure(result, command: command)
     }
 
@@ -638,15 +624,6 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
     /// past them, so nothing sensitive reaches an error message by way of the name.
     static func name(_ subcommand: [String]) -> String {
         (["keryx"] + subcommand.prefix { !$0.hasPrefix("-") }.prefix(2)).joined(separator: " ")
-    }
-
-    static func migrationSentence(in stderr: String) -> String? {
-        for line in stderr.split(whereSeparator: \.isNewline) {
-            if let range = line.range(of: migrationMarker) {
-                return line[range.upperBound...].trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return nil
     }
 
     static func liveSessions(in stdout: String) -> Int? {

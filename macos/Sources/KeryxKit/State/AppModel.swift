@@ -251,8 +251,6 @@ public final class AppModel {
     public let voiceDownloadRun: StreamRun<VoiceModelsDownloaded>
     /// A sign-in (`keryx auth login NAME`), one at a time whichever it is.
     public let signInRun: StreamRun<SignedIn>
-    /// Moving Jarvis's files to Keryx's (`keryx migrate --yes`).
-    public let migrationRun: StreamRun<MigrationDone>
     /// An agent reading the projects for their briefs (`keryx setup project-context`).
     public let projectDraftRun: StreamRun<ProjectDraft>
     /// A coding agent's test task (`keryx auth smoke NAME`). Held here, not by a screen, so
@@ -312,7 +310,6 @@ public final class AppModel {
         voiceLLMServerRun = StreamRun()
         voiceDownloadRun = StreamRun()
         signInRun = StreamRun()
-        migrationRun = StreamRun()
         projectDraftRun = StreamRun()
         smokeRun = StreamRun()
         tunnelInstall = ProgramInstall()
@@ -842,33 +839,6 @@ public final class AppModel {
         return answer
     }
 
-    /// What moving Jarvis's files would do, touching nothing.
-    public func migrationPlan() async -> Result<MigrationPlan, KeryxError> {
-        await answer { try await $0.migrationPlan() }
-    }
-
-    /// Moves Jarvis's files in `migrationRun`, one run at a time, and reads everything
-    /// again once they have moved. False when one is already going.
-    @discardableResult
-    public func migrate() -> Bool {
-        guard let client else { return false }
-        return migrationRun.start(reason: "Moving Keryx's files", { client.migrate() }) { [weak self] _ in
-            Task { await self?.refresh(.all) }
-        }
-    }
-
-    /// The migration may still be stopped: it runs and no step has come. From its first step
-    /// the CLI finishes the move whatever it is told, and a kill would leave it half done.
-    public var canCancelMigration: Bool {
-        migrationRun.isRunning && migrationRun.lastStep.isEmpty
-    }
-
-    /// Stops the migration, only while `canCancelMigration`.
-    public func cancelMigration() {
-        guard canCancelMigration else { return }
-        migrationRun.cancel()
-    }
-
     /// Project context's question, and the briefs kept already.
     public func projectContextQuestion() async -> Result<ProjectContextQuestion, KeryxError> {
         await answer { try await $0.projectContextQuestion() }
@@ -979,17 +949,16 @@ public final class AppModel {
     }
 
     /// Whether Keryx should be started, from the plan and the status: `.start` only once
-    /// setup has reached the service step (not before a migration, nor while a step it waits
-    /// for — the phone, the voice, the agents — is left), only with a service manager to
+    /// setup has reached the service step (not while a step it waits for — the phone, the
+    /// voice, the agents — is left), only with a service manager to
     /// start it under, and never beside a Keryx started by hand, which already answers.
     nonisolated public static func answeringStep(plan: SetupPlan?, status: StatusReport?) -> AnsweringStep {
-        guard let status, status.storage.ok, !status.storage.migrationRequired, status.service.ok,
+        guard let status, status.storage.ok, status.service.ok,
               status.service.manager != nil else { return .unknown }
         if status.service.installed && status.service.active { return .running }
         // Answering without the unit: `keryx serve` started by hand. One Keryx at a time.
         if status.health.reachable { return .running }
         guard let plan else { return .unknown }
-        if let migrate = plan.step("migrate"), migrate.kind != .done { return .waitingForSetup }
         guard let step = plan.step("service") else { return .unknown }
         switch step.kind {
         case .needed?, .done?: return .start
@@ -1502,7 +1471,7 @@ public final class AppModel {
     public var isBusy: Bool {
         downloads.isBusy || voiceSetup.isBusy || modelServerRun.isBusy || voiceDownloadRun.isBusy || voiceLLMBusy
             || signInRun.isBusy || serviceChange != nil || stoppingModelServer
-            || migrationRun.isBusy || projectDraftRun.isBusy || smokeRun.isBusy || tunnelInstall.isBusy
+            || projectDraftRun.isBusy || smokeRun.isBusy || tunnelInstall.isBusy
     }
 
     /// Asks what this model runs beside the downloads and the voice setup to stop (the model
@@ -1518,8 +1487,6 @@ public final class AppModel {
         projectDraftRun.cancel()
         smokeRun.cancel()
         tunnelInstall.cancel()
-        // Not the migration once a step has come: the CLI finishes the move first.
-        cancelMigration()
         serviceTask?.cancel()
     }
 
@@ -1596,7 +1563,7 @@ private final class RaceBox: @unchecked Sendable {
 public enum AnsweringStep: Sendable, Equatable {
     /// Not known yet: no status or plan read, or nothing here to start it under.
     case unknown
-    /// Setup has not reached the step that starts it: a migration, or a step it waits for.
+    /// Setup has not reached the step that starts it: a step it waits for is left.
     case waitingForSetup
     /// It should be started.
     case start
