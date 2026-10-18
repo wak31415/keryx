@@ -4,27 +4,17 @@ import SwiftUI
 
 /// Settings › Agents › Local, on this Mac: what this Mac can run and how its memory is
 /// shared, the agent's model server (`keryx models start`), and every model in the catalog
-/// to download, or to use for the work (`keryx models use`, which leaves the default agent
-/// as it is). The voice's own models are on Settings › Voice.
+/// to download. Which model the work uses is the Agent section's Model, applied there. The
+/// voice's own models are on Settings › Voice.
 struct ThisMacAgentSections: View {
     let report: ModelsReport
     /// The model asked to be shown, marked a moment.
     let marked: String?
 
-    @Environment(AppModel.self) private var model
-    @State private var failure: KeryxError?
-
     var body: some View {
         ThisMacSection(report: report)
         ModelServerSection(report: report)
-        CatalogSection(report: report, marked: marked) { use($0) }
-            .errorAlert($failure)
-    }
-
-    /// The work's model, for the model server to load at its next start; `AGENT_BACKEND` is
-    /// Use Local Agent's to change.
-    private func use(_ entry: CatalogModel) {
-        Task { failure = await model.use(model: entry.name, defaultAgent: false) }
+        CatalogSection(report: report, marked: marked)
     }
 }
 
@@ -261,7 +251,6 @@ private struct CatalogSection: View {
     let report: ModelsReport
     /// The model asked to be shown, marked a moment.
     let marked: String?
-    let choose: (CatalogModel) -> Void
 
     @Environment(AppModel.self) private var model
 
@@ -271,13 +260,11 @@ private struct CatalogSection: View {
             ForEach(ModelsOrder.sorted(report.models)) { entry in
                 ModelRow(
                     entry: entry,
-                    action: ModelRow.action(for: entry, phase: downloads.active[entry.name],
-                                            inUse: report.servers.localAgent.model == entry.name),
+                    action: ModelRow.action(for: entry, phase: downloads.active[entry.name]),
                     available: report.hardware.modelMemoryGb,
                     busy: downloads.isBusy,
                     download: { model.download(entry.name) },
-                    cancel: { downloads.cancel(entry.name) },
-                    use: { choose(entry) })
+                    cancel: { downloads.cancel(entry.name) })
                 .id(entry.name)
                 .modifier(Marked(on: marked == entry.name))
             }

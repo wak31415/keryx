@@ -64,8 +64,8 @@ struct VoiceLLMServerSection: View {
         }
     }
 
-    /// The voice's words being changed (`voice llm …`, from Use This Model or Voice): its
-    /// steps show here too, where Use This Model leaves the owner.
+    /// The voice's words being changed (`voice llm …`, from the LLM's Apply): its steps show
+    /// here too.
     private var choosingHere: Bool {
         model.voiceLLMRun.phase != nil && model.voiceLLMChoice != nil
     }
@@ -237,6 +237,6 @@ struct VoiceLLMServerSection: View {
 
     static let notInUseDetail = "A dedicated model replies faster. Choose one above, under LLM."
     static let notDownloaded = "Its model isn't on this Mac yet: Download and Start fetches it, then starts it."
-    static let chooseOnVoice = "Choose the voice's model above, under LLM: Use This Model downloads and starts it."
+    static let chooseOnVoice = "Choose the voice's model above, under LLM: Apply downloads and starts it."
     static let failed = "The voice LLM's server didn't start"
 }

@@ -6,7 +6,7 @@ import KeryxTestSupport
 @testable import KeryxUI
 
 /// The voice LLM on the screens that show it: Voice's LLM picker, Local Models' Voice LLM
-/// Server and memory bar, Use This Model's question, the Agents tab's Local Agent section,
+/// Server and memory bar, the Agents tab's Local Agent section,
 /// and the refusals said as guidance.
 @MainActor @Suite struct VoiceLLMScreenTests {
     @Test func catalogHasEveryVoiceLLMState() {
@@ -25,11 +25,7 @@ import KeryxTestSupport
     @Test func theSourcesAreSaidAsTheOwnerReadsThem() {
         #expect(VoiceLLMSource.allCases.map(VoiceLLMWording.title)
             == ["Same as Local Agent", "On This Mac", "Remote or Cloud"])
-        #expect(VoiceLLMSource.allCases.map(VoiceLLMWording.primary)
-            == ["Use Local Agent's Model", "Use This Model", "Check and Use"])
-        #expect(VoiceLLMWording.caption(.shared, inUse: .shared) == "The language model that writes the replies")
-        #expect(VoiceLLMWording.caption(.here, inUse: .shared)
-            == "Same as Local Agent stays in use until you choose Use This Model")
+        #expect(VoiceLLMWording.caption == "The language model that writes the replies")
     }
 
     @Test func aVoiceModelIsMarkedOnlyByItsOwnFitAsTheVoicesLLM() throws {
@@ -106,7 +102,7 @@ import KeryxTestSupport
         #expect(!VoiceLLMWording.inUse(.here(model: "qwen3.5-9b"), voice: own))
         var down = own
         down.llm?.reachable = false
-        #expect(!VoiceLLMWording.inUse(.here(model: "qwen3.5-4b"), voice: down), "Use This Model starts it")
+        #expect(!VoiceLLMWording.inUse(.here(model: "qwen3.5-4b"), voice: down), "Apply starts it")
         #expect(VoiceLLMWording.inUse(.shared, voice: PreviewData.voice))
         #expect(!VoiceLLMWording.inUse(.shared, voice: own))
         var remote = PreviewData.voiceHere
@@ -325,14 +321,6 @@ import KeryxTestSupport
             + "stops answering in it.")
         let unused = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: false, liveCalls: 0)
         #expect(unused.message == "The voice doesn't use it. Stopping it frees its memory.")
-    }
-
-    @Test func aChangedSpeechModelSaysWhenItTakesEffect() {
-        #expect(VoiceWording.speechSubtitle("Transcribes the caller", changed: false, inUse: true) == "Transcribes the caller")
-        #expect(VoiceWording.speechSubtitle("Transcribes the caller", changed: true, inUse: true)
-            == "Takes effect when you choose Restart Voice Server")
-        #expect(VoiceWording.speechSubtitle("Transcribes the caller", changed: true, inUse: false)
-            == "Takes effect when you choose Set Up")
     }
 
     @Test func thePipelineIsSaidInWords() {

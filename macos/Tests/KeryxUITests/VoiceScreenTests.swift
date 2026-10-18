@@ -92,17 +92,80 @@ import KeryxPreview
     @Test func theModesHaveTheirNames() {
         #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "Another Computer"])
         #expect(VoiceWording.sectionTitle == "Voice")
-        #expect(VoiceMode.allCases.map(VoiceWording.primary) == ["Use Cloud Voice", "Set Up", "Check and Use"])
     }
 
-    @Test func theFooterSaysWhatIsInUseUntilAnotherIsSaved() {
-        #expect(VoiceWording.footer(chosen: .openai, inUse: .openai) == VoiceWording.detail(.openai))
-        let other = VoiceWording.footer(chosen: .server, inUse: .openai)
-        #expect(other.hasSuffix("OpenAI Realtime stays in use until you choose Check and Use."))
+    // MARK: - Apply
+
+    /// This Mac's Apply as the bar says it, from the cloud voice in use: the voice server
+    /// started on the speech models, the local agent's model and Kokoro's voice, by name.
+    @Test func thisMacsApplyNamesWhatStartsAndWhatDownloads() {
+        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: PreviewData.models, stt: "parakeet-tdt",
+                                         tts: "kokoro", kokoro: "af_heart", llm: nil, options: PreviewData.options)
+        #expect(plan == .init(starts: true, stt: "Parakeet TDT", words: "Qwen3-Coder 30B-A3B", tts: "Kokoro",
+                              voice: "Heart", downloads: ["the speech models"]))
+        #expect(VoiceWording.applyHere(plan) == "Starts the voice server on this Mac with Parakeet TDT, "
+            + "Qwen3-Coder 30B-A3B and Kokoro (Heart). Downloads the speech models first.")
     }
 
-    /// Cloud is OpenAI; Local is This Mac or another computer. The control only shows a
-    /// branch, by its name alone: the one in use is said by its section's status row.
+    @Test func thisMacsApplyStartsTheModelServerFirstWhenTheWordsNeedIt() {
+        var report = PreviewData.models
+        report.servers.llm.reachable = false
+        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: report, stt: "parakeet-tdt",
+                                         tts: "kokoro", kokoro: "af_heart", llm: nil, options: PreviewData.options)
+        #expect(VoiceWording.applyHere(plan) == "Starts a language model server on this Mac with Qwen3-Coder 30B-A3B, "
+            + "then starts the voice server with Parakeet TDT, Qwen3-Coder 30B-A3B and Kokoro (Heart). "
+            + "Downloads the speech models first.")
+    }
+
+    /// A change to the voice in use restarts it; the speech models on disk download nothing.
+    @Test func aChangeToTheVoiceInUseRestartsIt() {
+        let plan = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, stt: "whisper",
+                                         tts: "kokoro", kokoro: "af_bella", llm: nil, options: PreviewData.options)
+        #expect(VoiceWording.applyHere(plan)
+            == "Restarts the voice server on this Mac with Distil-Whisper, Qwen3-Coder 30B-A3B and Kokoro (Bella).")
+        let qwen = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, stt: "parakeet-tdt",
+                                         tts: "qwen3", kokoro: "af_heart", llm: nil, options: PreviewData.options)
+        #expect(VoiceWording.applyHere(qwen).hasSuffix("Qwen3-Coder 30B-A3B and Qwen3 TTS."), "Kokoro's voice only with Kokoro")
+    }
+
+    @Test func aVoiceLLMOfItsOwnStartsItsServerAndDownloadsItsModel() {
+        let own = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, stt: "parakeet-tdt",
+                                        tts: "kokoro", kokoro: "af_heart", llm: .here(model: "qwen3.5-4b"),
+                                        options: PreviewData.options)
+        #expect(VoiceWording.applyHere(own) == "Starts a language model server on this Mac with Qwen3.5 4B, then "
+            + "restarts the voice server with Parakeet TDT, Qwen3.5 4B and Kokoro (Heart). "
+            + "Downloads Qwen3.5 4B (\(Formatting.gigabytes(2.7))) first.")
+        let remote = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models,
+                                           stt: "parakeet-tdt", tts: "kokoro", kokoro: "af_heart",
+                                           llm: .remote(url: "https://api.openai.com/v1", model: "gpt-5-mini", key: .stored),
+                                           options: PreviewData.options)
+        #expect(VoiceWording.applyHere(remote) == "Checks that the language model at https://api.openai.com/v1 answers, "
+            + "then restarts the voice server on this Mac with Parakeet TDT, gpt-5-mini and Kokoro (Heart).")
+    }
+
+    /// A first set-up the owner's rule gives a model of its own says so: it is what starts.
+    @Test func aFirstSetUpNamesTheVoicesOwnModelWhenTheRuleGivesIt() {
+        var report = PreviewData.models
+        report.voiceLlmRecommended = "qwen3.5-4b"
+        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: report, stt: "parakeet-tdt",
+                                         tts: "kokoro", kokoro: "af_heart", llm: nil, options: PreviewData.options)
+        #expect(plan.serverFirst == "Qwen3.5 4B" && plan.words == "Qwen3.5 4B")
+        #expect(plan.downloads == ["Qwen3.5 4B (\(Formatting.gigabytes(2.7)))", "the speech models"])
+        #expect(VoiceWording.applyHere(plan).hasSuffix("Downloads Qwen3.5 4B (\(Formatting.gigabytes(2.7))) "
+            + "and the speech models first."))
+    }
+
+    @Test func anotherComputersApplyChecksTheAddressAndCloudsNeedsAKey() {
+        let url = "http://studio.local:8000/v1"
+        #expect(VoiceWording.applyServer(address: url, key: .stored)
+            == "Checks that the voice server at http://studio.local:8000/v1 answers, then uses it.")
+        #expect(VoiceWording.applyServer(address: url, key: .typed("k")).hasSuffix("then uses it. Sends the key you set."))
+        #expect(VoiceWording.applyServer(address: url, key: .clear).hasSuffix("then uses it. Removes the stored key."))
+        #expect(VoiceWording.applyCloud(keySet: true) == "Uses OpenAI Realtime for calls.")
+        #expect(VoiceWording.applyCloud(keySet: false) == "Set an OpenAI API key first.")
+    }
+
+    /// Cloud is OpenAI; Local is This Mac or another computer, each by its name alone.
     @Test func cloudOrLocalIsReadFromTheMode() {
         #expect(!VoiceMode.openai.isLocal && VoiceMode.here.isLocal && VoiceMode.server.isLocal)
         #expect(VoiceWording.branch(local: false) == "Cloud")
@@ -181,8 +244,8 @@ import KeryxPreview
         #expect(VoiceWording.serverKey(typed: nil, clearing: false) == .stored)
         #expect(VoiceWording.serverKeyState(typed: false, clearing: false, stored: true) == "Uses the stored key")
         #expect(VoiceWording.serverKeyState(typed: false, clearing: false, stored: false) == "Not set")
-        #expect(VoiceWording.serverKeyState(typed: false, clearing: true, stored: true) == "Removed with Check and Use")
-        #expect(VoiceWording.serverKeyState(typed: true, clearing: false, stored: true) == "Sent with Check and Use")
+        #expect(VoiceWording.serverKeyState(typed: false, clearing: true, stored: true) == "Removed on Apply")
+        #expect(VoiceWording.serverKeyState(typed: true, clearing: false, stored: true) == "Sent on Apply")
     }
 
     @Test func aRefusalNamesSettingsByTheirTitles() {

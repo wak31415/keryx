@@ -2,7 +2,8 @@ import KeryxKit
 import SwiftUI
 
 /// One model in the catalog: what it is, how big, and the one thing to do with it now —
-/// download it, watch it download, use it, or nothing because it is in use or too big.
+/// download it, or watch it download — or that it is on this Mac, or too big. Which one the
+/// work uses is chosen above, under Model.
 struct ModelRow: View {
     /// The control at the row's trailing edge.
     enum Action: Equatable {
@@ -11,8 +12,7 @@ struct ModelRow: View {
         /// Stopping a download: the ring spins and cannot be pressed again.
         case cancelling
         case failed(StreamFailure)
-        case use
-        case inUse
+        case downloaded
         case tooBig
     }
 
@@ -24,7 +24,6 @@ struct ModelRow: View {
     var busy = false
     var download: () -> Void = {}
     var cancel: () -> Void = {}
-    var use: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 16) {
@@ -109,10 +108,8 @@ struct ModelRow: View {
                 }
                 .help(busy ? Self.oneAtATime : "Download it again")
             }
-        case .use:
-            Button("Use This Model", action: use)
-        case .inUse:
-            Label("In Use", systemImage: "checkmark")
+        case .downloaded:
+            Text("Downloaded")
                 .foregroundStyle(.secondary)
         case .tooBig:
             // Its reason is said under its name.
@@ -129,16 +126,15 @@ struct ModelRow: View {
         return "Too big: this Mac has \(Formatting.gigabytes(available)) for models."
     }
 
-    /// What the row offers, from the catalog, the download (if any) and the local agent.
-    static func action(for entry: CatalogModel, phase: Downloads.Phase?, inUse: Bool) -> Action {
+    /// What the row offers, from the catalog and the download (if any).
+    static func action(for entry: CatalogModel, phase: Downloads.Phase?) -> Action {
         switch phase {
         case let .running(done, total): return .downloading(done: done, total: total)
         case .cancelling: return .cancelling
         case let .failed(message): return .failed(message)
         case .finished, nil: break
         }
-        if inUse { return .inUse }
-        if entry.downloaded || phase == .finished { return .use }
+        if entry.downloaded || phase == .finished { return .downloaded }
         return entry.fits ? .download : .tooBig
     }
 

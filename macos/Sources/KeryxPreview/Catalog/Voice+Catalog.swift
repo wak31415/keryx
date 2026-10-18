@@ -26,6 +26,27 @@ extension ScreenCatalog {
             Entry("voice-here-picked", size: screen) {
                 VoiceView(mode: .here).environment(AppModel.preview())
             },
+            // The selection is the setting: This Mac picked while Cloud is in use, with the bar
+            // saying what Apply starts; Apply under way; and Apply that failed, its bar back.
+            Entry("voice-here-pending", size: tall) {
+                VoiceView(mode: .here).environment(AppModel.preview(client: PreviewClient(
+                    models: .success(modelServerDown))))
+            },
+            Entry("voice-here-applying", size: tall) {
+                VoiceView(mode: .here).environment(applying(.holding([downloading, speech, speechHalf])))
+            },
+            Entry("voice-here-apply-failed", size: tall) {
+                VoiceView(mode: .here).environment(applying(.events([
+                    downloading,
+                    .error(StreamFailure("The voice's speech models could not be downloaded.",
+                                         detail: "the connection to huggingface.co was lost")),
+                ])))
+            },
+            // In use, with another Kokoro voice picked: Apply restarts the voice server on it.
+            Entry("voice-here-change-pending", size: tall) {
+                VoiceView(kokoro: "af_bella").environment(AppModel.preview(client: PreviewClient(
+                    voice: .success(PreviewData.voiceHere))))
+            },
             Entry("voice-here-advanced", size: tall) {
                 VoiceView(mode: .here, advancedOpen: true).environment(AppModel.preview())
             },
@@ -307,6 +328,13 @@ extension ScreenCatalog {
         let model = AppModel.preview(client: PreviewClient(models: .success(started ? PreviewData.models : modelServerDown),
                                                            setup: setup, modelServer: server))
         model.setUpThisMac(startServer: true)
+        return model
+    }
+
+    /// This Mac's Apply doing `setup`, as its bar starts it, with the model server running.
+    @MainActor private static func applying(_ setup: PreviewClient.Setup) -> AppModel {
+        let model = AppModel.preview(client: PreviewClient(setup: setup))
+        Task { _ = await model.applyVoiceHere(settings: [:], previous: [:], llm: nil, setUp: true) }
         return model
     }
 
