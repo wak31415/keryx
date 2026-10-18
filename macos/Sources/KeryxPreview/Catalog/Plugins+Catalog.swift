@@ -102,7 +102,7 @@ extension ScreenCatalog {
     /// The whole window, on Plugins.
     @MainActor private static var pluginsWindow: AppModel {
         let model = AppModel.preview()
-        model.selection = .plugins
+        model.selection = .tools
         return model
     }
 }

@@ -1,8 +1,8 @@
 import Foundation
 import KeryxKit
 
-/// Where Local Models can be asked to scroll to and mark (`AppModel.modelsSpotlight`),
-/// besides a catalog model by its name.
+/// Where the Local branches of Settings › Voice and Agents can be asked to scroll to and
+/// mark (`AppModel.modelsSpotlight`), besides a catalog model by its name.
 enum ModelsAnchor {
     static let modelServer = "model-server"
     static let voiceModels = "voice-models"
@@ -13,15 +13,15 @@ enum ModelsAnchor {
 }
 
 extension AppModel {
-    /// Local Models, scrolled to `anchor` (a catalog model's name, or a `ModelsAnchor`) and
-    /// marked a moment.
+    /// Settings › Agents, Local, scrolled to `anchor` (a catalog model's name, or a
+    /// `ModelsAnchor`) and marked a moment.
     func show(inModels anchor: String) {
         modelsSpotlight = anchor
-        selection = .models
+        request(.local(.agents))
     }
 
-    /// Local Models, at the model recommended for this Mac — or at its first model, when the
-    /// catalog has not been read.
+    /// Settings › Agents, Local, at the model recommended for this Mac — or at its first
+    /// model, when the catalog has not been read.
     func showRecommendedModel() {
         let models = self.models.value?.models ?? []
         let recommended = models.first { $0.recommended } ?? ModelsOrder.sorted(models).first

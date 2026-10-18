@@ -161,34 +161,27 @@ enum ConfigWording {
         row.key == "KERYX_PIN"
     }
 
-    /// What Configuration does for a request from another window (`RequestAnswer`): the tab
-    /// to show, and the sheet to open there — the PIN's, or a coding agent's sign-in on the
-    /// Agents tab; `nil` for one it does not answer. `pinTab`: the PIN row's tab, once the
-    /// settings are read.
-    /// For a setting asked for by its key (`.setting`), the tab it is on and the key to
-    /// show there (`focus`) — `nil` until the settings are read (`config`), and the first tab
-    /// for a key they do not list or put on no tab (one a screen owns, which
-    /// `ConfigurationView` sends to that screen before asking here).
-    static func answer(_ request: AppRequest, pinTab: String?,
-                       config: [ConfigRow]? = nil) -> (tab: String, sheet: ConfigurationSheet?, focus: String?)? {
+    /// What Settings does for a request from another window (`RequestAnswer`), on the tab
+    /// `AppModel.request(_:)` has already chosen: the sheet to open — the PIN's, or a coding
+    /// agent's sign-in — and, for a setting asked for by its key (`.setting`), the key to show
+    /// (`focus`), `nil` for one the settings do not list. `nil` for a request it does not
+    /// answer, and for a `.setting` until the settings are read (`config`).
+    static func answer(_ request: AppRequest, config: [ConfigRow]?) -> (sheet: SettingsSheet?, focus: String?)? {
         switch RequestAnswer.of(request) {
-        case let .configuration(tab, sheet):
-            return (tab ?? pinTab ?? "general", sheet, nil)
+        case let .settings(_, sheet):
+            return (sheet, nil)
         case let .setting(key):
             guard let config else { return nil }
-            guard let row = config.first(where: { $0.key == key }), let tab = row.tab else {
-                return (config.lazy.compactMap(\.tab).first ?? "general", nil, nil)
-            }
-            return (tab, nil, key)
+            return (nil, config.contains { $0.key == key && $0.tab != nil } ? key : nil)
         default:
             return nil
         }
     }
 
-    /// A secret on the Integrations tab (an admin key, Slack's token, Google's client
-    /// secret): set, changed and removed on its account's card in Integrations, not here.
+    /// A secret Integrations owns (an admin key, Slack's token, Google's client secret):
+    /// set, changed and removed on its account's card there, not here.
     static func managedInIntegrations(_ row: ConfigRow) -> Bool {
-        row.secret && row.tab == "integrations"
+        row.secret && row.screen == SidebarItem.integrations.rawValue
     }
 
     /// Twilio's auth token: changed in the account sheet, which checks it with its SID.

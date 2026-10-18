@@ -1,11 +1,11 @@
 import Foundation
 import KeryxKit
 
-/// How Configuration lays `keryx config list`'s rows out on tabs: each row's `tab`, the
-/// tabs in `tab_order`, and each tab's key settings apart from its advanced ones. Nothing
-/// here keeps a list of which setting is on which tab — the CLI says. A row a screen owns
-/// (`screen`: Voice, Local Models) is on no tab: it has one editor, on that screen, and a
-/// search here finds it as a way there.
+/// How Settings lays `keryx config list`'s rows out on tabs: each row's `tab`, the tabs in
+/// `tab_order`, and each tab's key settings apart from its advanced ones. Nothing here keeps
+/// a list of which setting is on which tab — the CLI says. A row a screen owns (`screen`:
+/// Tools, Integrations) is on no tab: it has one editor, on that screen, and a search here
+/// finds it as a way there.
 extension ConfigWording {
     /// One tab: its key settings by group, and the rest by group under its Advanced
     /// disclosure.
@@ -18,8 +18,6 @@ extension ConfigWording {
         /// The advanced settings, by group in `config list`'s order.
         let advanced: [Group]
 
-        /// The SF Symbol in the tab bar.
-        var symbol: String { ConfigWording.symbol(ofTab: id) }
         /// Every row on the tab, key settings first.
         var rows: [ConfigRow] { (groups + advanced).flatMap(\.rows) }
         var keyRows: [ConfigRow] { groups.flatMap(\.rows) }
@@ -32,9 +30,9 @@ extension ConfigWording {
         let rows: [ConfigRow]
 
         var id: String { screen.rawValue }
-        /// "Voice", "Local Models": the section's title, as the sidebar names the screen.
+        /// "Tools", "Integrations": the section's title, as the sidebar names the screen.
         var title: String { screen.title }
-        /// "Change in Voice ›": the row's link to the screen that edits it.
+        /// "Change in Tools ›": the row's link to the screen that edits it.
         var link: String { ConfigWording.changeIn(screen) }
     }
 
@@ -61,11 +59,6 @@ extension ConfigWording {
             .map(\.element)
     }
 
-    /// The tab to show: the one chosen, while it is still there, else the first.
-    static func selected(_ id: String?, in tabs: [Tab]) -> Tab? {
-        tabs.first { $0.id == id } ?? tabs.first
-    }
-
     /// A search's matches across every tab, advanced settings included, by tab.
     static func results(_ rows: [ConfigRow], for query: String) -> [Tab] {
         tabs(filter(rows, by: query))
@@ -86,20 +79,7 @@ extension ConfigWording {
         rows?.first { $0.key == key }?.screen.flatMap(SidebarItem.init(rawValue:))
     }
 
-    /// What a group's section says under it, with the screen it points to: the local agent's,
-    /// whose model runs on a server Local Models starts, and which the voice no longer
-    /// shares unless Voice says so.
-    static func groupFooter(_ group: String) -> (text: String, link: (title: String, screen: SidebarItem)?)? {
-        switch group {
-        case "local_agent":
-            ("A model on this Mac runs on the agent's model server, started in Local Models. The voice uses it "
-                + "only when its LLM is Same as Local Agent.", ("Local Models", .models))
-        default:
-            nil
-        }
-    }
-
-    /// "Change in Voice ›".
+    /// "Change in Tools ›".
     static func changeIn(_ screen: SidebarItem) -> String {
         "Change in \(screen.title) ›"
     }
@@ -126,20 +106,5 @@ extension ConfigWording {
     /// advanced settings ("Voice › Advanced").
     static func resultTitle(_ tab: Tab, advanced: Bool) -> String {
         advanced ? "\(tab.title) › Advanced" : tab.title
-    }
-
-    /// The tab bar's symbol for each tab the CLI names; a tab this build does not know gets
-    /// a plain one.
-    static func symbol(ofTab tab: String) -> String {
-        switch tab {
-        case "general": "gearshape"
-        case "voice": "waveform"
-        case "agents": "cpu"
-        case "phone": "phone"
-        case "approvals": "checkmark.shield"
-        case "integrations": "puzzlepiece.extension"
-        case "system": "wrench.and.screwdriver"
-        default: "ellipsis.circle"
-        }
     }
 }

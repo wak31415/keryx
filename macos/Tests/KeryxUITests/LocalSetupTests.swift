@@ -176,10 +176,11 @@ import KeryxPreview
         #expect(ModelsWording.serverState(PreviewData.models.servers.llm) == "Running at 127.0.0.1:8090")
     }
 
-    @Test func showingTheRecommendedModelGoesToLocalModels() {
+    @Test func showingTheRecommendedModelGoesToTheLocalAgent() {
         let model = AppModel.preview()
         model.showRecommendedModel()
-        #expect(model.selection == .models)
+        #expect((model.selection, model.settingsTab) == (.settings, .agents))
+        #expect(model.requested == .local(.agents))
         #expect(model.modelsSpotlight == "qwen3-coder-30b-a3b")
         model.show(inModels: ModelsAnchor.voiceModels)
         #expect(model.modelsSpotlight == ModelsAnchor.voiceModels)

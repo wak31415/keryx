@@ -83,12 +83,14 @@ import KeryxPreview
         #expect(FixAction("pin")?.action(SetupContext(pin: PreviewData.pinFile)).title == "Change PIN…")
         #expect(FixAction("setting:ALLOWED_CALLERS")?.action(context).effect
             == .request(.setting(key: "ALLOWED_CALLERS")))
-        #expect(FixAction("setting:VOICE_BASE_URL")?.action(context).effect == .request(.show(.voice)))
+        #expect(FixAction("setting:VOICE_BASE_URL")?.action(context).effect == .request(.settings(.voice)))
+        #expect(FixAction("setting:LOCAL_AGENT_MODEL")?.action(context)
+            == SetupAction(title: "Open Local Agent", effect: .request(.local(.agents))))
         // A setting a screen owns opens that screen, its one editor.
-        #expect(FixAction("setting:VOICE_SERVER_ARGS")?.action(context)
-            == SetupAction(title: "Open Voice", effect: .request(.show(.voice))))
-        #expect(FixAction("setting:AGENT_SERVER_PORT")?.action(context)
-            == SetupAction(title: "Open Local Models", effect: .request(.show(.models))))
+        #expect(FixAction("setting:SLACK_BOT_TOKEN")?.action(context)
+            == SetupAction(title: "Open Integrations", effect: .request(.show(.integrations))))
+        #expect(FixAction("setting:VOICE_SERVER_ARGS")?.action(context).effect
+            == .request(.setting(key: "VOICE_SERVER_ARGS")))
         #expect(FixAction("integration:github")?.action(context).title == "Connect GitHub…")
         #expect(FixAction("phone:webhooks")?.action(context).effect == .request(.pointHere))
         #expect(FixAction("secret:OPENAI_API_KEY")?.action(SetupContext()).title == "Add OpenAI API Key…")
@@ -105,7 +107,7 @@ import KeryxPreview
         #expect(url.host == "developers.cloudflare.com")
         // Installed: the Phone section, where its hostname is set.
         #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnel)).effect
-            == .request(.show(.phone)))
+            == .request(.settings(.phone)))
         // A page that is not a tunnel's own download page is never opened.
         #expect(FixAction.tunnelPage("https://example.com/cloudflared") == nil)
         #expect(FixAction.tunnelPage("http://developers.cloudflare.com/") == nil)

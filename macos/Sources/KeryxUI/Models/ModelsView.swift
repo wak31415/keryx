@@ -25,7 +25,7 @@ public struct ModelsView: View {
 
     /// This screen answers `request` (`RequestAnswer`): shown at what is left to do here.
     static func answers(_ request: AppRequest) -> Bool {
-        RequestAnswer.of(request) == .models
+        RequestAnswer.of(request) == .local(.agents)
     }
 
     public var body: some View {
@@ -38,8 +38,6 @@ public struct ModelsView: View {
                     VoiceLLMServerSection(report: report)
                     VoiceModelsSection(report: report)
                     CatalogSection(report: report, marked: marked) { choosing = $0 }
-                    ScreenAdvancedSection(screen: .models, open: advancedOpen)
-                        .id(ModelsAnchor.advanced)
                 }
                 .formStyle(.grouped)
                 .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
@@ -436,7 +434,7 @@ private struct VoiceModelsSection: View {
                         .textSelection(.enabled)
                 }
             } else {
-                Button("Open Voice") { model.selection = .voice }
+                Button("Open Voice Settings") { model.request(.settings(.voice)) }
             }
         } label: {
             Text("Voice server")

@@ -26,9 +26,9 @@ import KeryxPreview
     }
 
     @Test func aRowAScreenOwnsIsOnNoTab() throws {
-        let row = try decode(#""tab": null, "tab_title": null, "tab_order": null, "screen": "models", "advanced": true,"#,
-                             group: "model_servers")
-        #expect(row.screen == "models")
+        let row = try decode(#""tab": null, "tab_title": null, "tab_order": null, "screen": "integrations", "advanced": true,"#,
+                             group: "accounts")
+        #expect(row.screen == "integrations")
         #expect(row.tab == nil && row.tabTitle == nil && row.tabOrder == nil)
         #expect(row.advanced)
     }
@@ -36,7 +36,7 @@ import KeryxPreview
     @Test func aNullScreenFromTheCLIIsBelievedOverTheGroup() throws {
         // The CLI says where a group is; this build's table is only for a CLI that does not.
         let row = try decode(#""tab": "voice", "tab_title": "Voice", "tab_order": 1, "screen": null,"#,
-                             group: "voice_model")
+                             group: "tools")
         #expect(row.screen == nil)
         #expect(row.tab == "voice")
     }
@@ -48,17 +48,20 @@ import KeryxPreview
         #expect(row.tabOrder == 2)
         #expect(row.screen == nil)
         #expect(!row.advanced)
-        #expect(try decode("", group: "owner").tab == "general")
+        #expect(try decode("", group: "profile").tab == "general")
         #expect(try decode("", group: "realtime").tab == "voice")
-        #expect(try decode("", group: "google").tab == "integrations")
-        #expect(try decode("", group: "plugins").tab == "integrations")
-        #expect(try decode("", group: "projects").tab == "integrations")
-        #expect(try decode("", group: "limits").tab == "system")
-        #expect(try decode("", group: "service").tab == "system")
-        #expect(try decode("", group: "debug").tabTitle == "System")
-        let voice = try decode("", group: "voice_model")
-        #expect(voice.screen == "voice" && voice.tab == nil && voice.tabOrder == nil)
-        #expect(try decode("", group: "model_servers").screen == "models")
+        #expect(try decode("", group: "voice_model").tab == "voice")
+        #expect(try decode("", group: "model_servers").tab == "agents")
+        #expect(try decode("", group: "projects").tab == "agents")
+        #expect(try decode("", group: "callers").tab == "phone")
+        #expect(try decode("", group: "limits").tab == "advanced")
+        #expect(try decode("", group: "service").tab == "advanced")
+        #expect(try decode("", group: "debug").tabTitle == "Advanced")
+        let accounts = try decode("", group: "accounts")
+        #expect(accounts.screen == "integrations" && accounts.tab == nil && accounts.tabOrder == nil)
+        #expect(try decode("", group: "google").screen == "integrations")
+        #expect(try decode("", group: "issues").screen == "integrations")
+        #expect(try decode("", group: "tools").screen == "tools")
     }
 
     @Test func aGroupThisBuildDoesNotKnowGetsATabOfItsOwnAfterTheRest() throws {
@@ -75,14 +78,14 @@ import KeryxPreview
         #expect(row.tabOrder == 3)
     }
 
-    @Test func theFixtureIsOnTheSevenTabsWithAKeySettingOnEach() {
+    @Test func theFixtureIsOnTheSixTabsWithAKeySettingOnEach() {
         let rows = PreviewData.config
         let tabs = Set(rows.compactMap(\.tab))
         #expect(tabs == Set(ConfigRow.knownTabs))
         #expect(!ConfigRow.knownTabs.contains("local"))
         // A row is on a tab or a screen, never both and never neither.
         #expect(rows.allSatisfy { ($0.tab == nil) != ($0.screen == nil) })
-        #expect(Set(rows.compactMap(\.screen)) == ["voice", "models"])
+        #expect(Set(rows.compactMap(\.screen)) == ["tools", "integrations"])
         #expect(rows.filter { $0.screen != nil }.allSatisfy { $0.tabTitle == nil && $0.tabOrder == nil })
         for tab in tabs {
             #expect(rows.contains { $0.tab == tab && !$0.advanced }, "\(tab) has no key setting")
@@ -97,7 +100,7 @@ import KeryxPreview
     }
 
     @Test func theInitialiserPlacesARowByItsGroupUnlessTold() {
-        let row = ConfigRow(key: "OWNER_NAME", group: "owner", description: "", source: "default", type: "string",
+        let row = ConfigRow(key: "OWNER_NAME", group: "profile", description: "", source: "default", type: "string",
                             required: false, set: false, secret: false, serviceWritable: true,
                             protected: false, value: nil, choices: nil)
         #expect(row.tab == "general")
@@ -110,10 +113,10 @@ import KeryxPreview
         #expect(told.tabTitle == "Machine")
         #expect(told.tabOrder == 9)
         #expect(told.advanced)
-        let owned = ConfigRow(key: "VOICE_SERVER_PORT", group: "model_servers", description: "", source: "default",
-                              type: "int", required: false, set: false, secret: false, serviceWritable: false,
+        let owned = ConfigRow(key: "SLACK_BOT_TOKEN", group: "accounts", description: "", source: "default",
+                              type: "string", required: false, set: false, secret: false, serviceWritable: false,
                               protected: false, value: nil, choices: nil)
-        #expect(owned.screen == "models")
+        #expect(owned.screen == "integrations")
         #expect(owned.tab == nil && owned.tabTitle == nil && owned.tabOrder == nil)
     }
 }

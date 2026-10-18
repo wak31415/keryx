@@ -1,25 +1,25 @@
 import KeryxKit
 import SwiftUI
 
-/// The advanced settings a screen owns (`config list`'s `screen`), under a collapsed
-/// Advanced disclosure at the foot of that screen: Voice's `VOICE_SERVER_ARGS`, Local Models'
-/// ports. They are on no Configuration tab, so this is their one editor. Nothing is drawn
-/// before the settings are read, or for a screen that owns no advanced setting.
+/// A Settings tab's advanced settings (`config list`'s `tab` and `advanced`), under a
+/// collapsed Advanced disclosure at the foot of a tab drawn by a view of its own (Voice,
+/// Agents, Phone), which shows its key settings in place. Nothing is drawn before the
+/// settings are read, or for a tab with no advanced setting.
 struct ScreenAdvancedSection: View {
-    let screen: SidebarItem
+    let tab: SettingsTab
 
     @Environment(AppModel.self) private var model
     @State private var open: Bool
 
     /// `open`: whether the disclosure starts open (the catalog's).
-    init(screen: SidebarItem, open: Bool = false) {
-        self.screen = screen
+    init(tab: SettingsTab, open: Bool = false) {
+        self.tab = tab
         _open = State(initialValue: open)
     }
 
     var body: some View {
         let all = model.config.value ?? []
-        let rows = Self.rows(all, on: screen)
+        let rows = Self.rows(all, on: tab)
         if !rows.isEmpty {
             let titles = Wording.titles(all)
             Section {
@@ -39,8 +39,8 @@ struct ScreenAdvancedSection: View {
         }
     }
 
-    /// The advanced rows `screen` owns, in `config list`'s order.
-    static func rows(_ rows: [ConfigRow], on screen: SidebarItem) -> [ConfigRow] {
-        rows.filter { $0.screen == screen.rawValue && $0.advanced }
+    /// The advanced rows on `tab`, in `config list`'s order.
+    static func rows(_ rows: [ConfigRow], on tab: SettingsTab) -> [ConfigRow] {
+        rows.filter { $0.tab == tab.rawValue && $0.advanced }
     }
 }

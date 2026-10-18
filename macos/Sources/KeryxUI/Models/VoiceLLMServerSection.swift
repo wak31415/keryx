@@ -46,7 +46,7 @@ struct VoiceLLMServerSection: View {
                 }
             } else if !choosingHere {
                 LabeledContent {
-                    Button("Open Voice") { model.selection = .voice }
+                    Button("Open Voice Settings") { model.request(.settings(.voice)) }
                 } label: {
                     Text(VoiceLLMServerWording.notInUseTitle(voice))
                     Text(VoiceLLMServerWording.notInUseDetail)
@@ -102,9 +102,9 @@ struct VoiceLLMServerSection: View {
                     }
                     .disabled(!model.canChangeVoiceLLM)
                 } else {
-                    Button("Open Voice") {
+                    Button("Open Voice Settings") {
                         run.dismiss()
-                        model.selection = .voice
+                        model.request(.settings(.voice))
                     }
                 }
             }

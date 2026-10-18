@@ -6,9 +6,11 @@ import SwiftUI
 /// is saved until that section's button (Use OpenAI Realtime, Set Up…, Check & Use). Once
 /// one is, the banner at the top offers the restart that loads it.
 public struct VoiceView: View {
-    /// This screen answers `request` (`RequestAnswer`): This Mac's Set Up… question.
+    /// This screen answers `request` (`RequestAnswer`): This Mac's Set Up… question, and
+    /// the Local branch.
     static func answers(_ request: AppRequest?) -> Bool {
-        request.map(RequestAnswer.of) == .voiceHere
+        let answer = request.map(RequestAnswer.of)
+        return answer == .voiceHere || answer == .local(.voice)
     }
 
     @Environment(AppModel.self) private var model
@@ -48,7 +50,7 @@ public struct VoiceView: View {
                 case .here: HereSection(voice: voice, llmPicked: llm)
                 case .server: ServerSection(voice: voice, start: server)
                 }
-                ScreenAdvancedSection(screen: .voice, open: advancedOpen)
+                ScreenAdvancedSection(tab: .voice, open: advancedOpen)
             }
             .formStyle(.grouped)
         }
@@ -61,7 +63,10 @@ public struct VoiceView: View {
         // The setup wizard's "Set Up Voice on This Mac" shows This Mac, whose section
         // asks the question (and says it has been answered).
         .onChange(of: model.requested, initial: true) { _, requested in
-            if VoiceView.answers(requested) { picked = .here }
+            guard let requested, VoiceView.answers(requested) else { return }
+            picked = .here
+            // The Set Up… question is This Mac's section's to answer.
+            if case .local = requested { model.didHandle(requested) }
         }
     }
 }
@@ -113,7 +118,7 @@ private struct PipelineRow: View {
             let current = set.flatMap { $0.value.map(ConfigWording.editText) }.flatMap { $0.isEmpty ? nil : $0 }
                 ?? ways[0]
             LabeledContent {
-                Button(ConfigWording.changeIn(.configuration)) { model.request(.setting(key: "VOICE_PIPELINE")) }
+                Button("Change…") { model.request(.setting(key: "VOICE_PIPELINE")) }
                     .buttonStyle(.link)
             } label: {
                 Text("Pipeline")

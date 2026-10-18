@@ -103,15 +103,21 @@ import KeryxPreview
     }
 
     @Test func sidebarItems() {
-        #expect(SidebarItem.allCases == [.overview, .sessions, .voice, .models, .phone, .integrations, .plugins,
-                                         .configuration])
-        #expect(SidebarItem.allCases.map(\.title) == ["Overview", "Sessions", "Voice", "Local Models", "Phone",
-                                                       "Integrations", "Plugins", "Configuration"])
+        #expect(SidebarItem.allCases == [.overview, .sessions, .tools, .integrations, .settings])
+        #expect(SidebarItem.allCases.map(\.title) == ["Overview", "Sessions", "Tools", "Integrations", "Settings"])
         #expect(SidebarItem.allCases.map(\.systemImage) == [
-            "gauge.with.dots.needle.33percent", "bubble.left.and.text.bubble.right", "waveform", "cpu", "phone",
-            "link", "puzzlepiece.extension", "slider.horizontal.3",
+            "gauge.with.dots.needle.33percent", "bubble.left.and.text.bubble.right", "wrench.and.screwdriver",
+            "link", "gearshape",
         ])
         #expect(SidebarItem.sessions.id == "sessions")
+    }
+
+    /// The tabs are `config list`'s `tab` keys, in `tab_order`: the preview's rows name
+    /// each one, in this order, by this title.
+    @Test func settingsTabsAreTheCLIsTabs() {
+        #expect(SettingsTab.allCases.map(\.rawValue) == ["general", "voice", "agents", "phone", "approvals", "advanced"])
+        #expect(SettingsTab.allCases.map(\.title) == ["General", "Voice", "Agents", "Phone", "Approvals", "Advanced"])
+        #expect(SettingsTab.voice.id == "voice")
     }
 
     // MARK: - Loadable

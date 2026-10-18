@@ -311,7 +311,8 @@ extension ScreenCatalog {
     /// The whole window, on Local Models.
     @MainActor private static var onModels: AppModel {
         let model = AppModel.preview()
-        model.selection = .models
+        model.selection = .settings
+        model.settingsTab = .agents
         return model
     }
 }

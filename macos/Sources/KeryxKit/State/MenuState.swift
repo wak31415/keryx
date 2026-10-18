@@ -2,7 +2,7 @@ import Foundation
 
 /// The window's sections, in the sidebar's order.
 public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
-    case overview, sessions, voice, models, phone, integrations, plugins, configuration
+    case overview, sessions, tools, integrations, settings
 
     public var id: String { rawValue }
 
@@ -10,12 +10,9 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .overview: "Overview"
         case .sessions: "Sessions"
-        case .voice: "Voice"
-        case .models: "Local Models"
-        case .phone: "Phone"
+        case .tools: "Tools"
         case .integrations: "Integrations"
-        case .plugins: "Plugins"
-        case .configuration: "Configuration"
+        case .settings: "Settings"
         }
     }
 
@@ -23,12 +20,40 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .overview: "gauge.with.dots.needle.33percent"
         case .sessions: "bubble.left.and.text.bubble.right"
-        case .voice: "waveform"
-        case .models: "cpu"
-        case .phone: "phone"
+        case .tools: "wrench.and.screwdriver"
         case .integrations: "link"
-        case .plugins: "puzzlepiece.extension"
-        case .configuration: "slider.horizontal.3"
+        case .settings: "gearshape"
+        }
+    }
+}
+
+/// Settings' tabs, in the bar's order: `keryx config list`'s `tab` keys, which place every
+/// row on one of them (`TABS` in `keryx.config.settings`).
+public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case general, voice, agents, phone, approvals, advanced
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .general: "General"
+        case .voice: "Voice"
+        case .agents: "Agents"
+        case .phone: "Phone"
+        case .approvals: "Approvals"
+        case .advanced: "Advanced"
+        }
+    }
+
+    /// The tab bar's SF Symbol.
+    public var systemImage: String {
+        switch self {
+        case .general: "gearshape"
+        case .voice: "waveform"
+        case .agents: "cpu"
+        case .phone: "phone"
+        case .approvals: "checkmark.shield"
+        case .advanced: "slider.horizontal.3"
         }
     }
 }

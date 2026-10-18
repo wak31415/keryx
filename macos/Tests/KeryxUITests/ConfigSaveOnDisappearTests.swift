@@ -131,12 +131,12 @@ import KeryxTestSupport
     @Test func typingThenSwitchingConfigurationTabsStillSaves() async throws {
         let (model, fake) = Self.makeModel()
         await model.start()
-        let host = Self.host(ConfigurationView().environment(model))
+        let host = Self.host(SettingsView().environment(model))
         #expect(await Self.until { model.config.value != nil && Self.firstEditableTextField(in: host) != nil },
                 "the General tab's fields")
 
         _ = try Self.typeIntoOwnerName(in: host, "Ada")
-        model.request(.configure(tab: "voice"))
+        model.request(.settings(.approvals))
 
         #expect(await Self.until { Self.saved(fake) },
                "expected a config set for the field typed into before the tab switched")
@@ -145,14 +145,14 @@ import KeryxTestSupport
     @Test func typingThenAProgrammaticSelectionChangeStillSaves() async throws {
         let (model, fake) = Self.makeModel()
         await model.start()
-        model.selection = .configuration
+        model.selection = .settings
         let host = Self.host(RootView().environment(model))
         #expect(await Self.until { model.config.value != nil && Self.firstEditableTextField(in: host) != nil },
                 "the General tab's fields")
 
         _ = try Self.typeIntoOwnerName(in: host, "Ada")
         // As the menu bar's Open … would: no AppRequest, just the selection itself.
-        model.selection = .voice
+        model.selection = .sessions
 
         #expect(await Self.until { Self.saved(fake) },
                "expected a config set for the field typed into before the section changed")

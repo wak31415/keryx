@@ -237,7 +237,8 @@ extension ScreenCatalog {
 
     @MainActor private static var phoneWindowModel: AppModel {
         let model = AppModel.preview(client: phoneClient())
-        model.selection = .phone
+        model.selection = .settings
+        model.settingsTab = .phone
         return model
     }
 }

@@ -265,11 +265,7 @@ import KeryxTestSupport
 
     // MARK: - Agents, fixes, quitting
 
-    @Test func theLocalAgentSectionPointsAtLocalModels() {
-        let footer = ConfigWording.groupFooter("local_agent")
-        #expect(footer?.link?.screen == .models)
-        #expect(footer?.text.contains("Same as Local Agent") == true)
-        #expect(ConfigWording.groupFooter("agents") == nil)
+    @Test func theLocalAgentsRowsAreDescribedInPlainWords() {
         for key in ["LOCAL_AGENT_BASE_URL", "LOCAL_AGENT_MODEL", "LOCAL_AGENT_API_KEY", "LOCAL_AGENT_API",
                     "VOICE_PIPELINE"] {
             let text = ConfigDescriptions.overrides[key] ?? ""
@@ -296,8 +292,8 @@ import KeryxTestSupport
         var unnamed = PreviewData.voiceOwnLLM
         unnamed.llm?.model = nil
         let choose = fix?.action(SetupContext(config: PreviewData.config, voice: unnamed))
-        #expect(choose == SetupAction(title: "Choose the Voice LLM…", effect: .request(.show(.voice))))
-        #expect(FixAction("models:choose")?.action(SetupContext()).effect == .request(.show(.models)))
+        #expect(choose == SetupAction(title: "Choose the Voice LLM…", effect: .request(.local(.voice))))
+        #expect(FixAction("models:choose")?.action(SetupContext()).effect == .request(.local(.agents)))
     }
 
     @Test func settingsUnderOldNamesAreSaidByTheirTitlesAndWhereTheyAre() {

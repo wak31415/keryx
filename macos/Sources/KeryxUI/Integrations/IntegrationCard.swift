@@ -22,9 +22,9 @@ struct IntegrationCard: View {
             if IntegrationsWording.showsUsedBy(integration, plugins: model.plugins.value),
                let usedBy = IntegrationsWording.usedBy(integration.usedBy, plugins: model.plugins.value) {
                 LabeledContent("Used by") {
-                    Button(usedBy) { model.selection = .plugins }
+                    Button(usedBy) { model.selection = .tools }
                         .buttonStyle(.link)
-                        .help("Show in Plugins")
+                        .help("Show in Tools")
                 }
             }
             if let failure {

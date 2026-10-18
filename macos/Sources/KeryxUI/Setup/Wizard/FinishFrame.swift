@@ -482,7 +482,7 @@ package struct FinishFrame: View {
                 VStack(spacing: 0) {
                     extra("Connect Google", "envelope", step: "google", facts) { open(.connect(integration: "google")) }
                     Divider().padding(.leading, 64)
-                    extra("Turn On Plugins", "puzzlepiece.extension", step: "plugins", facts) { open(.show(.plugins)) }
+                    extra("Turn On Plugins", "puzzlepiece.extension", step: "plugins", facts) { open(.show(.tools)) }
                     Divider().padding(.leading, 64)
                     extra("Tell \(who) About Yourself", "person.text.rectangle", step: "profile", facts) {
                         profileOpen = true

@@ -3,16 +3,19 @@ import KeryxUI
 import SwiftUI
 
 extension ScreenCatalog {
-    /// The app's own Settings window (⌘,): Keryx found from its service, with the login
-    /// item on; and the login item waiting to be allowed in System Settings.
+    /// The app's own settings, at the foot of Settings › General: Keryx found from its
+    /// service, with the login item on; and the login item waiting to be allowed in System
+    /// Settings.
     @MainActor static var settingsEntries: [Entry] {
-        let size = CGSize(width: 460, height: 360)
+        let size = CGSize(width: 760, height: 900)
         return [
             Entry("settings", size: size) {
-                AppSettingsView(loginItem: loginItem(.on)).environment(AppModel.preview())
+                SettingsView(search: "", tab: .general).environment(AppModel.preview())
+                    .environment(\.loginItem, loginItem(.on))
             },
             Entry("settings-login-needs-approval", size: size) {
-                AppSettingsView(loginItem: loginItem(.needsApproval)).environment(AppModel.preview())
+                SettingsView(search: "", tab: .general).environment(AppModel.preview())
+                    .environment(\.loginItem, loginItem(.needsApproval))
             },
         ]
     }

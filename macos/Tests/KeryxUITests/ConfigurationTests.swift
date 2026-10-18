@@ -14,11 +14,13 @@ import KeryxPreview
     }
 
     @Test func groupsHaveTheirTitles() {
-        let titles = ["voice": "Voice", "realtime": "OpenAI Realtime tuning", "voice_model": "Voice models",
+        let titles = ["profile": "You and your assistant", "voice": "Voice",
+                      "realtime": "OpenAI Realtime tuning", "voice_model": "Voice models",
                       "agents": "Coding Agents", "local_agent": "Local agent",
-                      "model_servers": "Model servers on this machine", "phone": "Phone",
-                      "owner": "You", "projects": "Projects", "limits": "Limits", "approvals": "Approvals",
-                      "plugins": "Plugins", "google": "Google", "service": "Background process, storage and logging",
+                      "model_servers": "Model servers on this machine", "projects": "Projects",
+                      "callers": "Callers and PIN", "phone": "Phone", "limits": "Limits", "approvals": "Approvals",
+                      "tools": "Built-in tools", "accounts": "Accounts for the add-ons", "issues": "Issue reports",
+                      "google": "Google", "service": "Background process, storage and logging",
                       "debug": "Debugging"]
         for (group, title) in titles {
             #expect(ConfigWording.title(ofGroup: group) == title)
@@ -146,22 +148,19 @@ import KeryxPreview
         #expect(ConfigWording.secretRemovalMessage.contains("paste it in again"))
     }
 
-    @Test func configurationAnswersThePinAndTabRequests() {
-        #expect(ConfigWording.answer(.setPin, pinTab: "general")! == ("general", .pin, nil))
-        #expect(ConfigWording.answer(.setPin, pinTab: nil)! == ("general", .pin, nil), "before the settings are read")
-        #expect(ConfigWording.answer(.configure(tab: "agents"), pinTab: "general")! == ("agents", nil, nil))
-        #expect(ConfigWording.answer(.show(.phone), pinTab: "general") == nil)
-        #expect(ConfigWording.answer(.signIn(.claude), pinTab: "general")! == ("agents", .signIn(.claude), nil))
-        #expect(ConfigWording.answer(.signIn(.gmail), pinTab: "general") == nil, "Integrations answers that")
+    @Test func settingsAnswersThePinAndTabRequests() {
+        #expect(ConfigWording.answer(.setPin, config: nil)! == (.pin, nil), "before the settings are read too")
+        #expect(ConfigWording.answer(.settings(.agents), config: nil)! == (nil, nil))
+        #expect(ConfigWording.answer(.show(.tools), config: nil) == nil)
+        #expect(ConfigWording.answer(.signIn(.claude), config: nil)! == (.signIn(.claude), nil))
+        #expect(ConfigWording.answer(.signIn(.gmail), config: nil) == nil, "Integrations answers that")
     }
 
-    @Test func configurationAnswersASettingAtItsTab() throws {
+    @Test func settingsAnswersASettingWithItsKey() throws {
         let rows = PreviewData.config
-        let callers = try #require(rows.first { $0.key == "ALLOWED_CALLERS" })
-        #expect(ConfigWording.answer(.setting(key: "ALLOWED_CALLERS"), pinTab: nil, config: rows)!
-            == (try #require(callers.tab), nil, "ALLOWED_CALLERS"))
-        #expect(ConfigWording.answer(.setting(key: "ALLOWED_CALLERS"), pinTab: nil) == nil, "waits for the settings")
-        #expect(ConfigWording.answer(.setting(key: "NO_SUCH_KEY"), pinTab: nil, config: rows)?.focus == nil)
+        #expect(ConfigWording.answer(.setting(key: "ALLOWED_CALLERS"), config: rows)! == (nil, "ALLOWED_CALLERS"))
+        #expect(ConfigWording.answer(.setting(key: "ALLOWED_CALLERS"), config: nil) == nil, "waits for the settings")
+        #expect(ConfigWording.answer(.setting(key: "NO_SUCH_KEY"), config: rows)?.focus == nil)
     }
 
         @Test func twilioTokenIsChangedWithItsSID() {
@@ -236,11 +235,11 @@ import KeryxPreview
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["configuration", "configuration-search", "configuration-search-tabs", "configuration-search-none",
                    "configuration-write-error", "configuration-needs-restart", "configuration-secret-sheet",
-                   "configuration-voice-advanced", "configuration-system-advanced",
+                   "configuration-voice-advanced", "configuration-advanced-open",
                    "configuration-search-screens",
                    "configuration-general", "configuration-voice", "configuration-agents",
-                   "configuration-phone", "configuration-approvals", "configuration-integrations",
-                   "configuration-system", "window-configuration"] {
+                   "configuration-phone", "configuration-approvals", "configuration-advanced",
+                   "window-configuration"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }

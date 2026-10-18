@@ -346,7 +346,8 @@ extension ScreenCatalog {
 
     @MainActor private static var onVoice: AppModel {
         let model = AppModel.preview()
-        model.selection = .voice
+        model.selection = .settings
+        model.settingsTab = .voice
         return model
     }
 }

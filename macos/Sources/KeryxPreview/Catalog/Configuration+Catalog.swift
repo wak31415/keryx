@@ -11,33 +11,33 @@ extension ScreenCatalog {
         let screen = CGSize(width: 760, height: 900)
         return [
             Entry("configuration", size: screen) {
-                ConfigurationView().environment(AppModel.preview())
+                SettingsView().environment(AppModel.preview())
             },
         ] + tabEntries(size: screen) + [
             Entry("configuration-voice-advanced", size: CGSize(width: 760, height: 1180)) {
-                ConfigurationView(search: "", tab: "voice", advancedOpen: ["voice"]).environment(AppModel.preview())
+                SettingsView(search: "", tab: .voice, advancedOpen: ["voice"]).environment(AppModel.preview())
             },
-            Entry("configuration-system-advanced", size: CGSize(width: 760, height: 1300)) {
-                ConfigurationView(search: "", tab: "system", advancedOpen: ["system"]).environment(AppModel.preview())
+            Entry("configuration-advanced-open", size: CGSize(width: 760, height: 1300)) {
+                SettingsView(search: "", tab: .advanced, advancedOpen: ["advanced"]).environment(AppModel.preview())
             },
             Entry("configuration-search", size: CGSize(width: 760, height: 560)) {
-                ConfigurationView(search: "vad").environment(AppModel.preview())
+                SettingsView(search: "vad").environment(AppModel.preview())
             },
             Entry("configuration-search-tabs", size: CGSize(width: 760, height: 1100)) {
-                ConfigurationView(search: "key").environment(AppModel.preview())
+                SettingsView(search: "key").environment(AppModel.preview())
             },
             Entry("configuration-search-screens", size: CGSize(width: 760, height: 1000)) {
-                ConfigurationView(search: "server port").environment(AppModel.preview())
+                SettingsView(search: "admin key").environment(AppModel.preview())
             },
             Entry("configuration-search-none", size: CGSize(width: 760, height: 460)) {
-                ConfigurationView(search: "nothing like it").environment(AppModel.preview())
+                SettingsView(search: "nothing like it").environment(AppModel.preview())
             },
             Entry("configuration-write-error", size: CGSize(width: 760, height: 1180)) {
-                ConfigurationView(search: "", tab: "voice", advancedOpen: ["voice"], errors: ["VAD_SILENCE_MS": refusal])
+                SettingsView(search: "", tab: .voice, advancedOpen: ["voice"], errors: ["VAD_SILENCE_MS": refusal])
                     .environment(AppModel.preview(client: PreviewClient(writeError: refusal)))
             },
             Entry("configuration-needs-restart", size: screen) {
-                ConfigurationView().environment(needsRestartModel)
+                SettingsView().environment(needsRestartModel)
             },
             Entry("configuration-secret-sheet", size: CGSize(width: 460, height: 212)) {
                 SecretSheet(key: secretRow.key, title: secretRow.shownTitle, replacing: true,
@@ -45,10 +45,10 @@ extension ScreenCatalog {
                     .environment(AppModel.preview())
             },
             Entry("configuration-model-menus", size: CGSize(width: 760, height: 640)) {
-                ConfigurationView(search: "model").environment(AppModel.preview())
+                SettingsView(search: "model").environment(AppModel.preview())
             },
             Entry("configuration-options-unavailable", size: CGSize(width: 760, height: 640)) {
-                ConfigurationView(search: "model").environment(AppModel.preview(client: PreviewClient(
+                SettingsView(search: "model").environment(AppModel.preview(client: PreviewClient(
                     options: Dictionary(uniqueKeysWithValues: optionKeys.map { ($0, .failure(noOptions)) }))))
             },
             Entry("configuration-other-sheet", size: CGSize(width: 420, height: 210)) {
@@ -80,17 +80,11 @@ extension ScreenCatalog {
         command: "keryx config set", exitCode: 1,
         message: "VAD_SILENCE_MS Input should be a valid integer, unable to parse string as an integer")
 
-    /// One entry per tab, by its id: `configuration-general` … `configuration-system`.
+    /// One entry per tab, by its id: `configuration-general` … `configuration-advanced`.
     @MainActor private static func tabEntries(size: CGSize) -> [Entry] {
-        var seen: [String] = []
-        // A row a screen owns is on no tab.
-        let placed = PreviewData.config.compactMap { row in row.tab.map { ($0, row.tabOrder ?? 0) } }
-        for (tab, _) in placed.sorted(by: { $0.1 < $1.1 }) where !seen.contains(tab) {
-            seen.append(tab)
-        }
-        return seen.map { tab in
-            Entry("configuration-\(tab)", size: size) {
-                ConfigurationView(search: "", tab: tab).environment(AppModel.preview())
+        SettingsTab.allCases.map { tab in
+            Entry("configuration-\(tab.rawValue)", size: size) {
+                SettingsView(search: "", tab: tab).environment(AppModel.preview())
             }
         }
     }
@@ -103,7 +97,7 @@ extension ScreenCatalog {
 
     @MainActor private static var windowModel: AppModel {
         let model = AppModel.preview()
-        model.selection = .configuration
+        model.selection = .settings
         return model
     }
 }
