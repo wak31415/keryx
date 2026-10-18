@@ -560,7 +560,7 @@ package enum ModelsRules {
         switch choice.work {
         case .claude, .codex:
             if facts.text("AGENT_BACKEND") != choice.work.backend {
-                writes += [.set("AGENT_BACKEND", choice.work.backend), .set("AGENTS_ENABLED", "")]
+                writes += defaultAgent(choice.work.backend, facts: facts)
             }
         case .thisMac:
             break
@@ -569,12 +569,21 @@ package enum ModelsRules {
                 if let picked, !picked.isEmpty, picked != facts.text(key) { writes.append(.set(key, picked)) }
             }
             if facts.text("AGENT_BACKEND") != "local" {
-                writes += [.set("AGENT_BACKEND", "local"), .set("AGENTS_ENABLED", "")]
+                writes += defaultAgent("local", facts: facts)
             }
             // This Mac's model server serves nothing once the work is elsewhere.
             if facts.row("AGENT_SERVER_MODEL")?.set == true { writes.append(.unset("AGENT_SERVER_MODEL")) }
         }
         return writes
+    }
+
+    /// `agent` made the default: added to `AGENTS_ENABLED` first when it is not there, the
+    /// agents already there kept (`AppModel.useAgent` writes the same).
+    private static func defaultAgent(_ agent: String, facts: WizardFacts) -> [WizardWrite] {
+        let listed = ConfigWording.checked(facts.row("AGENTS_ENABLED")?.value, fallback: nil)
+        let enabled = AgentChoice.enabled(listed, adding: agent, default: facts.text("AGENT_BACKEND") ?? "claude")
+        let enabling: [WizardWrite] = enabled.map { [.set("AGENTS_ENABLED", $0.joined(separator: ","))] } ?? []
+        return enabling + [.set("AGENT_BACKEND", agent)]
     }
 
     /// The setting a cloud agent's API key is kept in.

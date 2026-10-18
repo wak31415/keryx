@@ -66,7 +66,14 @@ public final class AppModel {
     public package(set) var tasks: Loadable<[TaskItem]> = .idle
     public package(set) var usage: Loadable<UsageReport> = .idle
     public package(set) var models: Loadable<ModelsReport> = .idle
-    public package(set) var config: Loadable<[ConfigRow]> = .idle
+    public package(set) var config: Loadable<[ConfigRow]> = .idle {
+        didSet {
+            // Remembered for Settings › Agents' Cloud, however the cloud agent was chosen.
+            if let backend = configText("AGENT_BACKEND"), AgentChoice.cloud.contains(backend) {
+                preferences.lastCloudAgent = backend
+            }
+        }
+    }
     public package(set) var approvals: Loadable<ApprovalsReport> = .idle
     public package(set) var memory: Loadable<MemoryDocument> = .idle
     public package(set) var voice: Loadable<VoiceStatus> = .idle
@@ -588,6 +595,38 @@ public final class AppModel {
     }
 
     // MARK: - Writing
+
+    /// Gives the work to `agent` (`claude`, `codex`, `local`): `AGENT_BACKEND`, with the agent
+    /// added to `AGENTS_ENABLED` first when it is not there (Keryx refuses a default agent
+    /// that is not enabled). Nothing else is written, so every agent's sign-in, keys and
+    /// model stay as they were for the way back.
+    public func useAgent(_ agent: String) async -> KeryxError? {
+        let listed: [String] = if case let .array(items)? = config.value?.first(where: { $0.key == "AGENTS_ENABLED" })?.value {
+            items.map(\.displayText)
+        } else { [] }
+        if let enabled = AgentChoice.enabled(listed, adding: agent, default: configText("AGENT_BACKEND") ?? "claude"),
+           let error = await set(key: "AGENTS_ENABLED", to: enabled.joined(separator: ",")) {
+            return error
+        }
+        return await set(key: "AGENT_BACKEND", to: agent)
+    }
+
+    /// The cloud agent last in use, as remembered.
+    public var lastCloudAgent: String? { preferences.lastCloudAgent }
+
+    /// The cloud agent Cloud offers: the one in use, else the last one used, else the first
+    /// of `signedIn` (Claude, Codex, in that order), else Claude.
+    public func cloudAgent(signedIn: [String]) -> String {
+        if let backend = configText("AGENT_BACKEND"), AgentChoice.cloud.contains(backend) { return backend }
+        return lastCloudAgent ?? AgentChoice.cloud.first(where: signedIn.contains) ?? "claude"
+    }
+
+    /// A plain setting's value as text, once the settings are read.
+    private func configText(_ key: String) -> String? {
+        guard let value = config.value?.first(where: { $0.key == key })?.value else { return nil }
+        let text = value.displayText
+        return text.isEmpty ? nil : text
+    }
 
     /// Sets a plain setting.
     public func set(_ row: ConfigRow, to value: String) async -> KeryxError? {

@@ -387,10 +387,11 @@ import KeryxTestSupport
         // OpenAI in use already, Claude the default already: nothing.
         #expect(ModelsRules.writes(ModelsChoice(voice: .openai, work: .claude), facts: facts,
                                    voice: PreviewData.voice, models: PreviewData.models).isEmpty)
-        // From a voice server back to OpenAI, and Codex as the one agent.
+        // From a voice server back to OpenAI, and Codex the default: added to the agents
+        // that may be named, the others kept, never the list blanked.
         #expect(ModelsRules.writes(ModelsChoice(voice: .openai, work: .codex), facts: facts,
                                    voice: PreviewData.voiceServer, models: PreviewData.models)
-            == [.voiceOpenAI, .set("AGENT_BACKEND", "codex"), .set("AGENTS_ENABLED", "")])
+            == [.voiceOpenAI, .set("AGENTS_ENABLED", "claude,local,codex"), .set("AGENT_BACKEND", "codex")])
         // This Mac's voice, a new voice picked; the work's model is chosen later, once downloaded.
         #expect(ModelsRules.writes(ModelsChoice(voice: .thisMac, work: .thisMac, speaksIn: "bf_emma"), facts: facts,
                                    voice: PreviewData.voice, models: PreviewData.models)
@@ -402,7 +403,7 @@ import KeryxTestSupport
         let writes = ModelsRules.writes(ModelsChoice(voice: .openai, work: .elsewhere, serverModel: "gpt-oss-20b"),
                                         facts: facts, voice: PreviewData.voice, models: PreviewData.models)
         #expect(writes == [.set("LOCAL_AGENT_MODEL", "gpt-oss-20b"), .set("AGENT_BACKEND", "local"),
-                           .set("AGENTS_ENABLED", ""), .unset("AGENT_SERVER_MODEL")])
+                           .unset("AGENT_SERVER_MODEL")], "local is enabled already")
     }
 
     @Test func theVoicesOwnModelIsNeverWrittenOnlyBroughtUp() {
@@ -468,11 +469,11 @@ import KeryxTestSupport
 
     @Test func modelsWritesThroughTheVoiceAndConfigCommands() async throws {
         let (model, fake) = Self.model()
-        _ = await WizardWrite.apply([.voiceOpenAI, .set("AGENT_BACKEND", "codex"), .set("AGENTS_ENABLED", ""),
-                                     .unset("AGENT_SERVER_MODEL")], with: model)
+        _ = await WizardWrite.apply([.voiceOpenAI, .set("AGENTS_ENABLED", "claude,codex"),
+                                     .set("AGENT_BACKEND", "codex"), .unset("AGENT_SERVER_MODEL")], with: model)
         #expect(Self.written(fake) == [
-            ["voice", "use", "openai", "--json"], ["config", "set", "AGENT_BACKEND", "codex"],
-            ["config", "set", "AGENTS_ENABLED", ""], ["config", "unset", "AGENT_SERVER_MODEL"],
+            ["voice", "use", "openai", "--json"], ["config", "set", "AGENTS_ENABLED", "claude,codex"],
+            ["config", "set", "AGENT_BACKEND", "codex"], ["config", "unset", "AGENT_SERVER_MODEL"],
         ])
     }
 

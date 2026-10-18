@@ -2,78 +2,29 @@ import AppKit
 import KeryxKit
 import SwiftUI
 
-/// Local Models: what this Mac can run and how its memory is shared, the model the local
-/// agent uses, the agent's model server (`keryx models start`), and every model in the
-/// catalog to download or use. The voice's own (its speech models and its LLM's server) are
-/// on Settings › Voice.
-public struct ModelsView: View {
+/// Settings › Agents › Local, on this Mac: what this Mac can run and how its memory is
+/// shared, the agent's model server (`keryx models start`), and every model in the catalog
+/// to download, or to use for the work (`keryx models use`, which leaves the default agent
+/// as it is). The voice's own models are on Settings › Voice.
+struct ThisMacAgentSections: View {
+    let report: ModelsReport
+    /// The model asked to be shown, marked a moment.
+    let marked: String?
+
     @Environment(AppModel.self) private var model
-    @State private var choosing: CatalogModel?
-    /// What was asked to be shown (`AppModel.modelsSpotlight`): a model is marked a moment,
-    /// a section only scrolled to.
-    @State private var marked: String?
-    /// Whether the Advanced disclosure (the model servers' ports) starts open.
-    private let advancedOpen: Bool
+    @State private var failure: KeryxError?
 
-    public init() {
-        self.init(advancedOpen: false)
+    var body: some View {
+        ThisMacSection(report: report)
+        ModelServerSection(report: report)
+        CatalogSection(report: report, marked: marked) { use($0) }
+            .errorAlert($failure)
     }
 
-    package init(advancedOpen: Bool) {
-        self.advancedOpen = advancedOpen
-    }
-
-    /// This screen answers `request` (`RequestAnswer`): shown at what is left to do here.
-    static func answers(_ request: AppRequest) -> Bool {
-        RequestAnswer.of(request) == .local(.agents)
-    }
-
-    public var body: some View {
-        StateView(model.models, section: "Local Models", retry: { Task { await model.refresh(.models) } }) { report in
-            ScrollViewReader { proxy in
-                Form {
-                    ThisMacSection(report: report)
-                    LocalAgentSection(report: report)
-                    ModelServerSection(report: report)
-                    CatalogSection(report: report, marked: marked) { choosing = $0 }
-                }
-                .formStyle(.grouped)
-                .onChange(of: model.modelsSpotlight, initial: true) { _, anchor in
-                    guard let anchor else { return }
-                    spotlight(anchor, proxy: proxy)
-                }
-                // The setup wizard's "Choose a Model" or "Open Local Models": shown at
-                // what is left to do here.
-                .onChange(of: model.requested, initial: true) { _, requested in
-                    guard let requested, Self.answers(requested) else { return }
-                    model.didHandle(requested)
-                    if let anchor = ModelsWording.nextStep(report) { spotlight(anchor, proxy: proxy) }
-                }
-            }
-        }
-        // Read here: the status poll does not read the models, nor the voice's.
-        .task {
-            await model.refresh(.models)
-            if model.voice.value == nil { await model.refresh(.voice) }
-            // The voice LLM's own unit.
-            if model.service.value == nil { await model.refresh(.service) }
-            // Advanced's ports.
-            if model.config.value == nil { await model.refresh(.config) }
-        }
-        .sheet(item: $choosing) { UseModelSheet(entry: $0) }
-    }
-
-    /// Scrolls to `anchor` and marks it for a few seconds.
-    private func spotlight(_ anchor: String, proxy: ScrollViewProxy) {
-        model.modelsSpotlight = nil
-        marked = anchor
-        Task {
-            // Once the rows are laid out.
-            await Task.yield()
-            withAnimation { proxy.scrollTo(anchor, anchor: .center) }
-            try? await Task.sleep(for: .seconds(3))
-            if marked == anchor { withAnimation(.easeOut(duration: 0.6)) { marked = nil } }
-        }
+    /// The work's model, for the model server to load at its next start; `AGENT_BACKEND` is
+    /// Use Local Agent's to change.
+    private func use(_ entry: CatalogModel) {
+        Task { failure = await model.use(model: entry.name, defaultAgent: false) }
     }
 }
 
@@ -164,43 +115,6 @@ private struct ThisMacSection: View {
             url.deleteLastPathComponent()
         }
         return url
-    }
-}
-
-// MARK: - Local agent
-
-private struct LocalAgentSection: View {
-    let report: ModelsReport
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let agent = report.servers.localAgent
-        Section("Local Agent") {
-            // Read here; the one editor is Configuration's Agents tab.
-            LabeledContent {
-                Button(ModelsWording.changeOnAgents) { model.request(.setting(key: "LOCAL_AGENT_MODEL")) }
-                    .buttonStyle(.link)
-            } label: {
-                if let name = agent.model {
-                    Text(title(of: name))
-                        .textSelection(.enabled)
-                    Text(Self.usedFor(agent))
-                } else {
-                    Text("No local model yet")
-                    Text("Download one below and choose Use This Model.")
-                }
-            }
-        }
-    }
-
-    private func title(of name: String) -> String {
-        report.models.first { $0.name == name }?.title ?? name
-    }
-
-    static func usedFor(_ agent: LocalAgent) -> String {
-        if agent.default { return "Every task, unless you name another agent" }
-        return agent.enabled ? "Only when you ask for it by name" : "Nothing yet — it isn't turned on"
     }
 }
 

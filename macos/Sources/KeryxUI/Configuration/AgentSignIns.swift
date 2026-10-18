@@ -6,6 +6,7 @@ import SwiftUI
 /// not enabled offers Enable instead — it joins `AGENTS_ENABLED`, written as the checklist
 /// below writes it — and one that is not installed offers nothing.
 struct AgentSignInSection: View {
+    var providers = AgentSignInWording.providers
     let open: (SignInProvider) -> Void
 
     @Environment(AppModel.self) private var model
@@ -13,8 +14,8 @@ struct AgentSignInSection: View {
     @State private var failures: [SignInProvider: KeryxError] = [:]
 
     var body: some View {
-        Section("Sign-ins") {
-            ForEach(AgentSignInWording.providers) { provider in
+        Section(providers.count == 1 ? "Sign-in" : "Sign-ins") {
+            ForEach(providers) { provider in
                 let state = AgentSignInWording.state(provider, doctor: model.doctor.value)
                 LabeledContent {
                     HStack(spacing: 8) {

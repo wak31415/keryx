@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings: a bar of tabs along the top (General, Voice, Agents, Phone, Approvals,
 /// Advanced), and under it the chosen tab. Voice, Agents and Phone are drawn by views of
-/// their own; the rest are `keryx config list`'s rows for the tab, by group, with the
+/// their own (`VoiceView`, `AgentsView`, `PhoneView`); the rest are `keryx config list`'s rows for the tab, by group, with the
 /// advanced ones under a collapsed Advanced disclosure that remembers, tab by tab, whether
 /// it was opened. A search looks through every tab, the advanced settings too, and shows
 /// what it finds under the tabs' names; a setting Tools or Integrations owns is found as a
@@ -86,7 +86,7 @@ public struct SettingsView: View {
         case .voice:
             VoiceView()
         case .agents:
-            AgentsSettingsView(form: { configured { rows in form(.agents, rows: rows) } })
+            AgentsView(signIn: { signingIn = $0 })
         case .phone:
             PhoneView()
         case .general, .approvals, .advanced:
@@ -102,7 +102,7 @@ public struct SettingsView: View {
     private func form(_ tab: SettingsTab, rows: [ConfigRow]) -> some View {
         ConfigTabForm(tab: ConfigWording.tabs(rows).first { $0.id == tab.rawValue },
                       titles: Wording.titles(rows), errors: initialErrors,
-                      advancedOpen: $advancedOpen, focus: $focus, signIn: { signingIn = $0 })
+                      advancedOpen: $advancedOpen, focus: $focus)
     }
 
     /// Does what another window asked of Settings (`AppModel.requested`) on the tab the
@@ -190,15 +190,13 @@ public struct SettingsView: View {
 }
 
 /// One tab drawn from `config list`'s rows: its key settings by group, then the rest under
-/// one Advanced disclosure, its groups as headings inside it. The Agents tab opens on the
-/// coding agents' sign-ins.
+/// one Advanced disclosure, its groups as headings inside it.
 struct ConfigTabForm: View {
     let tab: ConfigWording.Tab?
     let titles: [String: String]
     let errors: [String: KeryxError]
     @Binding var advancedOpen: Set<String>
     @Binding var focus: String?
-    let signIn: (SignInProvider) -> Void
 
     @Environment(AppModel.self) private var model
 
@@ -207,9 +205,6 @@ struct ConfigTabForm: View {
             Form {
                 if model.configNeedsRestart {
                     RestartBanner()
-                }
-                if tab?.id == SettingsTab.agents.rawValue {
-                    AgentSignInSection(open: signIn)
                 }
                 if let tab {
                     ForEach(tab.groups) { group in
@@ -320,39 +315,5 @@ private struct ScreenLinkRow: View {
         }
         .help(ConfigWording.tooltip(row))
         .id(row.key)
-    }
-}
-
-/// Settings › Agents, until it has a view of its own: Cloud (the coding agents' rows) or
-/// Local (the models on this Mac). The control only changes what is shown; it opens on the
-/// branch in use, and on Local when asked to (`AppRequest.local`).
-struct AgentsSettingsView<CloudForm: View>: View {
-    @ViewBuilder let form: () -> CloudForm
-
-    @Environment(AppModel.self) private var model
-    @State private var local: Bool?
-
-    var body: some View {
-        let shown = local ?? inUse
-        VStack(spacing: 0) {
-            Picker("", selection: Binding { shown } set: { local = $0 }) {
-                Text("Cloud").tag(false)
-                Text("Local").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.top, 10)
-            if shown { ModelsView() } else { form() }
-        }
-        // Local Models answers it once shown, at what is left to do there.
-        .onChange(of: model.requested, initial: true) { _, requested in
-            if let requested, ModelsView.answers(requested) { local = true }
-        }
-    }
-
-    /// Whether the agent nobody named is the local one (`AGENT_BACKEND`).
-    private var inUse: Bool {
-        model.config.value?.first { $0.key == "AGENT_BACKEND" }?.value == .string("local")
     }
 }

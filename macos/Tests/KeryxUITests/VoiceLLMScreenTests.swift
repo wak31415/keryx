@@ -15,7 +15,7 @@ import KeryxTestSupport
                    "voice-here-llm-choosing", "voice-here-llm-chosen", "voice-here-llm-live-call",
                    "voice-here-llm-failed", "voice-here-needs-voice-llm", "voice-here-live-call",
                    "models-voice-llm-running", "models-voice-llm-starting", "models-voice-llm-refused",
-                   "models-voice-llm-choosing", "models-use-sheet-voice"] {
+                   "models-voice-llm-choosing"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -246,21 +246,6 @@ import KeryxTestSupport
         #expect(VoiceLLMServerWording.notInUseTitle(PreviewData.voice) == "The voice shares the local agent's model")
         #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "The voice's words; chosen in Voice")
         #expect(VoiceLLMServerWording.state(own, port: 8091) == "Running at 127.0.0.1:8091")
-    }
-
-    @Test func useThisModelDoesWhatItWasAskedFor() {
-        #expect(UseModelSheet.plan(.work, model: "m", voice: PreviewData.voiceOwnLLM) == (true, nil))
-        #expect(UseModelSheet.plan(.voice, model: "m", voice: PreviewData.voice) == (false, .here(model: "m")))
-        #expect(UseModelSheet.plan(.both, model: "m", voice: PreviewData.voiceOwnLLM) == (true, .shared))
-        #expect(UseModelSheet.plan(.both, model: "m", voice: PreviewData.voice) == (true, nil), "shared already")
-    }
-
-    @Test func useThisModelAsksWhatItIsFor() {
-        #expect(UseModelSheet.Purpose.allCases.map { UseModelSheet.title($0, assistant: "Lyra") }
-            == ["The Work", "Lyra's Voice", "Both"])
-        #expect(UseModelSheet.askingDetail(.voice, assistant: "Lyra").contains("a llama.cpp server of its own"))
-        #expect(UseModelSheet.askingDetail(.work, assistant: nil)
-            == "Keryx will run it with llama.cpp on this Mac and send tasks to it.")
     }
 
     // MARK: - Agents, fixes, quitting

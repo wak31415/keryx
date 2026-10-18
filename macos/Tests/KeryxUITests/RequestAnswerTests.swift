@@ -36,7 +36,7 @@ import KeryxPreview
             screens.insert(.integrations)
         }
         if VoiceView.answers(request) { screens.insert(.settings) }
-        if ModelsView.answers(request) { screens.insert(.settings) }
+        if AgentsView.answers(request) { screens.insert(.settings) }
         if PhoneView.answers(request) != nil { screens.insert(.settings) }
         if PluginsView.answers(request) != nil { screens.insert(.tools) }
         if let item = RootView.answers(request) { screens.insert(item) }

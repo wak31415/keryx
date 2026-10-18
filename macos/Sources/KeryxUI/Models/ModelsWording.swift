@@ -118,10 +118,7 @@ enum LocalRefusal: Equatable {
         ready ? "Downloaded" : "Not downloaded"
     }
 
-    static let speechModelsNote = "Set Up in Voice downloads them too, or download them now."
-
-    /// The local agent's one editor is Configuration's Agents tab.
-    static let changeOnAgents = "Change in Agents ›"
+    static let speechModelsNote = "Set Up downloads them too, or download them now."
 
     static let serverFailed = "The model server didn't start"
     static let downloadFailed = "The speech models didn't download"
