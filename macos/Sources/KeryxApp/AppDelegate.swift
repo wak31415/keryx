@@ -270,7 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A voice LLM stopped part way puts back what it was replacing, with Cancel held
         // off — but only at Cmd+Q (`asking`): at session end there is no time to give it.
         if asking { _ = await model.voiceLLMRunsEnd(within: Self.voiceLLMPutBackBound) }
-        let survivors = await children.stopAll(within: ChildRegistry.stopBound + .seconds(3))
+        // At Cmd+Q a voice or model server start stopped part way is given its own grace to
+        // put back what it replaced, so it cannot reinstall a unit after `service stop` below.
+        let bound = asking ? children.longestStop : ChildRegistry.stopBound
+        let survivors = await children.stopAll(within: bound + .seconds(3))
         if let survivors, !survivors.isEmpty {
             Log.app.error("Quitting with \(survivors.count) process group(s) still running after SIGKILL: \(survivors.map(String.init).joined(separator: ", "), privacy: .public)")
         } else if survivors == nil {
