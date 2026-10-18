@@ -108,7 +108,7 @@ import KeryxPreview
         #expect(google.message.contains("client file stays"))
         let slack = IntegrationsWording.disconnectQuestion(card("slack"), plugins: PreviewData.plugins)
         #expect(slack.message == "The Slack bot token is removed from this Mac. "
-            + "The Slack plugin stops working until you connect it again.")
+            + "The Slack tool stops working until you connect it again.")
         #expect(slack.button == "Disconnect")
         let github = IntegrationsWording.disconnectQuestion(card("github"), plugins: PreviewData.plugins)
         #expect(github.title == "Turn Off Issue Reports?")

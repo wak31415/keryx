@@ -14,8 +14,8 @@ import KeryxTestSupport
         for id in ["voice-here-own-llm", "voice-here-llm-own-picked", "voice-here-llm-remote-picked",
                    "voice-here-llm-choosing", "voice-here-llm-chosen", "voice-here-llm-live-call",
                    "voice-here-llm-failed", "voice-here-needs-voice-llm", "voice-here-live-call",
-                   "models-voice-llm-running", "models-voice-llm-starting", "models-voice-llm-refused",
-                   "models-voice-llm-choosing"] {
+                   "voice-local-llm-running", "voice-local-llm-starting", "voice-local-llm-refused",
+                   "voice-local-llm-choosing"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -244,7 +244,7 @@ import KeryxTestSupport
         #expect(VoiceLLMServerWording.isOwn(shared, unit: UnitState(installed: true, active: true)),
                 "left installed: shown, to be stopped")
         #expect(VoiceLLMServerWording.notInUseTitle(PreviewData.voice) == "The voice shares the local agent's model")
-        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "The voice's words; chosen in Voice")
+        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "The voice's words; chosen above")
         #expect(VoiceLLMServerWording.state(own, port: 8091) == "Running at 127.0.0.1:8091")
     }
 

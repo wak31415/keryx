@@ -45,8 +45,8 @@ public enum Quitting {
         }
         if settingUpVoice {
             under.append(("\(possessive(assistant, opening: false)) voice is being set up",
-                          "The setup stops. Set Up… in Voice starts it again.",
-                          "Set Up… in Voice starts the setup again"))
+                          "The setup stops. Set Up… in Settings › Voice starts it again.",
+                          "Set Up… in Settings › Voice starts the setup again"))
         }
         if startingModelServer {
             under.append(("the model server is starting",

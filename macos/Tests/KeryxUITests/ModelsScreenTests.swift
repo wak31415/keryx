@@ -13,13 +13,13 @@ import KeryxPreview
 
     @Test func catalogHasEveryModelsState() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
-        for id in ["models-populated", "models-downloading", "models-download-failed",
-                   "models-empty-servers", "models-error",
-                   "models-stopping", "models-stale-server", "models-server-down", "models-no-llama",
-                   "models-server-installing", "models-server-loading", "models-server-stopping",
-                   "models-server-failed", "models-server-refused", "models-voice-downloading",
-                   "models-voice-download-failed", "models-voice-ready", "models-recommended-shown", "models-voice-models-shown",
-                   "window-models"] {
+        for id in ["agents-local-populated", "agents-local-downloading", "agents-local-download-failed",
+                   "agents-local-empty-servers", "agents-local-error",
+                   "agents-local-stopping", "agents-local-stale-server", "agents-local-server-down", "agents-local-no-llama",
+                   "agents-local-server-installing", "agents-local-server-loading", "agents-local-server-stopping",
+                   "agents-local-server-failed", "agents-local-server-refused", "voice-local-downloading",
+                   "voice-local-download-failed", "voice-local-ready", "agents-local-recommended-shown", "voice-local-models-shown",
+                   "window-settings-agents-local"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }

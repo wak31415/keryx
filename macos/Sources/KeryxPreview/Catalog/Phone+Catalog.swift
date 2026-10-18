@@ -58,7 +58,7 @@ extension ScreenCatalog {
                 PointHereSheet(report: unasked, fresh: unasked)
                     .environment(AppModel.preview(client: phoneClient(webhooks: unasked)))
             },
-                        Entry("window-phone", size: windowSize) {
+                        Entry("window-settings-phone", size: windowSize) {
                 RootView().environment(phoneWindowModel)
             },
         ] + pinEntries + secretCheckEntries + serviceEntries
@@ -131,18 +131,18 @@ extension ScreenCatalog {
     @MainActor private static var secretCheckEntries: [Entry] {
         let size = CGSize(width: 460, height: 232)
         return [
-            Entry("configuration-secret-sheet-verified", size: size) {
+            Entry("settings-secret-sheet-verified", size: size) {
                 SecretSheet(key: "OPENAI_API_KEY", title: "OpenAI API key", replacing: true,
                             typed: "preview-dots-only", check: .works(detail: nil))
                     .environment(AppModel.preview())
             },
-            Entry("configuration-secret-sheet-problem", size: size) {
+            Entry("settings-secret-sheet-problem", size: size) {
                 SecretSheet(key: "ANTHROPIC_API_KEY", title: "Anthropic API key", replacing: false,
                             typed: "preview-dots-only",
                             check: .problem("Anthropic didn't accept the key (401)."))
                     .environment(AppModel.preview())
             },
-            Entry("configuration-secret-sheet-checking", size: CGSize(width: 460, height: 212)) {
+            Entry("settings-secret-sheet-checking", size: CGSize(width: 460, height: 212)) {
                 SecretSheet(key: "CODEX_API_KEY", title: "Codex API key", replacing: false,
                             typed: "preview-dots-only", check: .checking)
                     .environment(AppModel.preview())

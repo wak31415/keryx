@@ -8,33 +8,33 @@ extension ScreenCatalog {
     /// stats off), every account connected with Cluster stats on and a host in its table, a
     /// plugin that would not turn on, the owner's own tools (and none), a list that failed
     /// to load, and the window.
-    @MainActor static var pluginsEntries: [Entry] {
+    @MainActor static var toolsEntries: [Entry] {
         let screen = CGSize(width: 720, height: 1900)
         return [
-            Entry("plugins-populated", size: screen) {
+            Entry("tools-populated", size: screen) {
                 ToolsView().environment(AppModel.preview())
             },
-            Entry("plugins-all-on", size: screen) {
+            Entry("tools-all-on", size: screen) {
                 ToolsView().environment(AppModel.preview(client: PreviewClient(
                     integrations: .success(everyAccount), plugins: .success(allOn))))
             },
-            Entry("plugins-failure", size: CGSize(width: 720, height: 520)) {
+            Entry("tools-failure", size: CGSize(width: 720, height: 520)) {
                 ToolsView(failures: ["send_to_slack": StreamFailure(
                     "Slack wasn't turned on.", detail: "send_to_slack was not turned on: channel_id is empty (or name "
                         + "an mcp_server whose config has one)")])
                     .environment(AppModel.preview(client: PreviewClient(plugins: .success(slackOff))))
             },
-            Entry("plugins-own-tools", size: CGSize(width: 720, height: 560)) {
+            Entry("tools-own-tools", size: CGSize(width: 720, height: 560)) {
                 ownTools(AppModel.preview())
             },
-            Entry("plugins-no-own-tools", size: CGSize(width: 720, height: 340)) {
+            Entry("tools-no-own-tools", size: CGSize(width: 720, height: 340)) {
                 ownTools(AppModel.preview(client: PreviewClient(tools: .success(onlyPlugins))))
             },
-            Entry("plugins-error", size: CGSize(width: 720, height: 420)) {
+            Entry("tools-error", size: CGSize(width: 720, height: 420)) {
                 ToolsView().environment(AppModel.preview(client: PreviewClient(
                     plugins: .failure(.timedOut(command: "keryx plugins list --json")))))
             },
-            Entry("window-plugins", size: windowSize) {
+            Entry("window-tools", size: windowSize) {
                 RootView().environment(pluginsWindow)
             },
         ]

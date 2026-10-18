@@ -196,7 +196,7 @@ import KeryxPreview
         #expect(Quitting.question(downloading: false, settingUpVoice: false, downloadingVoiceModels: true,
                                   assistant: "Lyra")?.message == "The speech models are downloading. Quit anyway?")
         #expect(Quitting.question(downloading: true, settingUpVoice: true, assistant: "Lyra")?.detail
-            == "Both stop. The download picks up where it left off, and Set Up… in Voice starts the setup again.")
+            == "Both stop. The download picks up where it left off, and Set Up… in Settings › Voice starts the setup again.")
         let three = Quitting.question(downloading: true, settingUpVoice: false, startingModelServer: true,
                                       downloadingVoiceModels: true, assistant: nil)
         #expect(three?.message

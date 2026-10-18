@@ -32,7 +32,7 @@ import KeryxPreview
 
     @Test func theMenuAndTheSettingsWindowAreInTheCatalog() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
-        for id in ["menu", "menu-not-installed", "settings", "settings-login-needs-approval"] {
+        for id in ["menu", "menu-not-installed", "settings-login", "settings-login-needs-approval"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }

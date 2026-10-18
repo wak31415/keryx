@@ -146,10 +146,10 @@ package enum WizardWording {
     }
     package static let sameAsWork = "The work model"
     /// "Thinks" while the voice's words come from elsewhere, chosen in Voice.
-    package static let asSetNow = "As Set in Voice"
+    package static let asSetNow = "As Set in Settings"
     package static let loading = "Loading…"
     package static let chooseModel = "Choose a Model"
-    package static let keptWords = "Its words stay as they are set in Voice."
+    package static let keptWords = "Its words stay as they are set in Settings › Voice."
 
     /// "Apple silicon, 36 GB": this Mac, as the models see it.
     package static func machine(_ hardware: Hardware) -> String {
@@ -209,7 +209,7 @@ package enum WizardWording {
         "A number to call \(assistant) on, and a way for Twilio to reach this Mac."
     }
     package static let setUpLater = "Set Up Later"
-    package static let pointLater = "Point your number at this Mac from the Phone section."
+    package static let pointLater = "Point your number at this Mac from Settings › Phone."
     /// Beside Point It Here….
     package static let pointHereCaption = "Twilio still sends calls to the old address. This is the one change "
         + "Keryx makes outside this Mac."
@@ -222,7 +222,7 @@ package enum WizardWording {
     package static let addressLabel = "Address for calls"
     package static let addressCaption = "A hostname on a domain you own, routed to this tunnel in Cloudflare."
     package static let noDomain = "No domain? Cloudflare Tunnel needs one that you own. Choose Set Up Later, "
-        + "and come back from the Phone section when you have one."
+        + "and come back to Settings › Phone when you have one."
     package static let tunnelMissing = "Not installed yet"
     package static let tunnelInstalled = "Cloudflare Tunnel is installed"
     /// Under "Installing Cloudflare Tunnel…": Homebrew's own lines are for Show Details.
@@ -247,9 +247,9 @@ package enum WizardWording {
 
     package static func nearlyReady(serviceWaits: Bool) -> String {
         serviceWaits
-            ? "Everything but the phone is set up. Connect Twilio from the Phone section when you have an account, "
+            ? "Everything but the phone is set up. Connect Twilio in Settings › Phone when you have an account, "
                 + "and Keryx starts answering calls."
-            : "Everything but the phone is set up. Connect Twilio from the Phone section when you have an account."
+            : "Everything but the phone is set up. Connect Twilio in Settings › Phone when you have an account."
     }
 
     /// Everything set up, but the number still rings its old address.

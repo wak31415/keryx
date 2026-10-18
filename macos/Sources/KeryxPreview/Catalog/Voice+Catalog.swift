@@ -194,7 +194,7 @@ extension ScreenCatalog {
                 VoiceView().environment(AppModel.preview(client: PreviewClient(voice: .failure(.failed(
                     command: "keryx voice", exitCode: 2, message: "No such command 'voice'.")))))
             },
-            Entry("window-voice", size: windowSize) {
+            Entry("window-settings-voice", size: windowSize) {
                 RootView().environment(onVoice)
             },
         ]

@@ -202,8 +202,8 @@ enum IntegrationsWording {
     static func stopsWorking(_ names: [String], plugins: PluginsReport?) -> String? {
         let titles = names.map { plugins?.plugin($0)?.title ?? $0 }
         guard let last = titles.last else { return nil }
-        if titles.count == 1 { return "The \(last) plugin stops working until you connect it again." }
-        return "The \(titles.dropLast().joined(separator: ", ")) and \(last) plugins stop working until you "
+        if titles.count == 1 { return "The \(last) tool stops working until you connect it again." }
+        return "The \(titles.dropLast().joined(separator: ", ")) and \(last) tools stop working until you "
             + "connect it again."
     }
 

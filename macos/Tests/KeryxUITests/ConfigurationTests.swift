@@ -232,13 +232,13 @@ import KeryxPreview
 
     @Test func theScreenIsInTheCatalogInEveryState() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
-        for id in ["configuration", "configuration-search", "configuration-search-tabs", "configuration-search-none",
-                   "configuration-write-error", "configuration-needs-restart", "configuration-secret-sheet",
-                   "configuration-voice-advanced", "configuration-advanced-open",
-                   "configuration-search-screens",
-                   "configuration-general", "configuration-voice", "configuration-agents",
-                   "configuration-phone", "configuration-approvals", "configuration-advanced",
-                   "window-configuration"] {
+        for id in ["settings", "settings-search", "settings-search-tabs", "settings-search-none",
+                   "settings-write-error", "settings-needs-restart", "settings-secret-sheet",
+                   "settings-voice-advanced", "settings-advanced-open",
+                   "settings-search-screens",
+                   "settings-general", "settings-voice", "settings-agents",
+                   "settings-phone", "settings-approvals", "settings-advanced",
+                   "window-settings"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }

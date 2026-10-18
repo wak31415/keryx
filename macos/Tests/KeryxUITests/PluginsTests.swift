@@ -11,8 +11,8 @@ import KeryxPreview
 
     @Test func catalogHasEveryState() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
-        for id in ["plugins-populated", "plugins-all-on", "plugins-failure", "plugins-own-tools",
-                   "plugins-no-own-tools", "plugins-error", "window-plugins"] {
+        for id in ["tools-populated", "tools-all-on", "tools-failure", "tools-own-tools",
+                   "tools-no-own-tools", "tools-error", "window-tools"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }

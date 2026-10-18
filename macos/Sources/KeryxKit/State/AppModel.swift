@@ -194,7 +194,7 @@ public final class AppModel {
             case .voice: "the voice is being changed"
             case .model: "a model is being chosen"
             case .setupStep: "a setup step is being recorded"
-            case .plugin: "a plugin is being changed"
+            case .plugin: "an add-on is being changed"
             case .signOut: "an account is being signed out"
             case .modelServerStop: "the model server is being stopped"
             case .restart: "Keryx is being restarted"
