@@ -43,6 +43,8 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         var stopServiceWait: @Sendable () async -> Void = {}
         /// Awaited before `models stop` answers, to hold one mid-way.
         var stopWait: @Sendable () async -> Void = {}
+        /// Awaited before `restart` answers, to hold one mid-way.
+        var restartWait: @Sendable () async -> Void = {}
         var voiceHere: @Sendable (String?) -> VoiceSetupStream = { _ in
             VoiceSetupStream(AsyncThrowingStream { $0.finish() })
         }
@@ -165,7 +167,11 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         try write("approvals \(enabled ? "--enable" : "--disable")")
     }
     func memory() async throws -> MemoryDocument { try answer("memory") { $0.memory } }
-    func restart(force: Bool) async throws { try write("restart\(force ? " --force" : "")") }
+    func restart(force: Bool) async throws {
+        let wait = lock.withLock { replies.restartWait }
+        await wait()
+        try write("restart\(force ? " --force" : "")")
+    }
     func options(key: String) async throws -> ConfigOptions {
         let wait = lock.withLock { replies.optionsWait }
         await wait()
