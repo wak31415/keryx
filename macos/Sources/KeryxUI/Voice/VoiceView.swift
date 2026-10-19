@@ -116,7 +116,7 @@ public struct VoiceView: View {
                 }
                 .formStyle(.grouped)
                 .scrollsToFocus(proxy)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                .pinnedFooter {
                     if let footer = footer(voice, chosen: chosen, inUse: inUse) {
                         ApplyFooter(content: footer, paths: model.status.value?.paths)
                     }

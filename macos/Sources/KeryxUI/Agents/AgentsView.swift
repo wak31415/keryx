@@ -154,7 +154,7 @@ public struct AgentsView: View {
                 }
                 .formStyle(.grouped)
                 .scrollsToFocus(proxy)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                .pinnedFooter {
                     if let footer = footer(rows, backend: backend, configured: configured, local: showsLocal,
                                            place: shownPlace, cloud: shownCloud) {
                         ApplyFooter(content: footer, paths: model.status.value?.paths)

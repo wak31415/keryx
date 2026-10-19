@@ -38,6 +38,16 @@ struct Guidance {
     var primary: FooterButton?
 }
 
+extension View {
+    /// `footer` under this view, which takes the height left.
+    func pinnedFooter(@ViewBuilder _ footer: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            self
+            footer()
+        }
+    }
+}
+
 /// The footer pinned to the foot of Settings › Voice and Agents while a choice waits to be
 /// applied, is being applied, or failed to be: a bar under a divider, as a window's own.
 struct ApplyFooter: View {
@@ -60,7 +70,9 @@ struct ApplyFooter: View {
         case let .pending(sentence):
             HStack(alignment: .bottom, spacing: 16) {
                 Text(sentence)
-                    .fixedSize(horizontal: false, vertical: true)
+                    // Bounded, never fixedSize: measured narrow, a fixed-size wrap asked for
+                    // more height than the window and pushed the whole window off-screen.
+                    .lineLimit(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                 buttons
@@ -136,7 +148,7 @@ struct ApplyFooter: View {
                 if let title { Text(title) }
                 Text(Wording.sentence(said.text))
                     .foregroundStyle(title == nil ? .primary : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(4)
                     .textSelection(.enabled)
                 if !more.isEmpty {
                     DetailsDisclosure(more, log: log)

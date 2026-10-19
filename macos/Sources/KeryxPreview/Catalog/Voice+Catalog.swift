@@ -219,6 +219,15 @@ extension ScreenCatalog {
             Entry("window-settings-voice", size: windowSize) {
                 RootView().environment(onVoice)
             },
+            // Local picked while Cloud is in use, in the whole window: the footer under the
+            // Form, beside the sidebar.
+            Entry("window-settings-voice-local", size: windowSize) {
+                RootView().environment({
+                    let model = onVoice
+                    model.modelsSpotlight = "voice-models"
+                    return model
+                }())
+            },
         ]
     }
 
