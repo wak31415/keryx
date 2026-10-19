@@ -30,16 +30,19 @@ enum ConfigWording {
         return order.map { Group(group: $0, rows: byGroup[$0] ?? []) }
     }
 
-    /// The rows whose title, key or description contains `query`, ignoring case; every row
-    /// for a blank query.
+    /// The rows whose title, key, description, group or choices contain `query`, ignoring
+    /// case; every row for a blank query. Never the value, so a row stays found while it is
+    /// changed.
     static func filter(_ rows: [ConfigRow], by query: String) -> [ConfigRow] {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return rows }
-        return rows.filter {
-            $0.shownTitle.localizedCaseInsensitiveContains(query)
-                || $0.key.localizedCaseInsensitiveContains(query)
-                || $0.description.localizedCaseInsensitiveContains(query)
-                || ConfigDescriptions.text($0).localizedCaseInsensitiveContains(query)
+        return rows.filter { row in
+            row.shownTitle.localizedCaseInsensitiveContains(query)
+                || row.key.localizedCaseInsensitiveContains(query)
+                || row.description.localizedCaseInsensitiveContains(query)
+                || ConfigDescriptions.text(row).localizedCaseInsensitiveContains(query)
+                || row.shownGroupTitle.localizedCaseInsensitiveContains(query)
+                || (row.choices ?? []).contains { choiceTitle($0, for: row).localizedCaseInsensitiveContains(query) }
         }
     }
 

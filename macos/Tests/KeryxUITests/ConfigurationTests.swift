@@ -66,6 +66,17 @@ import KeryxPreview
         #expect(ConfigWording.filter(rows, by: "data_dir").map(\.key) == ["DATA_DIR"])
     }
 
+    @Test func searchMatchesTheGroupAndTheChoicesButNeverTheValue() {
+        var pipeline = row("VOICE_PIPELINE", description: "How the voice is built")
+        pipeline.choices = ["speech_to_speech", "realtime"]
+        let tuning = row("VAD_MODE", group: "realtime", source: "config", value: .string("semantic_vad"),
+                         groupTitle: "OpenAI Realtime tuning")
+        #expect(ConfigWording.filter([pipeline, tuning], by: "realtime tuning").map(\.key) == ["VAD_MODE"])
+        #expect(ConfigWording.filter([pipeline, tuning], by: "speech to speech").map(\.key) == ["VOICE_PIPELINE"])
+        #expect(ConfigWording.filter([pipeline, tuning], by: "semantic").isEmpty,
+                "never the value, so a row being changed never stops matching")
+    }
+
     @Test func aRefusalNamesTheSettingByItsTitle() {
         let silence = row("VAD_SILENCE_MS", title: "Silence before a turn ends (ms)")
         // The app's own sentence; what Keryx said is under Show Details.
