@@ -288,8 +288,6 @@ private struct MessagesSection: View {
         switch action {
         case let .request(request):
             model.request(request)
-        case .restart:
-            restart()
         case .start:
             Task { if case let .failure(error) = await model.startAnswering() { failure = error } }
         case .fixPermissions:

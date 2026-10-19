@@ -10,8 +10,6 @@ struct OverviewMessage: Equatable, Identifiable {
         case start
         /// `keryx doctor --fix`: Keryx's secret files made owner-only.
         case fixPermissions
-        /// The restart that loads the newer version.
-        case restart
     }
 
     let section: String
@@ -33,10 +31,7 @@ enum OverviewMessages {
             guard let text = sentence(check, who: who, context: context) else { continue }
             messages.append(OverviewMessage(section: check.section, text: text, action: action(check)))
         }
-        if let status, AboutSection.pending(status) != nil {
-            messages.append(OverviewMessage(section: "version", text: "Restart to load the latest version",
-                                            action: .restart))
-        }
+        // A newer version on disk is the toolbar's Apply Changes, not a line here.
         return messages
     }
 
@@ -111,7 +106,6 @@ enum OverviewMessages {
         case .request: nil
         case .start: "Start"
         case .fixPermissions: "Fix"
-        case .restart: "Restart…"
         }
     }
 

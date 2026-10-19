@@ -57,16 +57,14 @@ import KeryxPreview
         ])
     }
 
-    @Test func aNewerVersionOnDiskAsksForARestart() {
+    /// A newer version on disk is Apply Changes in the toolbar, never a line here too.
+    @MainActor @Test func aNewerVersionOnDiskIsApplyChangesNotALine() {
         var status = PreviewData.status
         status.health.reachable = true
         status.version.running = "v0.1.0"
         status.version.checkout = "v0.1.0-3-gabc"
-        let messages = OverviewMessages.of(report([]), status: status, context: SetupContext(), assistant: nil)
-        #expect(messages.map(\.text) == ["Restart to load the latest version"])
-        #expect(messages.map(\.action) == [.restart])
-        status.version.checkout = "v0.1.0"
         #expect(OverviewMessages.of(report([]), status: status, context: SetupContext(), assistant: nil).isEmpty)
+        #expect(AboutSection.pending(status) != nil)
     }
 
     /// `doctor --fix` only tightens file modes: Fix is offered for those checks alone.
