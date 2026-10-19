@@ -38,7 +38,8 @@ enum OverviewMessages {
     /// Worth saying: failed, hard — or soft and set — and not merely unasked (Twilio not
     /// answering is no fault of the setup).
     static func says(_ check: DoctorCheck) -> Bool {
-        !check.ok && !check.couldNotAsk && (check.severity == "hard" || !check.unset)
+        // Keryx not installed is soft and unset to doctor, yet it is why no call is answered.
+        !check.ok && !check.couldNotAsk && (check.severity == "hard" || !check.unset || check.section == "service")
     }
 
     /// The sentence for a check's section; nil for a section the Overview leaves to the

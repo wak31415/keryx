@@ -21,6 +21,19 @@ import KeryxPreview
         return report
     }
 
+    /// Keryx not installed is soft and unset to doctor, but it is why calls go unanswered:
+    /// said, with Start, as the status card above says it is not running.
+    @Test func keryxNotInstalledIsSaid() {
+        let notInstalled = check("service", "background process", severity: "soft", unset: true,
+                                 fix: "service:install")
+        let messages = OverviewMessages.of(report([notInstalled]), status: nil, context: SetupContext(), assistant: nil)
+        #expect(messages.map(\.text) == ["Keryx isn't answering calls"])
+        #expect(messages.map(\.action) == [.start])
+        // Another soft, unset check is still something optional left off.
+        let optional = check("plugins", "check_email", severity: "soft", unset: true)
+        #expect(OverviewMessages.of(report([optional]), status: nil, context: SetupContext(), assistant: nil).isEmpty)
+    }
+
     @Test func thePreviewsChecksAreFourPlainSentences() {
         let messages = OverviewMessages.of(PreviewData.doctor, status: nil, context: SetupContext(), assistant: "Lyra")
         #expect(messages.map(\.text) == [
