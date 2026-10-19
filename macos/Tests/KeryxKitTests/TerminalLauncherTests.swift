@@ -51,7 +51,7 @@ import Testing
         let script = TerminalLauncher.script(for: Self.location, arguments: ["auth", "login", "claude"])
         let lines = script.split(separator: "\n").map(String.init)
         #expect(lines[1] == #"rm -f -- "$0""#)
-        #expect(lines.contains("unset KERYX_ACTOR JARVIS_ACTOR"))
+        #expect(lines.contains("unset KERYX_ACTOR"))
         #expect(lines.last == "exec '/Users/x/my keryx/.venv/bin/keryx' 'auth' 'login' 'claude'")
     }
 
@@ -65,7 +65,7 @@ import Testing
             #expect(!lines.contains("unset \(name)"), "\(name)")
         }
         // Only the allowlist is ever unset, and before the command runs.
-        let unset = lines.filter { $0.hasPrefix("unset ") && $0 != "unset KERYX_ACTOR JARVIS_ACTOR" }
+        let unset = lines.filter { $0.hasPrefix("unset ") && $0 != "unset KERYX_ACTOR" }
             .map { String($0.dropFirst("unset ".count)) }
         #expect(Set(unset).isSubset(of: Self.allowlist))
         #expect(lines.lastIndex { $0.hasPrefix("unset ") }! < lines.firstIndex { $0.hasPrefix("exec ") }!)
@@ -76,7 +76,7 @@ import Testing
         location.checkout = nil
         location.executable = "/Users/x/.local/bin/keryx"
         location.workingDirectory = "/Users/x"
-        let script = TerminalLauncher.script(for: location, arguments: ["migrate"])
+        let script = TerminalLauncher.script(for: location, arguments: ["setup"])
         #expect(script.contains("\ncd '/' || exit 1\n"))
         #expect(!script.contains("cd '/Users/x'"))
     }
@@ -129,9 +129,9 @@ import Testing
         var location = Self.location
         location.executable = "/opt/homebrew/bin/uv"
         location.prefixArguments = ["run", "--project", "/Users/x/my keryx", "--no-sync", "keryx"]
-        let script = TerminalLauncher.script(for: location, arguments: ["migrate"])
+        let script = TerminalLauncher.script(for: location, arguments: ["setup"])
         #expect(script.contains(
-            "exec '/opt/homebrew/bin/uv' 'run' '--project' '/Users/x/my keryx' '--no-sync' 'keryx' 'migrate'"))
+            "exec '/opt/homebrew/bin/uv' 'run' '--project' '/Users/x/my keryx' '--no-sync' 'keryx' 'setup'"))
     }
 
     @Test func scriptIsRunnableShell() async throws {

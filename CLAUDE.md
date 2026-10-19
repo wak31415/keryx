@@ -10,15 +10,15 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
 
 - Install: `uv sync` (every coding agent, via the default `agents` group); one agent only:
   `uv sync --no-group agents --extra codex` (or `claude`); with pip, `keryx[all|claude|codex]`
-- Run tests: `uv run pytest -q` (coverage: `uv run pytest -q --cov`, floor 96%)
+- Run tests: `uv run pytest -q` (coverage: `uv run pytest -q --cov`, floor 97%)
 - Lint: `uv run ruff check src tests`
 - Run the CLI: `uv run keryx --help`
 - Set a machine up: `uv run keryx setup [--all]` (the wizard: walks only the sections still
   missing, saves as it goes; needs a terminal). A coding agent: `uv run keryx setup
   --agent-instructions`, which prints the command-line path below
 - The steps to a first working call, as the Mac app's setup wizard walks them:
-  `uv run keryx setup plan [--json]` (a report, so it exits 0; it asks what `doctor` asks, and
-  a migration still to run is its first step), `uv run keryx setup mark STEP [--json]` (an
+  `uv run keryx setup plan [--json]` (a report, so it exits 0; it asks what `doctor` asks),
+  `uv run keryx setup mark STEP [--json]` (an
   optional step skipped, `pin` left to the first call, or a `deferrable` step — `phone`,
   `service` — left for later, `deferred: true` on it in the plan; an unknown step exits 2),
   `uv run keryx setup profile [--json]` (the wizard's "About you" questions as data, in its
@@ -56,7 +56,7 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   reading: a setting said only under its old name, and `OPENAI_VOICE` still sent to a server
   elsewhere)
 - Whether it is running, and what it has to say: `uv run keryx status [--json]` (a report,
-  so it always exits 0, a `keryx migrate` still to run included; `--json` is the document
+  so it always exits 0; `--json` is the document
   the Mac app's menu bar polls — `keryx/status.py`, schema 1, every part `ok`/`error` with
   its fields present either way)
 - Settings: `uv run keryx config list [--json] [--group G]` (`--json` gives each row its
@@ -77,8 +77,7 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   `keryx/config/verify.py`),
   `config get KEY… [--shell]` (never a secret), `config set KEY VALUE […]` (a secret only with
   `--stdin` or `--from-env VAR`), `config unset KEY…`, `config path [--shell]` (every
-  directory), `config import-env [PATH]`, `config lock|unlock KEY` (what the running service
-  may change)
+  directory), `config lock|unlock KEY` (what the running service may change)
 - The phone without a terminal (the Mac app's phone steps; `keryx/phone.py`, which the
   wizard's phone section shares, its hostname rule and Twilio client included): `uv run
   keryx phone numbers [--json]` (the Twilio account's numbers, each with where its calls go
@@ -100,18 +99,6 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   a rule for anything else, or an upstream's own URL, is never taken — read from disk only, never the network, null when none, and nothing else of
   those files ever leaves, since they can hold the tunnel's token). The numbers are the owner's own, shown to the owner, and never
   logged but as `mask_number`
-- Move a Jarvis install to Keryx — its XDG directories (`~/.config/jarvis`, …), or an older
-  `~/.jarvis` and a checkout `.env`: `uv run keryx migrate [--dry-run] [--yes]` (stops the
-  service, moves, retires `jarvis.service` for `keryx.service`, re-renders the unit and the
-  approval hook, starts it again; `serve` refuses to start until it has run). For the Mac
-  app: `migrate --json` (`--dry-run --json` is the same) is the plan as one document — the
-  moves, the units stopped, retired and installed, the live calls, and each conflict as a
-  sentence for a person with the terminal's detail beside it; a read, so exit 0 with a
-  conflict in it — and `migrate --yes --json` the run as JSON lines (`setup/migrate_stream.py`,
-  a `step` per phase of `config.migrate.run`, conflicts an error exit 2 before anything is
-  touched). Cancel counts only before the first step: from the service's stop on, the run
-  holds SIGTERM off and finishes, saying so, because a migration left half way leaves the
-  service stopped; the app does not offer Cancel once a step has come
 - Sign-ins: `uv run keryx auth login claude|codex|google [--headless]
   [--client-file PATH] [--callback-url URL]` (google is two steps: a link, then the address
   the browser landed on; one sign-in and one token for Gmail and Calendar — see "One Google
@@ -194,8 +181,9 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   [--json]` (runs the checkout's installer with those flags: `{"ok", "message"}`; exit 1 with
   the script's last error line, 2 with no checkout or service manager). `service install
   --llm|--voice` is refused, exit 2 (`{"ok": false, "message"}` with `--json`): `models
-  start` and `voice use here` own those units — install, start, check, and the unit removed
-  again when the server does not come up — so none is installed bare to restart for ever.
+  start` and `voice use here` own those units — install, start, check, and, when the server
+  does not come up, the working one it replaced put back, or else the unit removed — so none
+  is installed bare to restart for ever.
   `service stop|start [--all] [--json]` (the owner's alone, exit 2 under the service; the
   app's Quit and its launch) stop Keryx *and its tunnel* — which serves nothing else — and
   keep them from starting at login, without removing a unit file, so no installer runs and
@@ -218,7 +206,7 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   --json`, `doctor` and the setup plan alike: a stopped launchd job is unknown to launchd,
   and still installed — `doctor`'s "Background process" says "installed, not running",
   failed, fix `service:start`, so the app starts it rather than reinstall it.
-  `is_installed` keeps meaning loaded, for `restart` and `migrate`, which act on the job
+  `is_installed` keeps meaning loaded, for `restart`, which acts on the job
 - Models on this machine: `uv run keryx models list [--json]` (the catalog against this
   machine's GPU and memory, the recommended one marked, and the local voices; `--json` adds
   `servers`, the model and voice servers' units and whether they answer, asked on loopback
@@ -239,8 +227,12 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   the same `localmodels/use.py`; a restart picks it up), `models start [--runtime
   llama|ollama] [--json]` (the chosen, downloaded model served here: llama.cpp installed
   when it is missing, the `--llm` unit, the wait for it, and a check that the server names
-  that model — through the wizard's own `localmodels/server.py`; a server that does not come
-  up, serves another model, or is cancelled while it loads has its unit removed first, and
+  that model — through the wizard's own `localmodels/server.py`, whose `busy` and `switch`
+  the wizard runs too; refused, exit 1, before anything is touched while a call is live on a
+  voice whose words it serves (`VOICE_LLM=shared`); a server that does not come up, serves
+  another model, or is cancelled while it loads puts back the model that was answering
+  before (`serving_before`), saved and served again with a Cancel held off, and only a
+  server with nothing to go back to has its unit removed, and
   `--runtime ollama` removes an installed llama.cpp unit once Ollama serves the model;
   `--json` is JSON lines — `step` (`runtime`, `unit`, `start`, `check`), `progress` while
   llama.cpp downloads, then exactly one of `done` (`url`, `served_model`), `error`,
@@ -269,9 +261,10 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   through the same `localmodels/voice.py`: install speech-to-speech, download its speech
   models when they are not in the cache — `voice download`'s own step, `progress` and all,
   and a download that stops installs no unit — then its unit, wait for it, then save it;
-  refused while the local model server its words come from does not answer, and a server
-  that does not come up, or whose start is cancelled, has its unit removed first — as does a
-  unit install that fails, times out or is cancelled — so no unit is left crash-looping;
+  refused while the local model server its words come from does not answer; a server that
+  does not come up, or whose start is cancelled — or a unit install that fails, times out or
+  is cancelled — puts back the voice here that was answering before the change, and only one
+  that was not has its unit removed, so no unit is left crash-looping;
   `--json` is JSON lines — a `step` before each slow one (`install`, `download`,
   `configure`, `unit`, `start`), `progress` while it downloads, then exactly one of `done`,
   `error`, `cancelled`; exit 2 for a refusal before anything is tried, 1 for what stopped
@@ -300,7 +293,7 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   when it starts. Nor is a call cut off: while a voice server runs here, `voice llm here|
   shared|remote` and `voice use here` (and the wizard's voice here) refuse, exit 1, before
   anything is touched while Keryx has a call live (`Probes.live_calls`,
-  `restart.health.health_probe`, as `keryx restart` and `migrate` ask; None, Keryx not
+  `restart.health.health_probe`, as `keryx restart` asks; None, Keryx not
   answering, goes on). A Cancel puts the old voice LLM's settings and unit back together
   with a second Cancel held off (`voice.cancel_held_off`), without waiting for it to load. `models start --voice-llm [--json]`
   is `here`'s unit, wait and check alone, for `VOICE_LLM_MODEL` as it is (nothing saved; the
@@ -406,8 +399,8 @@ remember:
   editor), and `advanced` puts a field under its tab's or screen's "Advanced" disclosure),
   `store` (`KERYX_HOME/config.toml` and `secrets.toml`, the only writer of either),
   `permissions` (what the running service may change; `PROTECTED_KEYS`), `pin`
-  (`KERYX_HOME/pin`), `files` (the XDG directories, the modes and atomic writes), `migrate`
-  (`keryx migrate`) and `reference` (generates `docs/configuration.md`). The package
+  (`KERYX_HOME/pin`), `files` (the XDG directories, the modes and atomic writes) and
+  `reference` (generates `docs/configuration.md`). The package
   re-exports the old `keryx.config` names.
 - **setup** — `setup/` is `keryx setup` and `keryx auth`: `wizard` (section order, what is
   left, the closing summary), one module per large section (`agents`, `phone`, `google`,
@@ -422,10 +415,10 @@ remember:
   plan`/`mark`: the wizard's `section_statuses` cut into the app's steps), and `guides/*.md`,
   which the wizard renders and the wiki links, so each set of instructions is written once.
 - **localmodels** — `localmodels/` is the model on this machine: `hardware` (the GPU, the
-  memory, the disk), `catalog` (the models offered, with verified files and checksums, the
+  memory, the disk), `catalog` (the models offered, each pinned to a Hugging Face `revision`, with verified files and checksums, the
   memory budget and what fits it, the recommendation, the owner's rule for a voice LLM, the
   Kokoro voices), `download`, `runtimes` (finding or installing
-  llama.cpp and speech-to-speech, both pinned), `servers` (each server's command line from
+  llama.cpp and speech-to-speech, both pinned; each llama.cpp archive checked against `LLAMA_CPP_SHA256` and unpacked aside before it is moved into place), `servers` (each server's command line from
   the settings, `free_port`, `wait_for`), `pull` (`keryx models pull`'s steps, told as a
   progress bar or as JSON lines; its `EventLines` is any stream that ends exactly once), `use`
   (the settings that make a model the local agent's — `llama_values`, `enable_local`, which
@@ -459,8 +452,7 @@ remember:
   whoever asks — launch, a plan read, the status poll (until a start has been tried once a
   launch), the wizard's Checking, the checklist and the Overview's Start all go through
   `AppModel.start(automatic:)`: only when `setup plan`'s service step is reachable and Keryx
-  is not running (`answeringStep == .start`: never before `migrate`, never beside a
-  hand-started `serve`, never while a model server's own run holds a unit), `keryx service
+  is not running (`answeringStep == .start`: never beside a hand-started `serve`, never while a model server's own run holds a unit), `keryx service
   start --all --json` when the agent is installed, else `service install --json`; a second
   caller joins the start under way. The first start of a launch waits (60 s at most,
   "Finishing stopping…") while the last Quit's stop, whose pid it recorded in its own
@@ -477,12 +469,12 @@ remember:
   refuses when they belong to another `KERYX_HOME`. A voice LLM's remote
   address and model typed and not yet checked are drafts in the app's own defaults, never
   Keryx's settings: only Check and Use writes `VOICE_LLM_*`. It strips
-  `KERYX_ACTOR` and `JARVIS_ACTOR` (`Sanitise.environment`), because it is the owner at a
-  terminal and never the service. It finds Keryx the way the service runs — the folder
+  `KERYX_ACTOR` (`Sanitise.environment`), because it is the owner at a terminal and never
+  the service. It finds Keryx the way the service runs — the folder
   chosen in its Settings, then `~/Library/LaunchAgents/dev.keryx.agent.plist`'s program,
   working directory and environment, then a login shell — with a checkout optional, and
-  runs each command in the checkout, else in `/` as launchd does (never `HOME`, where an
-  unrelated `.env` would make the CLI refuse). `KERYX_APP_ENVIRONMENT=inherit` in the app's
+  runs each command in the checkout, else in `/` as launchd does.
+  `KERYX_APP_ENVIRONMENT=inherit` in the app's
   own environment, for sandbox and development runs only, replaces the login shell with that
   environment and skips the launchd plist. It sets the PIN only through `keryx pin set
   --stdin [--replace]`, with the CLI's own safeguards: the owner's alone, digits typed twice
@@ -669,13 +661,8 @@ other built-in persona, or any name of the owner's. Three rulings:
   coding agent's name is refused as an assistant's. The Mac app shows the voice in use by
   name and never explains the pairing: choosing a name there unsets `OPENAI_VOICE`, so the
   name's own voice follows (`AppModel.set`).
-- **The old name is read, never written, for one release.** `JARVIS_ACTOR=service` is the
-  service as much as `KERYX_ACTOR` (a security point: a subagent of either build running the
-  other's command must stay the service), and `serve` sets both. `JARVIS_PIN` and
-  `JARVIS_CHECKOUT` are read under the new names, a `.jarvis-brief.md` still describes a
-  project without a `.keryx-brief.md`, and a `jarvis` command says to run `keryx migrate`. A
-  `JARVIS_HOME` is never followed: `serve` refuses until it is renamed. The same holds for a setting renamed later:
-  its old name is an alias (`FAKE_AGENTS` → `DEMO_MODE`; `SUBAGENT_MODEL` → `CLAUDE_MODEL`,
+- **A renamed setting's old name is read, never written, for one release.** Its old name is
+  an alias (`FAKE_AGENTS` → `DEMO_MODE`; `SUBAGENT_MODEL` → `CLAUDE_MODEL`,
   `LLM_SERVER_MODEL`/`_PORT` → `AGENT_SERVER_MODEL`/`_PORT`), `canonical_key` turns it into
   the current one wherever a rule is asked, and the store writes under the current name.
   The old name is read, and kept in step where it is already stored, for one release;
@@ -833,9 +820,9 @@ ignored where it is left, named by `doctor`, and moved by `keryx plugins install
   tries is ignored and reported by `doctor`. The service may tune a limit in
   `permissions.NEVER_OFF` but never set it to 0 ("no limit"), and every write is checked
   against the whole store, so nothing it saves can stop `keryx serve` from starting. The
-  commands that write what the service may not — `config import-env`, `auth login|logout`,
+  commands that write what the service may not — `auth login|logout`,
   `memory seed`, `setup`, `setup mark`, `setup profile --apply`, `setup project-context
-  --explore|--folder|--apply`, `pin set`, `config lock|unlock`, `migrate`,
+  --explore|--folder|--apply`, `pin set`, `config lock|unlock`,
   `plugins install|remove|set`, `models use`, `voice use` (before any install, handshake or
   save), `voice download`, `models start|stop`, `service install|uninstall|stop|start`, `phone
   webhooks --apply` (before Twilio is asked anything) — refuse
@@ -845,9 +832,7 @@ ignored where it is left, named by `doctor`, and moved by `keryx plugins install
   sandbox (SECURITY.md). A new field decides its `service_writable` on purpose, and
   `tests/config/test_permissions.py` names the writable set.
 - **The PIN is not a setting.** It stays in `KERYX_HOME/pin`, a write-once file of its own
-  and never a key in `config.toml`; `config set KERYX_PIN` is refused, `import-env` (and
-  `migrate`, through it) moves a `.env` PIN there — and refuses the whole import when a
-  different PIN is already enrolled, because silently switching would lock the owner out.
+  and never a key in `config.toml`; `config set KERYX_PIN` is refused.
 
 `keryx setup` reads `doctor`'s checks to decide what is left (each has a `section`, and is
 `missing` or `failed`), walks only that, and remembers what it has walked
@@ -883,41 +868,19 @@ relative one ignored as the specification says (`config/files.py::xdg_home`):
   (`models/`), a llama.cpp build Keryx installed (`llama.cpp/`), and on `feat/local-wakeword`
   the wake-word models.
 
-Five rulings:
+Four rulings:
 
 - **The PIN is in the configuration directory, not the data one.** Where the PIN is must not
   depend on a setting: at `DATA_DIR/pin`, a `DATA_DIR` pointed at an empty directory found
   no PIN, and no PIN is an open enrolment door. `pin-failures.json` stays with the data,
   not the state, because people treat state as disposable and losing it hands a guesser a
   fresh budget.
-- **Nothing is read from the working directory.** No `.env`, no `.secrets/`. `serve` (and
-  every command that reads the data) refuses while one is there, while `~/.jarvis` still
-  holds its files, or while one of Jarvis's XDG directories still holds a file
-  (`Settings.storage_refusal`). The signal is the old files being
-  there, never the new directory missing — `ensure_dirs` makes that on any command.
-- **`keryx migrate` plans before it touches anything, and can run twice.** A conflict
-  stops it before the service is stopped; an entry already moved is not in the next plan.
-  Nothing is deleted but a stale socket: `~/.jarvis` is renamed aside with its leftovers,
-  and each of Jarvis's XDG directories moves whole — whole, because what is in them has
-  outgrown any list of names. Claude sessions that ran in the old workspace are let go, so a
-  follow-up starts afresh, and the imports of the tools in `DATA_DIR/tools` are rewritten
-  (their import lines only). `CLOUDFLARE_TUNNEL` is pinned to `jarvis` when it was the
-  default, and Jarvis's unit is retired before Keryx's is installed, so two tunnels never
-  run at once. Running twice covers the units too: `STATE_DIR/migrate-units-pending.json`
-  (`config.migrate.UNITS_PENDING`, 0600, written atomically) goes down before the first move
-  — inside Jarvis's state directory when that is about to move onto `STATE_DIR` whole, so it
-  is carried there — and is removed only once Jarvis's units are retired and Keryx's and the
-  approval hook re-rendered with nothing failing (`InstallFailed`). A unit counts as retired
-  by what is left — not known to its manager, its file gone — never by its command's exit
-  code, which is non-zero for one a run before already took away; the restart's "a negative
-  exit is the restart working" has no part here, since `migrate` never runs inside a unit.
-  The marker records the unit being installed and whether the hook is to be re-rendered,
-  because a hook installer killed part way can leave Claude's settings no longer naming it.
-  While it is there the plan is not empty: it says why, the run re-renders, and the unit and
-  the hook it names are rendered even when nothing is left on disk to find them. The
-  service is stopped before the marker goes down, which is fine: the run's own start, or
-  the owner, undoes a stop. Without it a run killed after the moves, or an
-  installer that failed, would leave the units naming the old paths with nothing left to do.
+- **Nothing is read from the working directory.** No `.env`, no `.secrets/`, and nothing
+  refuses to start beside one either: Keryx was only ever released as Keryx, so there is
+  no older layout to move, and `keryx migrate` went with it (2026-10-18, the owner's ruling:
+  a migration is written when there is one to make, never kept for a name that was not
+  released).
+  The directories are made by `ensure_dirs` on any command.
 - **The service resolves what its installer's terminal resolved.** The units render
   `KERYX_HOME` and the four `XDG_*_HOME`, and the restart watchdog's transient unit is
   handed them with `--setenv`: a user manager's environment is not the service's. A
@@ -942,10 +905,9 @@ Five rulings:
   in a sentence with no path in it (the app leads with the `message`; both homes and the
   unit file are its `detail`, which a terminal prints beneath it), before anything runs — `service install|uninstall|stop|start`, `models start|stop`, `voice
   use here`, `voice llm here|shared|remote`, `restart`, the voice's `restart_service` under
-  a `SERVICE_MANAGER` named outright, the setup wizard's install, and `migrate`, which judges
-  Keryx's units against the home it is filling and never Jarvis's, rendered for the old one
-  by definition — and `scripts/lib.sh::require_own_units` is the same check in the
-  installers (their exit 2 is said, by `units.install`, in the same path-free sentence). There is no `--force`: moving a home is `keryx migrate`'s job, or an uninstall
+  a `SERVICE_MANAGER` named outright, and the setup wizard's install — and
+  `scripts/lib.sh::require_own_units` is the same check in the
+  installers (their exit 2 is said, by `units.install`, in the same path-free sentence). There is no `--force`: moving a home is an uninstall
   from the home that owns the units. The suite stands in for `account_home` and
   `manager_owners` (the conftest; for the installers an `id` stub and `launchctl`/`systemctl`
   stubs with nothing loaded), so no test reads or asks about the owner's real units.
@@ -1241,7 +1203,7 @@ tests/b.py tests/plugins/c.py` handed `c.py` the root `settings`. `tests/repeate
   everything the owner asked for out loud rather than typed — the one thing `git log`
   cannot otherwise recover.
 - Clean and minimal over clever; TDD, with `uv run pytest -q` and
-  `uv run ruff check src tests` pristine before a commit. Coverage has a floor (96%) and it
+  `uv run ruff check src tests` pristine before a commit. Coverage has a floor (97%) and it
   is a ratchet: raise it when the measured number moves up, never lower it to pass.
 - All four of Keryx's directories are 0700 and the files under them 0600
   (`config.secure_dir` / `secure_file` / `write_private`). Anything new that writes there
@@ -1264,8 +1226,8 @@ tests/b.py tests/plugins/c.py` handed `c.py` the root `settings`. `tests/repeate
   refuses rather than write a PIN nothing would read.
   A running service keeps the PIN it started with until it restarts, and both say so. The
   digits are keyed twice and compared (`session._enrol_keypad_pin`), never spoken: a
-  mishearing here is unfixable. Any `KERYX_HOME/pin` shuts the door, usable or not, and so
-  does a PIN still in an unmigrated `~/.jarvis`; only the owner at the keyboard re-opens it.
+  mishearing here is unfixable. Any `KERYX_HOME/pin` shuts the door, usable or not; only
+  the owner at the keyboard re-opens it.
   Until a PIN exists nothing of theirs is read out (`reads_before_pin`), and SECURITY.md
   carries the accepted risk.
   Wrong PINs also count across calls (`keryx/pin_guard.py`): while that has PIN entry locked

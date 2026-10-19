@@ -26,16 +26,13 @@ import KeryxPreview
         return try Data(contentsOf: url)
     }
 
-    /// A runner whose login shell prints `env` (NUL-separated) and `command -v keryx`.
-    static func shell(env: [String: String]? = nil, keryx: String? = nil) -> FakeRunner {
+    /// A runner whose login shell prints `env` (NUL-separated).
+    static func shell(env: [String: String]? = nil) -> FakeRunner {
         FakeRunner { request in
             #expect(request.executable == "/bin/zsh")
             let script = request.arguments.last ?? ""
             if script == LoginShell.script, let env {
                 return .init(exitCode: 0, stdout: envOutput(env), stderr: Data())
-            }
-            if script == "command -v keryx", let keryx {
-                return .init(exitCode: 0, stdout: Data((keryx + "\n").utf8), stderr: Data())
             }
             return .init(exitCode: 1, stdout: Data(), stderr: Data())
         }
@@ -296,8 +293,7 @@ import KeryxPreview
         var fs = FakeFileSystem()
         fs.files["/Users/x/code/keryx/pyproject.toml"] = Self.pyproject
         fs.executables = ["/Users/x/code/keryx/.venv/bin/keryx"]
-        let runner = Self.shell(env: ["PATH": "/a:/b", "HOME": "/Users/x"],
-                                keryx: "/Users/x/code/keryx/.venv/bin/keryx")
+        let runner = Self.shell(env: ["PATH": "/a:/Users/x/code/keryx/.venv/bin", "HOME": "/Users/x"])
         let locator = KeryxLocator(fileSystem: fs, runner: runner, home: Self.home)
 
         let location = try await locator.locate(preference: nil).get()
@@ -343,8 +339,7 @@ import KeryxPreview
         var fs = FakeFileSystem()
         fs.files["/Users/x/code/keryx/pyproject.toml"] = Self.pyproject
         fs.executables = ["/Users/x/code/keryx/.venv/bin/keryx"]
-        let runner = Self.shell(env: ["PATH": "/a:/b", "HOME": "/Users/x"],
-                                keryx: "/Users/x/code/keryx/.venv/bin/keryx")
+        let runner = Self.shell(env: ["PATH": "/a:/Users/x/code/keryx/.venv/bin", "HOME": "/Users/x"])
         let locator = KeryxLocator(fileSystem: fs, runner: runner, home: Self.home)
 
         let location = try await locator.locate(preference: nil).get()
@@ -352,13 +347,26 @@ import KeryxPreview
         #expect(location.checkout == "/Users/x/code/keryx")
         #expect(location.executable == "/Users/x/code/keryx/.venv/bin/keryx")
         #expect(location.workingDirectory == "/Users/x/code/keryx")
-        #expect(location.environment["PATH"] == "/a:/b")
+        #expect(location.environment["PATH"] == "/a:/Users/x/code/keryx/.venv/bin")
+    }
+
+    /// One login shell answers both questions: `keryx` is looked for on the PATH its
+    /// environment gives, never by a second shell whose profile noise could pass for it.
+    @Test func theLoginShellIsAskedOnceAndItsPathSearched() async throws {
+        var fs = FakeFileSystem()
+        fs.executables = ["/b/keryx"]
+        let runner = Self.shell(env: ["PATH": "/a:/b"])
+        let locator = KeryxLocator(fileSystem: fs, runner: runner, home: Self.home)
+
+        let location = try await locator.locate(preference: nil).get()
+        #expect(location.executable == "/b/keryx")
+        #expect(runner.requests.count == 1)
     }
 
     @Test func loginShellFindsABareKeryx() async throws {
         var fs = FakeFileSystem()
         fs.executables = ["/opt/homebrew/bin/keryx"]
-        let runner = Self.shell(env: ["PATH": "/a"], keryx: "/opt/homebrew/bin/keryx")
+        let runner = Self.shell(env: ["PATH": "/a:/opt/homebrew/bin"])
         let locator = KeryxLocator(fileSystem: fs, runner: runner, home: Self.home)
 
         let location = try await locator.locate(preference: nil).get()
@@ -371,7 +379,7 @@ import KeryxPreview
         var fs = FakeFileSystem()
         fs.files["/Users/x/other/pyproject.toml"] = Data("[project]\nname = \"other\"\n".utf8)
         fs.executables = ["/Users/x/other/.venv/bin/keryx"]
-        let runner = Self.shell(env: ["PATH": "/a"], keryx: "/Users/x/other/.venv/bin/keryx")
+        let runner = Self.shell(env: ["PATH": "/a:/Users/x/other/.venv/bin"])
         let locator = KeryxLocator(fileSystem: fs, runner: runner, home: Self.home)
 
         let location = try await locator.locate(preference: nil).get()
@@ -380,29 +388,20 @@ import KeryxPreview
         #expect(location.workingDirectory == "/")
     }
 
-    @Test func loginShellAliasIsNotAPath() async throws {
-        let runner = Self.shell(env: ["PATH": "/a"], keryx: "alias keryx='uv run keryx'")
-        let locator = KeryxLocator(fileSystem: FakeFileSystem(), runner: runner, home: Self.home)
-        #expect(await locator.locate(preference: nil).failure != nil)
-    }
-
     @Test func loginShellNoiseBeforeEnvIsIgnored() async throws {
-        let runner = FakeRunner { request in
-            if request.arguments.last == LoginShell.script {
-                // A banner with no newline before the marker cannot run into the first name.
-                return .init(exitCode: 0, stdout: Self.envOutput(["PATH": "/p", "HOME": "/Users/x"],
-                                                                 before: "Welcome!\nPATH=/wrong"),
-                             stderr: Data())
-            }
-            return .init(exitCode: 0, stdout: Data("noise\n/u/bin/keryx\n".utf8), stderr: Data())
+        let runner = FakeRunner { _ in
+            // A banner with no newline before the marker cannot run into the first name.
+            .init(exitCode: 0, stdout: Self.envOutput(["PATH": "/p", "HOME": "/Users/x"],
+                                                      before: "Welcome!\nPATH=/wrong"),
+                  stderr: Data())
         }
         var fs = FakeFileSystem()
-        fs.executables = ["/u/bin/keryx"]
+        fs.executables = ["/p/keryx"]
         let locator = KeryxLocator(fileSystem: fs, runner: runner, home: Self.home)
 
         let location = try await locator.locate(preference: nil).get()
         #expect(location.environment["PATH"] == "/p")
-        #expect(location.executable == "/u/bin/keryx")
+        #expect(location.executable == "/p/keryx")
     }
 
     @Test func theEnvironmentIsReadOnlyAfterTheMarker() {
@@ -593,8 +592,8 @@ import KeryxPreview
 
     // MARK: - Sanitise
 
-    @Test func actorVariablesAreStripped() {
-        #expect(Sanitise.environment(["KERYX_ACTOR": "service", "JARVIS_ACTOR": "service", "PATH": "/bin"])
+    @Test func theActorVariableIsStripped() {
+        #expect(Sanitise.environment(["KERYX_ACTOR": "service", "PATH": "/bin"])
             == ["PATH": "/bin", "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"])
     }
 }

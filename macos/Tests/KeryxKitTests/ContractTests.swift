@@ -69,7 +69,7 @@ import KeryxPreview
     }
 
     static let commands: [Command] = [
-        .of("status --json", StatusReport.self, ["status.json", "status-migration.json"]),
+        .of("status --json", StatusReport.self, ["status.json"]),
         .of("doctor --json", DoctorReport.self, ["doctor.json"]),
         .of("tasks list --json", TaskList.self, ["tasks.json"]),
         .of("tasks show ID --json", TaskDetail.self, ["task-detail.json"]),
@@ -103,7 +103,6 @@ import KeryxPreview
         .of("phone tunnel --json", PhoneTunnel.self, ["phone-tunnel.json", "phone-tunnel-unset.json"]),
         .of("service --json", ServiceReport.self, ["service.json"]),
         .of("service install --json", ServiceResult.self, ["fixture:service-install.json"]),
-        .of("service uninstall --json", ServiceResult.self, ["fixture:service-uninstall.json"]),
         .of("service uninstall --voice-llm --json", ServiceResult.self, ["fixture:service-uninstall-voice-llm.json"]),
         .of("service stop --json", ServiceControlResult.self, ["fixture:service-stop.json"]),
         .of("service stop --all --json", ServiceControlResult.self, ["fixture:service-stop-all.json"]),
@@ -122,8 +121,6 @@ import KeryxPreview
         .of("setup profile --preview --json", ProfileResult.self, ["fixture:setup-profile-preview.json"]),
         .of("setup profile --apply --json", ProfileResult.self,
             ["fixture:setup-profile-apply.json", "fixture:setup-profile-refused.json"]),
-        .of("migrate --json", MigrationPlan.self,
-            ["migrate-plan.json", "migrate-plan-nothing.json", "migrate-plan-conflict.json"]),
         .of("setup project-context --describe --json", ProjectContextQuestion.self, ["project-context.json"]),
         .of("setup project-context --apply --json", ProjectContextResult.self,
             ["fixture:project-context-apply.json"]),
@@ -141,12 +138,11 @@ import KeryxPreview
         "integrations --json": ["integrations[].secrets[]"],
         "phone webhooks --json": ["current"],
         "tools --json": ["refused[]"],
-        // Questions without choices have none (null); the problems and the moves are empty
-        // whenever all is well, and `retire` is null when there is no `~/.jarvis`.
+        // Questions without choices have none (null); the problems are empty whenever all
+        // is well.
         "setup profile --json": ["questions[].choices[]"],
         "setup profile --preview --json": ["problems[]"],
         "setup profile --apply --json": ["problems[]"],
-        "migrate --json": ["moves[]", "retire", "conflicts[]"],
         "setup project-context --apply --json": ["problems[]"],
     ]
 
@@ -516,7 +512,6 @@ import KeryxPreview
         .of("auth login claude --json", SignedIn.self, [PreviewData.signInLines(.claude)], sometimes: ["done.stored"]),
         .of("auth login codex --json", SignedIn.self, [PreviewData.signInLines(.codex)], sometimes: ["open.code"]),
         .of("auth login google --json", SignedIn.self, [PreviewData.signInLines(.google)]),
-        .of("migrate --yes --json", MigrationDone.self, [PreviewData.migrateLines, PreviewData.migrateConflictLines]),
         .of("setup project-context --json", ProjectDraft.self,
             [PreviewData.projectDraftLines, PreviewData.projectDraftFailedLines]),
         .of("auth smoke NAME --json", AgentSmoked.self,

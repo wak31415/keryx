@@ -91,8 +91,6 @@ class Probes(server.Probes, Protocol):
     free_port: Callable[[int], int]
     pull: Callable[[Settings, str, pull.Report], int]
     remote_models: Callable[[Endpoint], Probe]
-    #: How many calls the running Keryx has live, or None when it is not answering.
-    live_calls: Callable[[Settings], int | None]
 
 
 # --- the owner's rule for a new install ------------------------------------------------------
@@ -643,7 +641,6 @@ class Machine(server.Machine):
     free_port: Callable[[int], int]
     pull: Callable[[Settings, str, pull.Report], int]
     remote_models: Callable[[Endpoint], Probe]
-    live_calls: Callable[[Settings], int | None]
 
 
 def machine() -> Machine:
@@ -655,8 +652,7 @@ def machine() -> Machine:
         return endpoints.probe(where, get=partial(httpx.get, trust_env=not where.is_loopback))
 
     return Machine(**{each.name: getattr(base, each.name) for each in fields(base)},
-                   free_port=servers.free_port, pull=pull.pull, remote_models=remote_models,
-                   live_calls=voice.live_calls)
+                   free_port=servers.free_port, pull=pull.pull, remote_models=remote_models)
 
 
 class Under:

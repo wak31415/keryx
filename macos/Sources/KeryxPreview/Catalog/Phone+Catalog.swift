@@ -91,9 +91,6 @@ extension ScreenCatalog {
             Entry("pin-sheet-environment-malformed", size: CGSize(width: 480, height: 230)) {
                 PinSheet(replaceConfirmed: false, first: "", second: "").environment(pinModel(pin(source: "environment", set: false)))
             },
-            Entry("pin-sheet-jarvis", size: small) {
-                PinSheet(replaceConfirmed: false, first: "", second: "").environment(pinModel(pin(source: "jarvis", set: true)))
-            },
             Entry("pin-sheet-differ", size: size) {
                 PinSheet(replaceConfirmed: false, first: "482915", second: "482916", submitted: true)
                     .environment(pinModel(PreviewData.pinNone))

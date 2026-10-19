@@ -11,11 +11,6 @@ public enum Quitting {
         public var suppressible = false
     }
 
-    /// Quitting while Jarvis's files move: refused, said why.
-    public static let migratingTitle = "Keryx Is Moving Its Files"
-    public static let migratingDetail = "Quit once the move has finished. Stopped part way, it would leave "
-        + "Keryx stopped and its files half moved."
-
     /// The question for what is under way — a model download, a voice setup, a model
     /// server start, a speech model download, the voice LLM changed or its server started,
     /// a sign-in, Keryx starting or stopping, any of
@@ -89,7 +84,7 @@ public enum Quitting {
             let alone = writing.count == 1
                 ? "It stops part way, and may leave the change half made."
                 : "They stop part way, and may leave their changes half made."
-            under.append((list(writing.map(\.clause), comma: false), alone,
+            under.append((Wording.list(writing.map(\.clause)), alone,
                           "a change cut short may be left half made"))
         }
         // What quitting does to calls, said after whatever else is under way.
@@ -107,8 +102,8 @@ public enum Quitting {
         guard under.count > 1 else {
             return Question(message: sentence(first.clause) + ". Quit anyway?", detail: detail(first.alone))
         }
-        let doing = list(under.map(\.clause), comma: false)
-        let again = list(under.map(\.again), comma: true)
+        let doing = Wording.list(under.map(\.clause))
+        let again = Wording.list(under.map(\.again), comma: true)
         return Question(message: sentence(doing) + ". Quit anyway?",
                         detail: detail((under.count == 2 ? "Both stop. " : "They all stop. ") + sentence(again) + "."))
     }
@@ -128,13 +123,6 @@ public enum Quitting {
 
     /// What the plain question adds: closing the window is how to keep answering.
     public static let closeInstead = "To keep answering, close the window instead."
-
-    /// "a and b", "a, b and c"; with `comma`, a comma before the "and" too, for clauses
-    /// long enough to want one.
-    private static func list(_ parts: [String], comma: Bool) -> String {
-        guard let last = parts.last, parts.count > 1 else { return parts.first ?? "" }
-        return parts.dropLast().joined(separator: ", ") + (comma ? ", and " : " and ") + last
-    }
 
     /// The first letter raised.
     private static func sentence(_ text: String) -> String {

@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let preferences = Preferences()
         self.preferences = preferences
         model = AppModel(
-            locator: KeryxLocator(runner: LoggingRunner()),
+            locator: KeryxLocator(runner: LoggingRunner(), memory: preferences),
             makeClient: { location in
                 // Quit's detached stop is recorded as it is spawned, so the next launch can
                 // wait for it if it is still going (`AppModel.previousStopFinished`).
@@ -158,17 +158,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let commitTurn: Duration = .milliseconds(150)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Moving Jarvis's files is finished before anything else: killed part way, it would
-        // leave the service stopped and the files half moved.
-        if model.migrationRun.isRunning {
-            NSApp.activate()
-            let alert = NSAlert()
-            alert.messageText = Quitting.migratingTitle
-            alert.informativeText = Quitting.migratingDetail
-            alert.addButton(withTitle: "OK")
-            alert.runModal()
-            return .terminateCancel
-        }
         // Read now: the current Apple event is this quit's only while it is being handled.
         let sessionEnding = AppLifecycle.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent)
         // ⌘Q never ends editing by itself, and SwiftUI sends no `onDisappear` as the app
@@ -230,6 +219,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let setup = model.voiceSetup
         // A write is a moment's work: killed part way it can leave a change half made.
         if !model.writes.isEmpty { _ = await model.writesFinish(within: Self.writeGrace) }
+        // A call counted from a status up to a poll old misses one that just began, and
+        // "Don't ask again" must never hang up on a caller: read it fresh.
+        if asking && stopsAnswering { await model.refresh(.status) }
         // Only what is still running asks; what is already stopping is just waited for.
         // A model server started by This Mac's Set Up… is part of setting the voice up.
         let server = model.modelServerRun.isRunning
@@ -278,7 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A voice LLM stopped part way puts back what it was replacing, with Cancel held
         // off — but only at Cmd+Q (`asking`): at session end there is no time to give it.
         if asking { _ = await model.voiceLLMRunsEnd(within: Self.voiceLLMPutBackBound) }
-        let survivors = await children.stopAll(within: ChildRegistry.stopBound + .seconds(3))
+        // At Cmd+Q a voice or model server start stopped part way is given its own grace to
+        // put back what it replaced, so it cannot reinstall a unit after `service stop` below.
+        let bound = asking ? children.longestStop : ChildRegistry.stopBound
+        let survivors = await children.stopAll(within: bound + .seconds(3))
         if let survivors, !survivors.isEmpty {
             Log.app.error("Quitting with \(survivors.count) process group(s) still running after SIGKILL: \(survivors.map(String.init).joined(separator: ", "), privacy: .public)")
         } else if survivors == nil {

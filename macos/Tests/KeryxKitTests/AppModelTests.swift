@@ -78,23 +78,6 @@ import KeryxPreview
         #expect(locator.askedWith.count == 1)
     }
 
-    @Test func statusMigrationMakesMenuStateNeedsMigration() async {
-        let client = StubClient { $0.status = .success(PreviewData.statusMigration) }
-        let model = makeModel(client: client)
-        await model.start()
-        defer { model.stop() }
-        #expect(model.menuState == .needsMigration)
-    }
-
-    @Test func aMigrationErrorAlsoNeedsMigration() async {
-        let client = StubClient { $0.status = .failure(.migrationRequired("run keryx migrate first")) }
-        let model = makeModel(client: client)
-        await model.start()
-        defer { model.stop() }
-        #expect(model.status.error == .migrationRequired("run keryx migrate first"))
-        #expect(model.menuState == .needsMigration)
-    }
-
     @Test func thePollLoopPolls() async {
         let client = StubClient()
         let model = makeModel(client: client, timing: Self.fast)
@@ -308,6 +291,19 @@ import KeryxPreview
         #expect(client.calls.suffix(2) == ["models pull qwen", "models list"])
     }
 
+    /// A Keryx not found at launch (installed later in Terminal, a slow login shell, a disk
+    /// not yet mounted at login) is looked for again by the poll, not left "not found".
+    @Test func aKeryxNotFoundAtLaunchIsLookedForAgainByThePoll() async {
+        let locator = StubLocator(.failure(LocateFailure(lookedAt: ["Nothing yet."])))
+        let model = makeModel(locator: locator, timing: Self.fast)
+        await model.start()
+        defer { model.stop() }
+        #expect(model.client == nil)
+        locator.answer(.success(.fixture))
+        #expect(await eventually(timeout: .seconds(30)) { model.status.value == PreviewData.status })
+        #expect(model.client != nil)
+    }
+
     // MARK: - Relocating
 
     @Test func relocateUsesTheNewPreferenceAndForgetsTheOldKeryx() async {
@@ -351,16 +347,18 @@ import KeryxPreview
     }
 
     @Test func previewClientOverrides() async throws {
+        var unreadable = PreviewData.status
+        unreadable.storage.ok = false
         let client = PreviewClient(
-            status: .success(PreviewData.statusMigration), tasks: .success([]),
+            status: .success(unreadable), tasks: .success([]),
             models: .failure(.timedOut(command: "keryx models list")))
-        #expect(try await client.status() == PreviewData.statusMigration)
+        #expect(try await client.status() == unreadable)
         #expect(try await client.tasks(includeInternal: false, limit: 10).isEmpty)
         await #expect(throws: KeryxError.timedOut(command: "keryx models list")) {
             try await client.models()
         }
         let model = AppModel.preview(client: client)
-        #expect(model.menuState == .needsMigration)
+        #expect(model.menuState == .attention(MenuState.unreadableSettings))
         #expect(model.models.error == .timedOut(command: "keryx models list"))
     }
 

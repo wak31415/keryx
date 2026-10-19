@@ -82,9 +82,8 @@ and never shown to you as such: the app says "Answering calls" and "Start Keryx"
   step is reachable and Keryx is not running it starts it. An agent already installed (the
   last Quit stopped it) is started again with `keryx service start --all --json`, which
   starts the model and voice servers Quit stopped too; otherwise `keryx service install
-  --json` installs the agents and starts them. Never before `keryx migrate` has run, never
-  while a step it waits for (the phone, the voice, the agents) is left, never beside a
-  `keryx serve` started by hand, never without a service manager, and never while a model
+  --json` installs the agents and starts them. Never while a step it waits for (the phone,
+  the voice, the agents) is left, never beside a `keryx serve` started by hand, never without a service manager, and never while a model
   server is being started or stopped (one `launchctl` at a time). A second request while a
   start is under way joins it. By itself it tries once a launch; until it has tried (the
   first `keryx status` could not be read at a login launch, say), the status poll looks
@@ -171,8 +170,8 @@ different settings from the service's, so the app looks in this order:
    `.venv/bin/keryx`, or else `uv run --project CHECKOUT --no-sync keryx`, never a plain
    `uv run`, which may sync the environment. `uv` is the plist's own, or the one in
    `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`.
-3. **The login shell**: the environment of a login `zsh`, then `command -v keryx` there,
-   then `~/.local/bin/keryx`.
+3. **The login shell**: the environment of a login `zsh`, then `keryx` on that environment's
+   `PATH`, then `~/.local/bin/keryx`.
 
 Each command runs in the checkout, because the CLI refuses to run while an old `.env` is in
 its working directory; with no checkout it runs in `/`, as launchd runs the service, and
@@ -201,9 +200,8 @@ directories, it reaches that sandbox and nothing else.
   doctor` says is still to set up, each with the button that mends it, and Set Up Keryx…,
   which opens the setup wizard; the approval calls switch and its history; and where the
   assistant's memory is.
-- **The setup wizard**: one frame at a time, from Welcome to You're Ready — moving Jarvis's
-  files when there are any, who the assistant works for and the PIN, where the voice runs
-  and who does the work, the phone line, then Checking, which finishes the downloads and
+- **The setup wizard**: one frame at a time, from Welcome to You're Ready — who the
+  assistant works for and the PIN, where the voice runs and who does the work, the phone line, then Checking, which finishes the downloads and
   sets Keryx answering calls. It opens by itself at launch only until setup has once been
   seen through (Welcome's "Don't show this again" turns that off), skipping what is set;
   from the menu it shows every frame prefilled. Its last frame offers what can wait: Google,
@@ -240,9 +238,8 @@ Refresh (⌘R) reads everything again.
   approval calls, which is `keryx approvals --disable`.
 - **A secret goes on stdin.** It reaches `keryx config set KEY --stdin`, never argv or a
   log, and the app never shows it again.
-- **It runs as the owner, never as the service.** It removes `KERYX_ACTOR` and
-  `JARVIS_ACTOR` from every command's environment, because the service may change less
-  than the owner at a terminal.
+- **It runs as the owner, never as the service.** It removes `KERYX_ACTOR` from every
+  command's environment, because the service may change less than the owner at a terminal.
 
 Commands are logged to the unified log (subsystem `dev.keryx.app`, category `commands`) as
 the subcommand, its verb and its flags from fixed lists, with every other word shown as
@@ -277,7 +274,6 @@ The app reads and changes Keryx through these commands:
   `keryx config unset`, `keryx config verify KEY --stdin --json`
 - `keryx setup mark STEP --json`
 - `keryx setup profile [--preview|--apply] --json` (the answers as one JSON object on stdin)
-- `keryx migrate --json`, and `keryx migrate --yes --json` (JSON lines)
 - `keryx setup project-context --describe --json`, `--explore|--folder PATH --json` (JSON
   lines), and `--apply --json` (what is kept, on stdin)
 - `keryx restart`

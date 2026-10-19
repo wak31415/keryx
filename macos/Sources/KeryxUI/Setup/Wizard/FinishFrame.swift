@@ -198,7 +198,6 @@ package struct FinishFrame: View {
             case "voice": "the voice"
             case "agents": "the agent"
             case "owner": "your details"
-            case "migrate": "the move"
             default: plan?.step(id).map { WizardWording.stepTitle($0).lowercased() } ?? id
             }
         }

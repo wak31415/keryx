@@ -2,24 +2,11 @@
   "ok": false,
   "checks": [
     {
-      "name": "storage",
-      "ok": true,
-      "detail": "the XDG directories",
-      "severity": "hard",
-      "section": "import",
-      "unset": false,
-      "unknown": false,
-      "hint": null,
-      "fix": null,
-      "state": "ok",
-      "title": "Storage"
-    },
-    {
       "name": "configuration",
       "ok": true,
       "detail": "saved",
       "severity": "soft",
-      "section": "import",
+      "section": "settings",
       "unset": false,
       "unknown": false,
       "hint": "/Users/you/.config/keryx/config.toml",

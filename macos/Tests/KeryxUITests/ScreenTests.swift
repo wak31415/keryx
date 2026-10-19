@@ -132,7 +132,7 @@ import KeryxPreview
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["overview-running", "overview-needs-setup", "overview-error", "overview-approvals-sheet",
                    "overview-approvals-off",
-                   "window-overview", "onboarding-locate", "onboarding-locate-details", "onboarding-migration"] {
+                   "window-overview", "onboarding-locate", "onboarding-locate-details"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -140,7 +140,5 @@ import KeryxPreview
     @Test func previewStatesRouteToTheirScreens() {
         let missing = AppModel.preview(location: .failure(LocateFailure(lookedAt: ["x"])))
         #expect(missing.menuState == .notFound)
-        let migrating = AppModel.preview(client: PreviewClient(status: .success(PreviewData.statusMigration)))
-        #expect(migrating.menuState == .needsMigration)
     }
 }

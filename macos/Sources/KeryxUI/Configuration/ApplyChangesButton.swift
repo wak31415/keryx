@@ -23,7 +23,7 @@ struct ApplyChangesButton: View {
                 }
                 Button("Apply Changes") { restart(force: false) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(restarting || model.status.value?.service.installed == false)
+                    .disabled(restarting || model.serviceChange != nil || model.status.value?.service.installed == false)
                     .help("Restarts Keryx so it loads your changes")
             }
             .confirmationDialog(liveCallsTitle, isPresented: Binding(

@@ -16,7 +16,7 @@ model, has its unit removed before the error is told: no unit is left restarting
 """
 
 from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -50,6 +50,9 @@ STEPS = ("runtime", "unit", "start", "check")
 NOT_READY = "Choose and download a model first."
 #: Said of a unit `start` removed rather than leave it restarting a server that fails.
 REMOVED = voice.REMOVED
+#: What `start` says, refusing, while a call is live on a voice that takes its words from it.
+LIVE_CALL = ("A call is going on, and starting the model server restarts it, which would cut "
+             "off the call's words: try again once the line is clear.")
 
 
 class InstallError(RuntimeError):
@@ -89,6 +92,8 @@ class Probes(Protocol):
     served: Callable[[str], tuple[bool, str | None]]
     models: Callable[[Endpoint], Probe]
     unit_installed: Callable[[str], bool]
+    #: How many calls the running Keryx has live, or None when it is not answering.
+    live_calls: Callable[[Settings], int | None]
 
 
 # --- llama.cpp -----------------------------------------------------------------------------
@@ -222,6 +227,8 @@ def start(
     names the chosen model. `save` (Ollama's only) stores values and says why it could not.
     """
     platform = platform or voice.PLATFORM
+    if busy(settings, probes, report):
+        return FAILED
     if runtime == OLLAMA:
         return _start_ollama(settings, probes, report, save=save, root=root, platform=platform)
     if not settings.agent_server_model and on_ollama(settings):
@@ -239,24 +246,118 @@ def start(
         return REFUSED
     if not have_llama(settings, probes, report, platform=platform):
         return FAILED
+    served = switch(settings, probes, report, alias=alias,
+                    previous=serving_before(settings, probes, alias), save=save, root=root,
+                    platform=platform)
+    if served is None:
+        return FAILED
+    report.done(endpoint(settings).base_url, served)
+    return OK
+
+
+def busy(settings: Settings, probes: Probes, report: Report) -> bool:
+    """Whether a call is live on a voice here that shares this server, which loses its words
+    while it restarts: told to `report` (`voice.busy_with_calls`)."""
+    return settings.voice_llm == "shared" and voice.busy_with_calls(
+        settings, probes.live_calls, report, LIVE_CALL)
+
+
+def switch(
+    settings: Settings,
+    probes: Probes,
+    report: Report,
+    *,
+    alias: str,
+    previous: ModelEntry | None,
+    save: Callable[[dict[str, Any]], bool],
+    root: Path,
+    platform: str | None = None,
+) -> str | None:
+    """Serve `AGENT_SERVER_MODEL`, saved already, and check it is served as `alias`; the
+    model served, or None once the report has been told why not. `previous`
+    (`serving_before`, asked before the save) is put back on failure, started again and
+    said, and on a Cancel its settings and unit go back together, not waited for."""
     here = endpoint(settings)
+    told = _Held(report)
+    served: str | None = None
     # The unit guarded from its install to the check, with no moment between unguarded.
-    with _removed_if_stopped(probes.run_script, root=root, platform=platform):
-        if not serve_here(settings, report, run_script=probes.run_script,
+    try:
+        with _removed_if_stopped(probes.run_script, root=root, platform=platform):
+            if serve_here(settings, told, run_script=probes.run_script,
                           wait_for_server=probes.wait_for_server, root=root,
                           platform=platform):
-            return FAILED
-        with report.step("check", f"Asking the model server which model it serves, {alias}"):
-            _up, served = probes.served(here.base_url)
-    if served != alias:
+                with report.step("check",
+                                 f"Asking the model server which model it serves, {alias}"):
+                    _up, served = probes.served(here.base_url)
+    except BaseException:
+        if previous is not None:  # its settings and unit back together, not waited for
+            with suppress(Exception), voice.cancel_held_off():
+                if save(_values(previous)):
+                    voice.reinstall_unit("--llm", probes.run_script, root=root,
+                                         platform=platform)
+        raise
+    if told.held is None and served != alias:
         removed = remove_unit(probes.run_script, root=root, platform=platform)
         gone = "so its service was removed" if removed == REMOVED else (
             "and its service could not be removed")
-        report.error(f"The model server serves {served or 'no model it names'}, not {alias}, "
-                     f"{gone}.", detail=f"{here.base_url}; {removed}", log=log_path(settings))
-        return FAILED
-    report.done(here.base_url, served)
-    return OK
+        told.error(f"The model server serves {served or 'no model it names'}, not {alias}, "
+                   f"{gone}.", detail=f"{here.base_url}; {removed}", log=log_path(settings))
+    if told.held is None:
+        return served
+    message, detail, log = told.held
+    if previous is not None and save(_values(previous)):
+        try:
+            back = serve_here(
+                settings.model_copy(update={"agent_server_model": previous.key}),
+                _Held(report), run_script=probes.run_script,
+                wait_for_server=probes.wait_for_server, root=root, platform=platform)
+        except BaseException:  # the settings point at it again: its unit stays
+            with suppress(Exception):
+                voice.reinstall_unit("--llm", probes.run_script, root=root,
+                                     platform=platform)
+            raise
+        message += (f" The model it had, {previous.title}, "
+                    f"{'is running again' if back else 'did not come back either'}.")
+    report.error(message, detail=detail, log=log)
+    return None
+
+
+def serving_before(settings: Settings, probes: Probes, alias: str) -> ModelEntry | None:
+    """The catalog model the model server's unit serves now, on disk, when it is not `alias`:
+    the one a failed switch puts back. shortcut: a GGUF of the owner's own is known only by
+    the name it serves, so it is not put back; upgrade if switching from one is common."""
+    if not probes.unit_installed("llm"):
+        return None
+    _up, served = probes.served(endpoint(settings).base_url)
+    entry = catalog.by_key(served or "")
+    if entry is None or entry.key == alias or not download.is_downloaded(settings.cache_dir,
+                                                                          entry):
+        return None
+    return entry
+
+
+def _values(entry: ModelEntry) -> dict[str, Any]:
+    """What `keryx models use` changed, put back to `entry` (the port and harness stay)."""
+    return {"AGENT_SERVER_MODEL": entry.key, "LOCAL_AGENT_MODEL": entry.key}
+
+
+class _Held:
+    """A report whose error is held, so a model put back is told before the one ending."""
+
+    def __init__(self, report: Report) -> None:
+        self._report = report
+        self.held: tuple[str, str | None, Path | None] | None = None
+
+    def step(self, step: str, message: str, *,
+             detail: str | None = None) -> AbstractContextManager[None]:
+        return self._report.step(step, message, detail=detail)
+
+    def warn(self, message: str, *, detail: str | None = None) -> None:
+        self._report.warn(message, detail=detail)
+
+    def error(self, message: str, *, log: Path | None = None,
+              detail: str | None = None) -> None:
+        self.held = self.held or (message, detail, log)
 
 
 def _not_ready(settings: Settings) -> str | None:
@@ -371,6 +472,7 @@ class Machine:
     served: Callable[[str], tuple[bool, str | None]]
     models: Callable[[Endpoint], Probe]
     unit_installed: Callable[[str], bool]
+    live_calls: Callable[[Settings], int | None]
 
 
 def machine() -> Machine:
@@ -384,7 +486,7 @@ def machine() -> Machine:
             cache, machine, get=partial(runtimes.fetch, progress=progress)),
         run_script=voice.run_detached, wait_for_server=servers.wait_for, served=use.probe,
         models=partial(endpoints.probe, get=partial(httpx.get, trust_env=False)),
-        unit_installed=use.unit_installed,
+        unit_installed=use.unit_installed, live_calls=voice.live_calls,
     )
 
 

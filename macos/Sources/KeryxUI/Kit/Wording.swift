@@ -26,7 +26,6 @@ public enum Wording {
         switch state {
         case .locating: nil
         case .notFound: "not found"
-        case .needsMigration: "needs to move its files"
         case .stopped: "stopped"
         case .notInstalled: "not installed"
         case .idle: "running"
@@ -88,11 +87,12 @@ public enum Wording {
         }.joined(separator: " ")
     }
 
-    /// "Voice, Coding Agents and Phone".
-    public static func list(_ items: [String]) -> String {
+    /// "Voice, Coding Agents and Phone"; with `comma`, a comma before the "and" too, for
+    /// clauses long enough to want one.
+    public static func list(_ items: [String], comma: Bool = false) -> String {
         guard let last = items.last else { return "" }
         guard items.count > 1 else { return last }
-        return items.dropLast().joined(separator: ", ") + " and " + last
+        return items.dropLast().joined(separator: ", ") + (comma ? ", and " : " and ") + last
     }
 
     /// `text` as a sentence: a capital first letter and a closing full stop.

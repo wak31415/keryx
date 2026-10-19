@@ -1,8 +1,8 @@
 import Foundation
 
-// The three setup sections the app walks without a terminal, through the wizard's own code
-// on the CLI side: "About you" (`keryx setup profile`), the move from Jarvis (`keryx
-// migrate`), and project context (`keryx setup project-context`).
+// The two setup sections the app walks without a terminal, through the wizard's own code
+// on the CLI side: "About you" (`keryx setup profile`) and project context (`keryx setup
+// project-context`).
 
 // MARK: - About you
 
@@ -123,103 +123,6 @@ public struct SetupProblem: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-// MARK: - Moving Jarvis's files
-
-/// `keryx migrate --json`: what moving Jarvis's files to Keryx's would do, touching nothing.
-/// Conflicts are in the document, never an error.
-public struct MigrationPlan: Codable, Sendable, Equatable {
-    /// Nothing to move, and no units left to put in place.
-    public var nothingToDo: Bool
-    /// Something to do, nothing in the way, and no call it would cut off.
-    public var ready: Bool
-    /// Each file or folder that moves. Not in the contract by path: it is empty on a Mac with
-    /// nothing to move.
-    public var moves: [MigrationMove]
-    /// The `.env` files whose settings are imported.
-    public var imports: [String]
-    /// `~/.jarvis`, renamed aside once everything has moved. Not in the contract by path,
-    /// since it is so often null.
-    public var retire: MigrationRetire?
-    /// What stands in the way, each in a sentence. Not in the contract by path, as `moves`.
-    public var conflicts: [MigrationConflict]
-    public var service: MigrationService
-    /// Calls going on now; `nil` when no service is installed to ask.
-    public var liveCalls: Int?
-    /// A migration before this one moved the files but did not put the service back in
-    /// place: the sentence that says so, else `nil`.
-    public var unitsPending: String?
-
-    /// The moves that move something (not a socket removed, nor a duplicate left behind).
-    public var moving: [MigrationMove] { moves.filter { $0.kind == "move" } }
-}
-
-public struct MigrationMove: Codable, Sendable, Equatable {
-    public var source: String
-    /// `nil` for a socket that is removed.
-    public var destination: String?
-    /// `move`, `remove` or `duplicate`.
-    public var kind: String
-}
-
-public struct MigrationRetire: Codable, Sendable, Equatable {
-    public var from: String
-    public var to: String
-}
-
-public struct MigrationConflict: Codable, Sendable, Equatable {
-    /// For a person.
-    public var message: String
-    /// The terminal's sentence, with paths: for Show Details.
-    public var detail: String
-}
-
-/// What the migration does to the background service.
-public struct MigrationService: Codable, Sendable, Equatable {
-    /// The unit stopped first, while the files move.
-    public var stops: String?
-    /// Jarvis's units, retired.
-    public var retires: [String]
-    /// Keryx's unit, installed or re-rendered.
-    public var installs: String?
-}
-
-/// `keryx migrate --yes --json`'s `done`.
-public struct MigrationDone: StreamDone {
-    /// What happened, in a sentence.
-    public var summary: String
-    /// There was nothing to move.
-    public var nothingToDo: Bool
-    /// The files moved but the background service is not in place again: migrating once
-    /// more finishes it.
-    public var unitsPending: Bool
-
-    public init(summary: String, nothingToDo: Bool, unitsPending: Bool) {
-        self.summary = summary
-        self.nothingToDo = nothingToDo
-        self.unitsPending = unitsPending
-    }
-
-    public init?(event: [String: Any]) {
-        guard let summary = event["summary"] as? String,
-              let nothing = Self.boolean(event["nothing_to_do"]),
-              let pending = Self.boolean(event["units_pending"]) else { return nil }
-        self.init(summary: summary, nothingToDo: nothing, unitsPending: pending)
-    }
-
-    /// A JSON boolean, never a number standing in for one.
-    static func boolean(_ value: Any?) -> Bool? {
-        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
-        return number.boolValue
-    }
-
-    public static let stoppedWithoutSaying = "Moving the files stopped without saying why."
-}
-
-public typealias MigrationEvent = StreamEvent<MigrationDone>
-/// `keryx migrate --yes --json`. Once its first step has come it is not to be stopped: the
-/// CLI holds its signals off until the files are moved, and a kill would leave it half done.
-public typealias MigrationStream = StoppableStream<MigrationEvent>
-
 // MARK: - Project context
 
 /// `keryx setup project-context --describe --json`: the question, and what is kept already.
@@ -311,8 +214,8 @@ public struct DraftProject: Sendable, Equatable, Identifiable {
 
     init?(object: [String: Any]) {
         guard let name = object["name"] as? String, let summary = object["summary"] as? String,
-              let known = MigrationDone.boolean(object["known"]),
-              let adds = MigrationDone.boolean(object["adds_project"]) else { return nil }
+              let known = jsonBoolean(object["known"]),
+              let adds = jsonBoolean(object["adds_project"]) else { return nil }
         self.init(name: name, path: object["path"] as? String, summary: summary, known: known, addsProject: adds)
     }
 }

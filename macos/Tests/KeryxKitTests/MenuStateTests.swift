@@ -32,19 +32,11 @@ import KeryxPreview
         Case(name: "not found", location: missing, status: nil, expected: .notFound),
         Case(name: "not found wins over a stale status", location: missing, status: status(),
              expected: .notFound),
-        Case(name: "migration, from the status", location: found,
-             status: status { $0.storage.migrationRequired = true; $0.restart.state = "failed" },
-             expected: .needsMigration),
-        Case(name: "migration, from the error", location: found, status: nil,
-             statusError: .migrationRequired("run keryx migrate"), expected: .needsMigration),
         Case(name: "settings unreadable, before anything read through them", location: found,
              status: status { $0.storage.ok = false; $0.storage.error = "config.toml: bad"
                  $0.service.installed = false; $0.service.active = false
                  $0.health.reachable = false; $0.restart.state = "failed" },
              expected: .attention("Keryx can't read its settings")),
-        Case(name: "migration wins over unreadable settings", location: found,
-             status: status { $0.storage.ok = false; $0.storage.migrationRequired = true },
-             expected: .needsMigration),
         Case(name: "restart failed", location: found,
              status: status { $0.restart.state = "failed"; $0.service.installed = false },
              expected: .attention("Last restart failed")),
@@ -85,7 +77,6 @@ import KeryxPreview
         #expect(MenuState.working(2).headline == "Keryx is running")
         #expect(MenuState.stopped.headline == "Keryx is stopped")
         #expect(MenuState.notInstalled.headline == "Keryx isn't running")
-        #expect(MenuState.needsMigration.headline == "Keryx needs to move its files")
         #expect(MenuState.notFound.headline == "Keryx isn't on this Mac")
         #expect(MenuState.locating.headline == "Looking for Keryx…")
         #expect(MenuState.attention("Last restart failed").headline == "Last restart failed")
@@ -96,7 +87,6 @@ import KeryxPreview
         #expect(MenuState.working(1).symbol == .plain)
         #expect(MenuState.locating.symbol == .plain)
         #expect(MenuState.attention("x").symbol == .dot)
-        #expect(MenuState.needsMigration.symbol == .dot)
         #expect(MenuState.stopped.symbol == .slashed)
         #expect(MenuState.notInstalled.symbol == .slashed)
         #expect(MenuState.notFound.symbol == .slashed)

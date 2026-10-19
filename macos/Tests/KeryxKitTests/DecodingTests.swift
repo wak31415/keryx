@@ -12,12 +12,6 @@ import KeryxPreview
         #expect(report.assistant.name == "Lyra")
     }
 
-    @Test func statusMigrationFixtureDecodes() throws {
-        let report = PreviewData.statusMigration
-        #expect(report.storage.migrationRequired == true)
-        #expect(report.tasks.ok == false)
-    }
-
     @Test func doctorFixtureDecodes() throws {
         let report = PreviewData.doctor
         #expect(report.checks.count >= 8)

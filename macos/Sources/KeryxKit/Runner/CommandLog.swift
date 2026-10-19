@@ -23,7 +23,7 @@ public enum CommandLog {
         "auth": ["login", "logout", "smoke"],
         "integrations": [],
         "plugins": ["list", "install", "remove", "set", "hosts"],
-        "tools": [], "migrate": [],
+        "tools": [],
     ]
 
     /// The words a subcommand and verb may be followed by (`keryx voice use here`): fixed

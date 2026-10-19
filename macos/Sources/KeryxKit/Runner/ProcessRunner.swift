@@ -298,7 +298,7 @@ final class Child: @unchecked Sendable {
     static let pollEvery: Duration = .milliseconds(20)
 
     let pid: pid_t
-    private let grace: Duration
+    let grace: Duration
     /// Lists the child until its group is closed (`release`, or the end of a stop).
     private weak var registry: ChildRegistry?
     private let lock = NSLock()
@@ -1005,6 +1005,13 @@ public final class ChildRegistry: @unchecked Sendable {
 
     /// How many groups are listed now.
     public var count: Int { lock.withLock { children.count } }
+
+    /// `stopBound` for the listed child given the longest grace (one putting back what it
+    /// replaced, `CLIClient.putBackGrace`), so a stop bounded by it cuts none of them short.
+    public var longestStop: Duration {
+        let grace = lock.withLock { children.values.map(\.grace).max() } ?? ProcessRunner.defaultGrace
+        return max(grace, ProcessRunner.defaultGrace) + Child.killWait + .milliseconds(500)
+    }
 
     func add(_ child: Child) {
         lock.withLock { children[ObjectIdentifier(child)] = child }

@@ -66,6 +66,7 @@ package struct PhoneLineFrame: View {
             if leaving { ProgressView().controlSize(.small) }
             Button("Back") { wizard.back() }
                 .keyboardShortcut(.cancelAction)
+                .disabled(leaving)
             Button("Continue") { proceed(steps) }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -382,13 +383,14 @@ package struct PhoneLineFrame: View {
     private func proceed(_ steps: PhoneSteps) {
         leaving = true
         failure = nil
+        let from = wizard.path
         Task {
             defer { leaving = false }
             if let error = await WizardWrite.apply(steps.writes(pickedNumber: picked, typedHost: typedHost), with: model) {
                 failure = error
                 return
             }
-            await wizard.moveOn(model)
+            await wizard.moveOn(model, from: from)
         }
     }
 
@@ -397,13 +399,14 @@ package struct PhoneLineFrame: View {
     private func setUpLater(_ facts: WizardFacts) {
         leaving = true
         failure = nil
+        let from = wizard.path
         Task {
             defer { leaving = false }
             if let error = await WizardWrite.apply(PhoneSteps.later(facts), with: model) {
                 failure = error
                 return
             }
-            await wizard.moveOn(model)
+            await wizard.moveOn(model, from: from)
         }
     }
 }

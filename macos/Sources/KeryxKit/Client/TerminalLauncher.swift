@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Runs a TTY-only `keryx` command (`setup`, `migrate`, `auth login`) in Terminal: a
+/// Runs a TTY-only `keryx` command (`setup`, `auth login`) in Terminal: a
 /// `.command` file that sets up what the service would see and `exec`s the command, opened
 /// with `NSWorkspace`. No AppleScript — no Automation prompt, and nothing interpolated into
 /// script text that is not single-quoted. No secret is ever written into it: only the
@@ -53,7 +53,7 @@ public enum TerminalLauncher {
             // Delete the file first: it has done its job once the shell has read it.
             #"rm -f -- "$0""#,
             // The owner at a terminal, never the service.
-            "unset KERYX_ACTOR JARVIS_ACTOR",
+            "unset KERYX_ACTOR",
         ]
         for name in exported {
             if let value = location.environment[name] {

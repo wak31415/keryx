@@ -4,8 +4,6 @@ import KeryxKit
 /// A frame of the setup wizard, in the order it walks them.
 package enum WizardFrame: String, CaseIterable, Hashable, Sendable {
     case welcome
-    /// Move Your Files: only while Jarvis's files are still to move.
-    case migrate
     /// Your name, your phones and your PIN.
     case aboutYou
     case models
@@ -39,25 +37,16 @@ package struct WizardFacts: Equatable, Sendable {
         let text = ConfigWording.editText(row(key)?.value).trimmingCharacters(in: .whitespaces)
         return text.isEmpty ? nil : text
     }
-
-    /// The step `id` is still to do, as the plan has it now.
-    package func needs(_ id: String) -> Bool {
-        guard let step = plan?.step(id) else { return false }
-        return step.kind != .done
-    }
 }
 
 /// The wizard's sequence, as rules: which frames a run shows, in what order, where it goes
 /// on Continue, and how far along the dot strip is. It decides nothing the plan decides.
 package enum WizardFlow {
-    /// Whether `frame` is shown, now. First-run skips what is done; review shows every frame
-    /// but the migration, which is only ever there while files are still to move.
+    /// Whether `frame` is shown, now. First-run skips what is done; review shows every frame.
     package static func shows(_ frame: WizardFrame, mode: SetupWizardMode, facts: WizardFacts) -> Bool {
         switch frame {
         case .welcome, .finish:
             return true
-        case .migrate:
-            return facts.needs("migrate")
         case .aboutYou, .models, .phone:
             guard mode == .firstRun else { return true }
             return !steps(of: frame).allSatisfy(facts.done)
@@ -68,7 +57,6 @@ package enum WizardFlow {
     package static func steps(of frame: WizardFrame) -> [String] {
         switch frame {
         case .welcome, .finish: []
-        case .migrate: ["migrate"]
         case .aboutYou: ["owner", "pin"]
         case .models: ["voice", "agents"]
         case .phone: ["phone"]
@@ -90,7 +78,7 @@ package enum WizardFlow {
     /// The questions this run asks: the frames it shows but Welcome and the last, for
     /// Welcome's "Three short steps".
     package static func questions(mode: SetupWizardMode, facts: WizardFacts) -> Int {
-        upcoming(after: .welcome, mode: mode, facts: facts).filter { $0 != .finish && $0 != .migrate }.count
+        upcoming(after: .welcome, mode: mode, facts: facts).filter { $0 != .finish }.count
     }
 
     /// Where the dot strip is: the frame shown (1-based) of all this run will show — the
@@ -105,7 +93,7 @@ package enum WizardFlow {
     /// already done or walked.
     package static func resuming(mode: SetupWizardMode, facts: WizardFacts) -> Bool {
         guard mode == .firstRun, let plan = facts.plan, !plan.ready else { return false }
-        return plan.steps.contains { $0.required && $0.id != "migrate" && ($0.kind == .done || $0.walked) }
+        return plan.steps.contains { $0.required && ($0.kind == .done || $0.walked) }
     }
 }
 
@@ -599,7 +587,7 @@ package enum ModelsRules {
 // MARK: - Checking
 
 /// One row of the Checking frame: the four a first call needs, and any other step the plan
-/// still holds open (the owner, the PIN, a migration, the local models), so nothing it
+/// still holds open (the owner, the PIN, the local models), so nothing it
 /// waits for is ever off the list.
 package enum CheckRow: Hashable, Identifiable, Sendable {
     case voice, work, phone, service
@@ -628,7 +616,6 @@ package enum CheckRow: Hashable, Identifiable, Sendable {
         case "voice", "agents", "local": .models
         case "phone": .phone
         case "owner", "pin": .aboutYou
-        case "migrate": .migrate
         default: nil
         }
     }

@@ -217,7 +217,7 @@ package struct AboutYouFrame: View {
         }
     }
 
-    /// A PIN that works, one Keryx was started with, or one still with Jarvis's files.
+    /// A PIN that works, or one Keryx was started with.
     @ViewBuilder private func pinState(_ status: PinStatus, kind: PinWording.Kind, assistant who: String) -> some View {
         switch kind {
         case .set:
@@ -326,13 +326,14 @@ package struct AboutYouFrame: View {
                                 stepDone: facts.done("pin"))
         saving = true
         failure = nil
+        let from = wizard.path
         Task {
             defer { saving = false }
             switch await AboutYouSave.run(answers.writes(from: facts), pin: pin, digits: first, status: status,
                                           model: model) {
             case .saved:
                 forgetDigits()
-                await wizard.moveOn(model)
+                await wizard.moveOn(model, from: from)
             case let .failed(error):
                 failure = error
             case let .digits(problem):

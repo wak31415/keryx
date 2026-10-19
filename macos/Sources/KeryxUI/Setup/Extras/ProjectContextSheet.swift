@@ -94,7 +94,7 @@ package struct ProjectContextSheet: View {
             .labelsHidden()
             if choice == "folders" {
                 ForEach(folders, id: \.self) { folder in
-                    LabeledContent(WizardPaths.short(folder)) {
+                    LabeledContent((folder as NSString).abbreviatingWithTildeInPath) {
                         Button("Remove") { folders.removeAll { $0 == folder } }
                     }
                 }

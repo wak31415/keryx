@@ -16,7 +16,7 @@ a broken promise to the app's decoder — and this module is the only place it i
   model server started or a model chosen, the voice here or its speech models downloaded,
   the voice's own LLM brought up (`voice:llm`: its model chosen and downloaded, its server
   started — `keryx voice llm here MODEL`, `keryx models start --voice-llm`), the Twilio
-  account, its webhooks, the tunnel, and the migration from Jarvis.
+  account, its webhooks, and the tunnel.
 """
 
 from keryx.config import env_var_name, field_for
@@ -27,7 +27,7 @@ SIGNINS = ("claude", "codex", "google")
 #: The ids that take no argument.
 ACTIONS = frozenset({
     "pin", "service:install", "service:start", "models:start", "models:choose", "voice:here",
-    "voice:download", "voice:llm", "phone:account", "phone:webhooks", "phone:tunnel", "migrate",
+    "voice:download", "voice:llm", "phone:account", "phone:webhooks", "phone:tunnel",
 })
 #: The ids that take an argument, `signin:` aside (its arguments are `SIGNINS`).
 PREFIXES = ("secret:", "setting:", "plugin:", "integration:")

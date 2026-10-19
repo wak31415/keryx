@@ -4,9 +4,9 @@ import Testing
 import KeryxTestSupport
 import KeryxPreview
 
-/// "About you", the move from Jarvis and project context, as `CLIClient` runs them (the
-/// command line, the one JSON object on stdin, which exits are answers) and as `AppModel`
-/// holds them (one run at a time, the migration not stopped once it has begun).
+/// "About you" and project context, as `CLIClient` runs them (the command line, the one
+/// JSON object on stdin, which exits are answers) and as `AppModel` holds them (one run at
+/// a time).
 @MainActor @Suite struct SetupSectionsTests {
     typealias Client = SetupClientTests
 
@@ -53,64 +53,6 @@ import KeryxPreview
         await #expect(throws: KeryxError.self) {
             _ = try await CLIClient(location: .fixture, runner: fake).applyProfile(ProfileAnswers())
         }
-    }
-
-    // MARK: - The move from Jarvis
-
-    @Test func theMigrationPlanTouchesNothing() async throws {
-        let (client, fake) = Client.client(PreviewData.data("migrate-plan.json"))
-        let plan = try await client.migrationPlan()
-        #expect(Client.words(fake.requests.last) == ["migrate", "--json"])
-        #expect(plan.ready && !plan.nothingToDo)
-        #expect(plan.moving.count == 9, "the socket is removed, not moved")
-        #expect(plan.service.stops == "dev.jarvis.agent")
-        #expect(PreviewData.migrationPlanConflict.conflicts.first?.message.hasPrefix("A file from before") == true)
-        #expect(PreviewData.migrationPlanNothing.nothingToDo && PreviewData.migrationPlanNothing.retire == nil)
-    }
-
-    @Test func theMigrationStreamsItsSteps() async throws {
-        let fake = FakeRunner()
-        fake.lineResponder = { _ in PreviewData.migrateLines }
-        var events: [MigrationEvent] = []
-        for try await event in CLIClient(location: .fixture, runner: fake).migrate() { events.append(event) }
-        #expect(Client.words(fake.requests.last) == ["migrate", "--yes", "--json"])
-        #expect(fake.requests.last?.timeout == nil)
-        #expect(events.first == .step(step: "move", message: "Moving Keryx's files."))
-        #expect(events.last == .done(MigrationDone(summary: "Keryx's files were moved.", nothingToDo: false,
-                                                   unitsPending: false)))
-    }
-
-    @Test func theMigrationCannotBeStoppedOnceAStepHasCome() async throws {
-        let run = ManualRun<MigrationDone>()
-        let client = StubClient { $0.migrate = { run.stream() } }
-        let model = AppModel.stubbed(client)
-        #expect(model.migrate())
-        #expect(!model.migrate(), "one at a time")
-        #expect(model.canCancelMigration, "nothing has moved yet")
-
-        run.send(.step(step: "stop", message: "Stopping the background service."))
-        #expect(await eventually { model.migrationRun.lastStep == "stop" })
-        #expect(!model.canCancelMigration)
-        model.cancelMigration()
-        model.cancelRuns()
-        #expect(run.stopRequests == 0, "neither Cancel nor quitting stops it now")
-
-        run.send(.done(MigrationDone(summary: "Keryx's files were moved.", nothingToDo: false, unitsPending: false)))
-        run.finish()
-        #expect(await eventually { model.migrationRun.result != nil })
-        #expect(await eventually { client.calls.contains("setup plan") }, "everything is read again")
-    }
-
-    @Test func aMigrationNotYetStartedMayBeStopped() async throws {
-        let run = ManualRun<MigrationDone>()
-        let model = AppModel.stubbed(StubClient { $0.migrate = { run.stream() } })
-        model.migrate()
-        model.cancelMigration()
-        #expect(run.stopRequests == 1)
-        #expect(model.migrationRun.phase == .cancelling)
-        run.send(.cancelled)
-        run.finish()
-        #expect(await eventually { model.migrationRun.phase == nil })
     }
 
     // MARK: - Project context
@@ -310,8 +252,6 @@ import KeryxPreview
     // MARK: - The log
 
     @Test func theLogNamesTheVerbsAndFlagsNeverAFolder() {
-        #expect(CommandLog.describe(executable: "/x/keryx", arguments: ["migrate", "--yes", "--json"])
-            == "keryx migrate --yes --json")
         #expect(CommandLog.describe(executable: "/x/keryx", arguments: ["setup", "profile", "--apply", "--json"])
             == "keryx setup profile --apply --json")
         #expect(CommandLog.describe(executable: "/x/keryx",

@@ -5,7 +5,6 @@ import os
 import re
 import shlex
 import sys
-from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -290,33 +289,6 @@ def config_path(
     ]
     for name, path in rows:
         typer.echo(f"{name:<12} {path}")
-
-
-@config_app.command("import-env")
-def config_import_env(
-    path: Annotated[
-        Path, typer.Argument(help="The legacy env file.", exists=True, dir_okay=False)
-    ] = Path(".env"),
-) -> None:
-    """Move a legacy .env (and .secrets/client_secret.json) into the store, then rename it."""
-    _owner_only("import settings")
-    try:
-        report = ConfigStore().import_env(path)
-    except ConfigError as error:
-        typer.echo(str(error), err=True)
-        raise typer.Exit(1) from None
-    typer.echo(f"imported: {', '.join(report.imported) or 'nothing'}")
-    if report.defaults:
-        typer.echo(f"left at their defaults: {', '.join(report.defaults)}")
-    if report.kept:
-        typer.echo(f"already set in the store, kept as they were: {', '.join(report.kept)}")
-    if report.pin:
-        typer.echo(f"PIN: {report.pin}")
-    if report.client_file:
-        typer.echo(f"Google client file: {report.client_file}")
-    if report.unknown:
-        typer.echo(f"not settings, not imported: {', '.join(report.unknown)}")
-    typer.echo(f"{path} is now {report.renamed_to}; delete it once Keryx runs from the store.")
 
 
 @config_app.command("lock")

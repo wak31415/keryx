@@ -33,7 +33,7 @@ FAKE = StatusProbes(
 #: The Addendum's table, written out here rather than read from the module, so the
 #: contract the Swift decoder depends on is pinned by the test and not by the code.
 FAILED_DEFAULTS = {
-    "storage": {"migration_required": False},
+    "storage": {},
     "service": {"manager": None, "unit": None, "installed": False, "active": False},
     "health": {"reachable": False, "live_sessions": None},
     "version": {"running": None, "checkout": None},
@@ -51,17 +51,6 @@ PARTS = tuple(FAILED_DEFAULTS)
 
 def boom(*args, **kwargs):
     raise OSError("boom")
-
-
-@pytest.fixture
-def settings_with_old_jarvis_dir(settings, tmp_path):
-    """An install from before the rename: Jarvis's data directory still holds a file."""
-    old = tmp_path / "home" / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-    assert settings.storage_refusal()
-    return settings
-
 
 def seed(settings: Settings, *tasks: Task) -> None:
     settings.ensure_dirs()
@@ -87,7 +76,7 @@ def test_a_healthy_machine_reads_as_the_contract_says(settings):
 
     assert report["schema"] == 1
     assert list(report) == ["schema", *PARTS]
-    assert report["storage"] == {"ok": True, "error": None, "migration_required": False}
+    assert report["storage"] == {"ok": True, "error": None}
     assert report["service"] == {
         "ok": True, "error": None, "manager": "launchd", "unit": "dev.keryx.agent",
         "installed": True, "active": True,
@@ -149,17 +138,6 @@ def test_a_part_computes_only_keys_its_defaults_have(monkeypatch, settings):
     # Every branch that finds something was taken, so no part passed by finding nothing.
     assert [name for name, keys in found.items() if not keys] == ["storage"]
 
-
-def test_a_part_that_finds_a_failure_adds_only_ok_and_error(
-    monkeypatch, settings_with_old_jarvis_dir
-):
-    found = computed_parts(monkeypatch, settings_with_old_jarvis_dir, FAKE)
-
-    for name in ("storage", "tasks"):
-        assert found[name]["ok"] is False, name
-        assert set(found[name]) <= {"ok", "error", *status.DEFAULTS[name]}, name
-
-
 def test_the_paths_are_where_keryx_keeps_things(settings):
     report = build_status(settings, probes=FAKE)
 
@@ -183,30 +161,8 @@ def test_a_broken_config_file_is_a_storage_error_not_a_refusal(settings):
         settings, probes=FAKE, config_problems={"config_file": "config.toml: bad TOML"}
     )
 
-    assert report["storage"] == {
-        "ok": False, "error": "config.toml: bad TOML", "migration_required": False,
-    }
+    assert report["storage"] == {"ok": False, "error": "config.toml: bad TOML"}
     assert report["tasks"]["ok"] is True
-
-
-def test_migration_needed_skips_the_database(settings_with_old_jarvis_dir):
-    report = build_status(settings_with_old_jarvis_dir, probes=FAKE)
-
-    assert report["storage"]["migration_required"] is True
-    assert report["storage"]["ok"] is False
-    assert "keryx migrate" in report["storage"]["error"]
-    assert report["tasks"] == {
-        "ok": False, "error": "needs keryx migrate", "running": 0, "queued": 0, "unreported": 0,
-    }
-    assert not (settings_with_old_jarvis_dir.data_dir / "tasks.db").exists()
-
-
-def test_migration_needed_still_reports_everything_else(settings_with_old_jarvis_dir):
-    report = build_status(settings_with_old_jarvis_dir, probes=FAKE)
-
-    assert report["service"]["ok"] is True
-    assert report["assistant"]["name"] == "Lyra"
-
 
 # --- service -------------------------------------------------------------------------------
 
@@ -537,12 +493,14 @@ def test_the_text_says_nothing_is_answering_and_the_switch_is_off(settings):
     assert "off" in lines[4]
 
 
-def test_the_text_adds_the_migration_line_when_there_is_one(settings_with_old_jarvis_dir):
-    lines = format_status(build_status(settings_with_old_jarvis_dir, probes=FAKE))
+def test_the_text_adds_the_storage_line_when_there_is_one(settings):
+    report = build_status(
+        settings, probes=FAKE, config_problems={"config_file": "config.toml: bad TOML"}
+    )
+    lines = format_status(report)
 
     assert len(lines) == 6
-    assert lines[3].split()[1:] == ["unknown", "(needs", "keryx", "migrate)"]
-    assert lines[5].startswith("storage") and "keryx migrate" in lines[5]
+    assert lines[5].startswith("storage") and "bad TOML" in lines[5]
 
 
 def test_the_text_of_a_failed_part_is_unknown_with_why(settings):

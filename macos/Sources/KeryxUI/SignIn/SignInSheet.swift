@@ -164,16 +164,7 @@ public struct SignInSheet: View {
             }
         case let .failed(failure):
             Section {
-                Label {
-                    Text(SignInWording.failure(failure.message))
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                }
-                if let detail = failure.detail {
-                    DetailsDisclosure(detail)
-                }
+                ErrorText(StreamFailure(SignInWording.failure(failure.message), detail: failure.detail))
                 if isGoogle, GoogleClient.isMissing(failure.message) || clientFile != nil {
                     clientFileRow(required: true)
                 }

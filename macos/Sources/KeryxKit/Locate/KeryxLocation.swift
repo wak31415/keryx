@@ -14,7 +14,7 @@ public struct KeryxLocation: Sendable, Equatable {
     public var prefixArguments: [String]
     /// Already passed through `Sanitise.environment`.
     public var environment: [String: String]
-    /// The checkout (the CLI's `storage_refusal` looks at the cwd), else `/`.
+    /// The checkout, else `/`: the CLI reads nothing from its working directory.
     public var workingDirectory: String
     public var source: Source
 
@@ -30,9 +30,7 @@ public struct KeryxLocation: Sendable, Equatable {
         self.source = source
     }
 
-    /// Where a `keryx` with no checkout runs: `/`, as launchd runs it. Never `HOME`: the
-    /// CLI refuses to run beside a `.env`, and an unrelated one there would read as a Keryx
-    /// waiting for `keryx migrate` — which would then import it.
+    /// Where a `keryx` with no checkout runs: `/`, as launchd runs it.
     public static let noCheckoutDirectory = "/"
 
     /// The folder a command runs in: the checkout's, else `noCheckoutDirectory` — whatever
@@ -56,13 +54,12 @@ public protocol Locating: Sendable {
 }
 
 /// The environment every `keryx` the app runs gets. The app is the owner at a terminal and
-/// never the service, so neither actor variable survives (a `KERYX_ACTOR=service` would
-/// bind the owner to what the service may change); and the output is plain, wide text.
+/// never the service, so `KERYX_ACTOR` does not survive (`service` would bind the owner to
+/// what the service may change); and the output is plain, wide text.
 public enum Sanitise {
     public static func environment(_ env: [String: String]) -> [String: String] {
         var result = env
         result.removeValue(forKey: "KERYX_ACTOR")
-        result.removeValue(forKey: "JARVIS_ACTOR")
         result["NO_COLOR"] = "1"
         result["TERM"] = "dumb"
         result["COLUMNS"] = "200"

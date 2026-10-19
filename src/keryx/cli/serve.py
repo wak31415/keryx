@@ -17,7 +17,7 @@ from keryx.app import AppState, build_app_state, shutdown_app_state
 from keryx.cli.apps import app
 from keryx.cli.common import LOG_FORMAT, _configure
 from keryx.config import Settings, secure_dir
-from keryx.config.permissions import ACTOR_ENVS, SERVICE
+from keryx.config.permissions import ACTOR_ENV, SERVICE
 from keryx.config.store import ConfigStore
 from keryx.continuity.retention import prune
 from keryx.events import EventBus
@@ -95,9 +95,6 @@ def serve(
     if refusal := settings.voice_refusal():
         typer.echo(f"keryx cannot start: {refusal}", err=True)
         raise typer.Exit(2)
-    if refusal := settings.storage_refusal():
-        typer.echo(f"keryx cannot start: {refusal}", err=True)
-        raise typer.Exit(2)
     _add_file_logging(settings)
     if leftover := plugins.retired_in(ConfigStore()):
         # Ignored, never fatal: they are plugin settings now, and the plugin is off until
@@ -108,9 +105,8 @@ def serve(
             ", ".join(leftover),
         )
     # Everything this process starts — every subagent — is the service, not the owner, when
-    # it runs `keryx config set` (keryx.config.permissions), and under the old name too.
-    for name in ACTOR_ENVS:
-        os.environ[name] = SERVICE
+    # it runs `keryx config set` (keryx.config.permissions).
+    os.environ[ACTOR_ENV] = SERVICE
     asyncio.run(_serve(settings))
 
 

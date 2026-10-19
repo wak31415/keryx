@@ -23,7 +23,10 @@ def test_every_entry_is_one_file_with_a_checksum_and_a_unique_name():
     for entry in MODELS:
         assert entry.file.endswith(".gguf") and len(entry.sha256) == 64
         assert entry.memory_gb > entry.size / 1e9  # the cache needs room beside the weights
-        assert entry.url == f"https://huggingface.co/{entry.repo}/resolve/main/{entry.file}"
+        # Pinned to the commit its checksum was read at, never the moving `main`.
+        assert len(entry.revision) == 40 and int(entry.revision, 16) >= 0
+        assert entry.url == (f"https://huggingface.co/{entry.repo}/resolve/{entry.revision}/"
+                             f"{entry.file}")
 
 
 def test_largest_first_and_exactly_one_tested():

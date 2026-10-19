@@ -89,15 +89,13 @@ def test_version_prints_the_installed_package_version():
     assert result.output.strip() == f"keryx {importlib.metadata.version('keryx-voice')}"
 
 
-def test_the_old_command_says_what_happened_and_fails(capsys):
-    """A unit from before the rename must not start a service from the old directories."""
-    from keryx.cli import renamed
-
-    with pytest.raises(SystemExit) as exit_info:
-        renamed()
-
-    assert exit_info.value.code == 1
-    assert "Jarvis is now Keryx: run `keryx migrate`" in capsys.readouterr().err
+def test_there_is_no_migration_from_an_older_name():
+    """Keryx shipped under its own name: no `migrate` command, no `jarvis` script."""
+    assert runner.invoke(app, ["migrate", "--help"]).exit_code == 2
+    assert runner.invoke(app, ["config", "import-env", "--help"]).exit_code == 2
+    scripts = importlib.metadata.distribution("keryx-voice").entry_points.select(
+        group="console_scripts")
+    assert [script.name for script in scripts] == ["keryx"]
 
 
 def test_help_documents_version():
@@ -181,37 +179,21 @@ def test_serve_refuses_a_default_agent_whose_extra_is_not_installed(settings_stu
     assert "config" not in built
 
 
-def test_serve_refuses_until_the_old_files_are_migrated(settings_stub, monkeypatch):
-    """Started now it would find no tasks, no memory, and no PIN: an open enrolment door."""
+def test_files_under_the_old_name_hold_nothing_back(settings_stub, monkeypatch):
+    """Keryx never shipped as Jarvis: a `.env` here or a `~/.jarvis` is somebody else's."""
     built: dict = {}
     stub_uvicorn(monkeypatch, built)
     Path(".env").write_text("OPENAI_API_KEY=sk-old\n")
-
-    result = runner.invoke(app, ["serve"])
-
-    assert result.exit_code == 2, result.output
-    assert "keryx migrate" in result.output
-    assert "config" not in built
-    assert not (settings_stub.state_dir / "logs" / "keryx.log").exists()
-
-
-@pytest.mark.parametrize(
-    "command",
-    [["tasks", "list"], ["tasks", "show", "1"], ["tasks", "usage"], ["memory"],
-     ["forget", "--yes"], ["approvals"], ["restart", "--status"], ["auth", "status"]],
-)
-def test_what_reads_the_data_waits_for_the_migration_too(settings_stub, command):
-    """It would answer from an empty directory, and `tasks` would make a `tasks.db` there for
-    the migration to trip over."""
     legacy = Path.home() / ".jarvis"
     legacy.mkdir(parents=True)
     (legacy / "tasks.db").touch()
 
-    result = runner.invoke(app, command)
+    listed = runner.invoke(app, ["tasks", "list"])
+    served = runner.invoke(app, ["serve"])
 
-    assert result.exit_code == 2, result.output
-    assert "keryx migrate" in result.output
-    assert not (settings_stub.data_dir / "tasks.db").exists()
+    assert listed.exit_code == 0, listed.output
+    assert served.exit_code == 0, served.output
+    assert built.get("served")
 
 
 def stub_uvicorn(monkeypatch, built: dict) -> None:
@@ -1150,24 +1132,6 @@ def quiet_status_probes(monkeypatch):
         checkout_version=lambda settings: None,
     )
     monkeypatch.setattr(status, "default_probes", lambda: probes)
-
-
-def test_status_json_is_a_report_even_when_keryx_migrate_has_yet_to_run(
-    settings_stub, quiet_status_probes, tmp_path
-):
-    old = tmp_path / "home" / ".local" / "share" / "jarvis"
-    old.mkdir(parents=True)
-    (old / "memory.md").write_text("# Memory\n")
-
-    result = runner.invoke(app, ["status", "--json"])
-
-    assert result.exit_code == 0, result.output
-    document = json.loads(result.output)
-    assert document["schema"] == 1
-    assert document["storage"]["migration_required"] is True
-    assert document["tasks"]["error"] == "needs keryx migrate"
-    assert not (settings_stub.data_dir / TASK_DB_NAME).exists()
-
 
 def test_status_json_with_settings_that_will_not_load_is_still_a_document(
     monkeypatch, quiet_status_probes

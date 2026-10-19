@@ -169,7 +169,7 @@ async def test_a_voice_of_the_owners_own_still_hears_the_language_without_a_mode
 async def test_starting_a_session_never_logs_the_callers_number(
     make_session, phone, provider, caplog
 ):
-    """The start line names the caller; `~/.jarvis/logs/keryx.log` is not the place for one."""
+    """The start line names the caller; `STATE_DIR/logs/keryx.log` is not the place for one."""
     with caplog.at_level(logging.INFO, logger="keryx.session"):
         session = make_session(phone, provider)
         async with running(session):

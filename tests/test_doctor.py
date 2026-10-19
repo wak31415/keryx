@@ -114,32 +114,18 @@ def test_a_fully_configured_install_passes_every_check(healthy):
     assert failed == []
     assert has_hard_failure(checks) is False
 
-
-def test_files_left_in_the_old_home_are_a_migration_still_to_run(healthy):
-    legacy = Path.home() / ".jarvis"
-    legacy.mkdir(parents=True)
-    (legacy / "tasks.db").touch()
-
-    check = by_name(run_doctor_checks(healthy))["storage"]
-
-    assert (check.ok, check.severity, check.state) == (False, "hard", "missing")
-    assert "keryx migrate" in check.text and str(legacy) in check.text
-    assert check.section == "import"
-
-
-def test_a_env_in_the_working_directory_is_a_migration_still_to_run(healthy):
+def test_files_under_the_old_name_are_none_of_doctors_business(healthy, monkeypatch):
+    """Keryx never shipped as Jarvis: nothing is left over to move."""
+    (Path.home() / ".jarvis").mkdir(parents=True)
+    (Path.home() / ".jarvis" / "tasks.db").touch()
     Path(".env").write_text("OPENAI_VOICE=marin\n")
+    monkeypatch.setenv("JARVIS_HOME", "/somewhere")
 
-    check = by_name(run_doctor_checks(healthy))["storage"]
+    checks = run_doctor_checks(healthy)
 
-    assert check.ok is False and "keryx migrate" in check.text
-
-
-def test_nothing_legacy_is_fine(healthy):
-    checks = by_name(run_doctor_checks(healthy))
-
-    assert checks["storage"].ok is True
-    assert checks["configuration"].ok is True
+    assert not {"storage", "old .env"} & set(by_name(checks))
+    assert by_name(checks)["configuration"].ok is True
+    assert has_hard_failure(checks) is False
 
 
 def test_a_missing_openai_key_is_reported_not_raised(healthy, monkeypatch):
@@ -840,17 +826,6 @@ def test_a_protected_key_unlocked_by_hand_is_reported(healthy):
     assert (check.ok, check.severity) == (False, "soft")
     assert "PORT" in check.text
 
-
-def test_an_imported_env_left_behind_is_reported(healthy, tmp_path, monkeypatch):
-    monkeypatch.setitem(Settings.model_config, "env_file", str(tmp_path / ".env"))
-    (tmp_path / ".env.imported-2026-09-27").write_text("OPENAI_API_KEY=sk\n")
-
-    check = by_name(run_doctor_checks(healthy))["old .env"]
-
-    assert (check.ok, check.severity) == (False, "soft")
-    assert ".env.imported-2026-09-27" in check.text
-
-
 # --- the Twilio webhook -----------------------------------------------------------
 
 
@@ -974,14 +949,14 @@ def test_a_check_named_by_a_setting_takes_that_settings_title(healthy):
 
 
 def test_an_older_key_names_the_same_setting():
-    assert check_title("JARVIS_PIN") == check_title("KERYX_PIN") == "Phone PIN"
+    assert check_title("KERYX_PIN") == "Phone PIN"
     assert check_title("FAKE_AGENTS") == "Demo mode"
 
 
 @pytest.mark.parametrize(
     ("name", "title"),
     [
-        ("storage", "Storage"),
+        ("configuration", "Configuration"),
         ("coding agents", "Coding agents"),
         ("Twilio credentials", "Twilio credentials"),
         ("PIN", "PIN"),
@@ -1007,7 +982,6 @@ def test_a_plugin_check_takes_the_plugins_title():
         ("secret files private", "Secret files private"),
         ("outside git", "Settings outside Git"),
         ("config.toml", "Settings file"),
-        ("old .env", "Old .env file"),
     ],
 )
 def test_a_terse_check_name_reads_like_the_settings_titles(name, title):
@@ -1265,13 +1239,6 @@ def _google_signed_out(healthy):
         path.unlink()
     return run_doctor_checks(healthy.model_copy(update={"google_workspace_mcp": True}))
 
-
-def _jarvis_files(healthy):
-    (Path.home() / ".jarvis").mkdir(parents=True)
-    (Path.home() / ".jarvis" / "tasks.db").touch()
-    return run_doctor_checks(healthy)
-
-
 def _secret_in_config(healthy):
     from keryx.config.files import dump_toml, write_private
 
@@ -1286,7 +1253,6 @@ def _with(**update):
 
 #: Each problem the app has a button for, as (how to make it, the check, its fix).
 FIXED = [
-    (_jarvis_files, "storage", "migrate"),
     (_with(openai_api_key=None), "OPENAI_API_KEY", "secret:OPENAI_API_KEY"),
     (_with(openai_api_key=None, voice_base_url="http://127.0.0.1:8765/v1"), "OPENAI_API_KEY",
      "secret:OPENAI_API_KEY"),
@@ -1455,17 +1421,6 @@ def test_a_voice_server_that_will_not_open_a_session_never_shows_its_traceback(h
     assert (check.ok, check.detail) == (False, "127.0.0.1 did not open a Realtime session")
     assert check.hint == said and check.fix == "voice:here"
     assert endpoint_checks(elsewhere, failing)[-1].fix == "setting:VOICE_BASE_URL"
-
-
-def test_a_stray_jarvis_home_is_named_and_left_to_the_terminal(healthy, monkeypatch):
-    monkeypatch.setenv("JARVIS_HOME", "/somewhere")
-    monkeypatch.delenv("KERYX_HOME", raising=False)
-
-    check = by_name(run_doctor_checks(healthy))["storage"]
-
-    assert (check.ok, check.fix) == (False, None)
-    assert check.detail.startswith("JARVIS_HOME is set") and "rename it" in check.hint
-
 
 def test_a_config_toml_that_does_not_parse_is_mended_by_hand(healthy):
     store = ConfigStore()

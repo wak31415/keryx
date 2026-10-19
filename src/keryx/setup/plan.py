@@ -4,9 +4,8 @@ Assistant renders one at a time, and `keryx setup mark`, which records one as wa
 It decides nothing of its own. Each step's status is the wizard's (`section_statuses`, over
 the same doctor checks `keryx setup` reads), so the app and the terminal cannot disagree
 about what is left. Where a step is not one wizard section, it is cut from the same checks:
-`pin` is the owner section's PIN check, `owner` the rest of it, and `migrate` the wizard's
-`import`, present only while the storage refusal stands. `service` adds one check doctor
-does not make, whether the installed unit is running, because a first call needs it up.
+`pin` is the owner section's PIN check, and `owner` the rest of it. `service` adds one
+check doctor does not make, whether the installed unit is running, because a first call needs it up.
 
 The states, for the app's decoder:
 
@@ -34,9 +33,7 @@ put on `service`, so none is ever beside `ready`. A plan always answers: unreada
 `[setup] walked` is empty, and settings that will not load fail every step (`failed_plan`).
 
 `local` is required while the voice or the default agent runs on it, since the first call
-then cannot happen without it; otherwise optional. While `migrate` is present every other
-step waits for it, as the wizard does: whatever setup saved would land where the migration
-is about to move things.
+then cannot happen without it; otherwise optional.
 """
 
 import re
@@ -91,7 +88,6 @@ class Step:
 
 
 STEPS: tuple[Step, ...] = (
-    Step("migrate", "Migration", "import", required=True),
     Step("voice", "Voice", "voice", required=True, soft_missing_counts=False),
     Step("agents", "Coding agents", "agents", required=True, soft_missing_counts=False),
     Step("owner", "Owner", "owner", required=True, soft_missing_counts=False),
@@ -140,11 +136,7 @@ def build_plan(
     found = section_statuses(settings, store, checks, walked=walked)
     local = _Local(voice=settings.voice_mode != "openai",
                    agent=BACKENDS[settings.agent_backend].harness is not None)
-    wanted = [
-        (step, step.required or (step.id == "local" and local.needed))
-        for step in STEPS
-        if step.id != "migrate" or "import" in found
-    ]
+    wanted = [(step, step.required or (step.id == "local" and local.needed)) for step in STEPS]
     covered = {step.section for step, required in wanted if required}
     orphans = [c for c in checks if c.severity == "hard" and not c.ok and c.section not in covered]
     rows = []
@@ -160,7 +152,6 @@ def build_plan(
         counted = [c for c in own if _counts(step, c)] if required else own
         status = from_checks(counted) if required else found[step.section]
         rows.append((step, own, counted, required, status, _walked(step, walked)))
-    present = {step.id for step, *_ in rows}
     settled = {
         step.id
         for step, _own, _counted, required, status, was_walked in rows
@@ -172,7 +163,7 @@ def build_plan(
         for step, _own, _counted, _required, status, was_walked in rows
         if step.deferrable and was_walked and status != WIZARD_FAILED
     }
-    blocked_by = {step.id: _blockers(step, local, present) for step, *_ in rows}
+    blocked_by = {step.id: _blockers(step, local) for step, *_ in rows}
     done: dict[str, bool] = {}
 
     def is_done(key: str) -> bool:
@@ -275,12 +266,10 @@ def _mark_key(step: Step) -> str:
     return "pin" if step.id == "pin" else step.section
 
 
-def _blockers(step: Step, local: _Local, present: set[str]) -> list[str]:
+def _blockers(step: Step, local: _Local) -> list[str]:
     after = list(step.after)
     if (step.id == "voice" and local.voice) or (step.id == "agents" and local.agent):
         after.append("local")
-    if step.id != "migrate" and "migrate" in present:
-        after.insert(0, "migrate")
     return after
 
 
@@ -364,7 +353,6 @@ def failed_plan(problem: str) -> dict[str, Any]:
                         "fix": None}],
         }
         for step in STEPS
-        if step.id != "migrate"  # not knowable without the settings
     ]
     return {"schema": SCHEMA, "ready": False, "steps": steps}
 

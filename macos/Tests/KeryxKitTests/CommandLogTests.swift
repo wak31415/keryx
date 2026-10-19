@@ -133,7 +133,6 @@ import KeryxPreview
 
     @Test func anUnknownSubcommandOrVerbIsAValue() {
         Self.check(["restore", "--dry-run"], logs: "keryx …", hiding: ["restore", "--dry-run"])
-        Self.check(["migrate", "--dry-run"], logs: "keryx migrate …", hiding: ["--dry-run"])
         Self.check(["setup", "--mystery"], logs: "keryx setup …", hiding: ["--mystery"])
         Self.check(["config", "get", "PIN"], logs: "keryx config …", hiding: ["get", "PIN"])
         // A verb is only a verb second: a model named like one is still a value.

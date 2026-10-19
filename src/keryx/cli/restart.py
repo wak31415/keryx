@@ -180,7 +180,7 @@ def restart_watch() -> None:
     own "the restart never came back" into `keryx.log` would leave the next restart
     scanning that line back as a fault of Keryx's.
     """
-    settings = _configure_readonly(quiet=False, migrated=False)
+    settings = _configure_readonly(quiet=False)
     typer.echo(asyncio.run(watch(settings)))
 
 

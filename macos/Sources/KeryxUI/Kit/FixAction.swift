@@ -42,8 +42,6 @@ enum FixAction: Equatable, Sendable {
     case phoneWebhooks
     /// `phone:tunnel`: a tunnel installed, or its hostname set, on Phone.
     case phoneTunnel
-    /// `migrate`: Jarvis's files moved.
-    case migrate
 
     /// The ids that take no argument, as the CLI spells them (`fixes.ACTIONS`).
     static let screens: [String: FixAction] = [
@@ -51,7 +49,6 @@ enum FixAction: Equatable, Sendable {
         "models:choose": .chooseModel, "voice:here": .voiceHere, "voice:download": .voiceDownload,
         "voice:llm": .voiceLLM,
         "phone:account": .phoneAccount, "phone:webhooks": .phoneWebhooks, "phone:tunnel": .phoneTunnel,
-        "migrate": .migrate,
     ]
 
     /// `id` parsed; `nil` for null, or an id this build does not know.
@@ -141,8 +138,6 @@ enum FixAction: Equatable, Sendable {
                 return SetupAction(title: "How to Install…", effect: .openURL(page))
             }
             return open("Fix…", .settings(.phone))
-        case .migrate:
-            return open("Migrate…", .show(.overview))
         }
     }
 

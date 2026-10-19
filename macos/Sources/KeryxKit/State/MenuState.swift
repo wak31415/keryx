@@ -60,7 +60,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
 /// What the menu bar says about Keryx, in one word: the first thing worth knowing.
 public enum MenuState: Equatable, Sendable {
-    case locating, notFound, needsMigration, stopped, notInstalled, idle
+    case locating, notFound, stopped, notInstalled, idle
     /// This many tasks are running.
     case working(Int)
     /// Something to look at; the associated text says what.
@@ -73,7 +73,6 @@ public enum MenuState: Equatable, Sendable {
         switch self {
         case .locating: "Looking for Keryx…"
         case .notFound: "Keryx isn't on this Mac"
-        case .needsMigration: "Keryx needs to move its files"
         case .stopped: "Keryx is stopped"
         case .notInstalled: "Keryx isn't running"
         case .idle, .working: "Keryx is running"
@@ -84,7 +83,7 @@ public enum MenuState: Equatable, Sendable {
     public var symbol: MenuSymbol {
         switch self {
         case .locating, .idle, .working: .plain
-        case .needsMigration, .attention: .dot
+        case .attention: .dot
         case .notFound, .stopped, .notInstalled: .slashed
         }
     }
@@ -92,8 +91,8 @@ public enum MenuState: Equatable, Sendable {
 
 /// The menu's state from what the app knows, in order of what matters most.
 ///
-/// A status that has not loaded yet reads as still looking; one that failed (other than for
-/// a migration) is something to look at, titled by its error. A failure after a status did
+/// A status that has not loaded yet reads as still looking; one that failed is something to
+/// look at, titled by its error. A failure after a status did
 /// load keeps the status it had.
 public func menuState(location: Loadable<KeryxLocation>, status: StatusReport?,
                       statusError: KeryxError?) -> MenuState {
@@ -101,11 +100,9 @@ public func menuState(location: Loadable<KeryxLocation>, status: StatusReport?,
     guard location.value != nil else {
         return location.error == nil ? .locating : .notFound
     }
-    if case .migrationRequired = statusError { return .needsMigration }
     guard let status else {
         return statusError.map { .attention($0.title) } ?? .locating
     }
-    if status.storage.migrationRequired { return .needsMigration }
     // Without its settings nothing else the status says can be trusted: not installed,
     // stopped and idle are all read through them.
     if !status.storage.ok { return .attention(MenuState.unreadableSettings) }
