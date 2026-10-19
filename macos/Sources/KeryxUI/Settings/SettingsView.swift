@@ -5,9 +5,10 @@ import SwiftUI
 /// Advanced), and under it the chosen tab. Voice, Agents and Phone are drawn by views of
 /// their own (`VoiceView`, `AgentsView`, `PhoneView`); the rest are `keryx config list`'s rows for the tab, by group, with the
 /// advanced ones under a collapsed Advanced disclosure that remembers, tab by tab, whether
-/// it was opened. A search looks through every tab, the advanced settings too, and shows
-/// what it finds under the tabs' names; a setting Tools or Integrations owns is found as a
-/// link to that screen, its one editor. Changes go through the CLI (`AppModel.set`,
+/// it was opened. A search filters every tab, the advanced settings too, into one list under
+/// the tabs' and groups' names, each setting the row its tab has, to change there; a setting
+/// a tab's own view changes in context (Voice's way, the Twilio account), or that Tools or
+/// Integrations owns, is found as the way there. Changes go through the CLI (`AppModel.set`,
 /// `setSecret`, `unset`); once one lands, a banner at the top offers the restart that loads
 /// it. The tab shown is `AppModel.settingsTab`, so a request from another window can choose
 /// it.
@@ -41,8 +42,10 @@ public struct SettingsView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            ConfigTabBar(tabs: SettingsTab.allCases, selection: searching ? nil : tab, select: { choose($0) })
-            Divider()
+            if !searching {
+                ConfigTabBar(tabs: SettingsTab.allCases, selection: tab, select: { choose($0) })
+                Divider()
+            }
             if searching {
                 configured { rows in results(rows, titles: Wording.titles(rows)) }
             } else {
@@ -136,37 +139,27 @@ public struct SettingsView: View {
     // MARK: - A search
 
     @ViewBuilder private func results(_ rows: [ConfigRow], titles: [String: String]) -> some View {
-        let found = ConfigWording.results(rows, for: search)
-        let elsewhere = ConfigWording.screenResults(rows, for: search)
-        if found.isEmpty, elsewhere.isEmpty {
+        let sections = ConfigWording.searchSections(rows, for: search)
+        if sections.isEmpty {
             ContentUnavailableView.search(text: search)
                 .frame(maxHeight: .infinity)
         } else {
             Form {
-                // Every result is the way to its one editor, never a second one: a tab's own
-                // view decides what may be written (Voice's and Agents' Use buttons).
-                ForEach(found) { tab in
-                    ForEach([(false, tab.keyRows), (true, tab.advancedRows)], id: \.0) { advanced, rows in
-                        if !rows.isEmpty {
-                            Section(ConfigWording.resultTitle(tab, advanced: advanced)) {
-                                links(rows, link: "Show in \(tab.title) ›", titles: titles)
+                // Each setting as its tab has it, changed here; one a tab's own view or a
+                // screen changes in context is the way there.
+                ForEach(sections) { section in
+                    Section(section.title) {
+                        ForEach(section.rows) { row in
+                            if ConfigWording.editsInPlace(row) {
+                                ConfigRowView(row: row, titles: titles, error: initialErrors[row.key])
+                            } else {
+                                ScreenLinkRow(row: row, titles: titles) { model.request(Self.request(for: row)) }
                             }
                         }
                     }
                 }
-                ForEach(elsewhere) { result in
-                    Section(result.title) {
-                        links(result.rows, link: result.link, titles: titles)
-                    }
-                }
             }
             .formStyle(.grouped)
-        }
-    }
-
-    private func links(_ rows: [ConfigRow], link: String, titles: [String: String]) -> some View {
-        ForEach(rows) { row in
-            ScreenLinkRow(row: row, link: link, titles: titles) { model.request(Self.request(for: row)) }
         }
     }
 
@@ -316,18 +309,17 @@ private struct ScrollsToFocus: ViewModifier {
     }
 }
 
-/// A setting found by a search: its title and description, and in place of an editor the
-/// link to its one editor ("Show in Voice ›", "Change in Tools ›").
+/// A setting a search found that is changed in context: its title and description, and
+/// Show, which opens its tab, at it, or the screen that owns it.
 private struct ScreenLinkRow: View {
     let row: ConfigRow
-    let link: String
     let titles: [String: String]
     let open: () -> Void
 
     var body: some View {
         LabeledContent {
-            Button(link, action: open)
-                .buttonStyle(.link)
+            Button("Show", action: open)
+                .accessibilityLabel("Show \(row.shownTitle)")
         } label: {
             Text(row.shownTitle)
             if !row.description.isEmpty {

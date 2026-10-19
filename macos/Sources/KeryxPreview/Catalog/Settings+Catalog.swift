@@ -4,8 +4,9 @@ import SwiftUI
 
 extension ScreenCatalog {
     /// Settings: its first tab, each tab in turn, the Advanced disclosure open on a tab of
-    /// one group and on one of several, a search within one tab, across several and finding
-    /// the settings Tools and Integrations own, a write the CLI refused, a change waiting on a
+    /// one group and on one of several, a search filtering one tab's advanced settings, across
+    /// several (rows changed in place beside the way to those changed in context) and finding
+    /// only the settings Integrations owns, and finding none, a write the CLI refused, a change waiting on a
     /// restart, the secret sheet, the option menus, the app's own settings on General (the
     /// login item on, and waiting to be allowed), and the whole window around it.
     @MainActor static var settingsEntries: [Entry] {
@@ -27,7 +28,7 @@ extension ScreenCatalog {
             Entry("settings-search-tabs", size: CGSize(width: 760, height: 1100)) {
                 SettingsView(search: "key").environment(AppModel.preview())
             },
-            Entry("settings-search-screens", size: CGSize(width: 760, height: 1000)) {
+            Entry("settings-search-screens", size: CGSize(width: 760, height: 400)) {
                 SettingsView(search: "admin key").environment(AppModel.preview())
             },
             Entry("settings-search-none", size: CGSize(width: 760, height: 460)) {

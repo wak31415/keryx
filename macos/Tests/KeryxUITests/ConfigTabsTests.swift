@@ -88,15 +88,58 @@ import KeryxPreview
         #expect(tabs.allSatisfy { $0.advanced.isEmpty })
     }
 
-    @Test func aSearchLooksThroughEveryTabAdvancedSettingsIncluded() {
-        let found = ConfigWording.results(PreviewData.config, for: "api key")
-        #expect(found.map(\.id) == ["voice", "agents"])
-        let agents = found.first { $0.id == "agents" }
-        #expect(agents?.advancedRows.map(\.key) == ["LOCAL_AGENT_API_KEY"])
-        #expect(ConfigWording.resultTitle(found[0], advanced: false) == "Voice")
-        #expect(ConfigWording.resultTitle(agents!, advanced: true) == "Agents › Advanced")
-        #expect(ConfigWording.results(PreviewData.config, for: "nothing like it").isEmpty)
-        #expect(ConfigWording.results(PreviewData.config, for: " ").count == 6, "a blank search is every tab")
+    @Test func aSearchShowsEachTabsMatchesByGroupInTabOrderAdvancedOnesIncluded() {
+        let rows = [row("PORT", group: "phone", tab: "phone", title: "Phone", order: 3, advanced: true,
+                        groupTitle: "Phone", description: "The port."),
+                    row("VAD_MODE", group: "realtime", tab: "voice", title: "Voice", order: 1, advanced: true,
+                        groupTitle: "OpenAI Realtime tuning", description: "The port a turn uses."),
+                    row("LANGUAGE", group: "voice", tab: "voice", title: "Voice", order: 1,
+                        groupTitle: "Voice", description: "Which port."),
+                    row("PIPELINE", group: "voice", tab: "voice", title: "Voice", order: 1, advanced: true,
+                        groupTitle: "Voice", description: "A port."),
+                    row("OTHER", group: "voice", tab: "voice", title: "Voice", order: 1, groupTitle: "Voice")]
+        let found = ConfigWording.searchSections(rows, for: "port")
+        #expect(found.map(\.title) == ["Voice", "Voice › OpenAI Realtime Tuning", "Phone"],
+                "a tab's key groups, then its advanced ones; a group named as its tab is says only the tab")
+        #expect(found[0].rows.map(\.key) == ["LANGUAGE", "PIPELINE"], "a group's key and advanced settings together")
+        #expect(found[1].rows.map(\.key) == ["VAD_MODE"])
+        #expect(Set(found.map(\.id)).count == found.count)
+        #expect(ConfigWording.searchSections(rows, for: "nothing like it").isEmpty)
+    }
+
+    @Test func aSearchOfTheFixtureFindsTabsThenScreens() {
+        let found = ConfigWording.searchSections(PreviewData.config, for: "api key")
+        #expect(found.map(\.title) == ["Voice", "Voice › Voice Models", "Agents › Coding Agents",
+                                       "Agents › Local Agent"])
+        #expect(found.last?.rows.map(\.key) == ["LOCAL_AGENT_API_KEY"], "an advanced setting is found too")
+        let admin = ConfigWording.searchSections(PreviewData.config, for: "admin key")
+        #expect(admin.map(\.title) == ["Integrations"])
+        #expect(admin.first?.rows.map(\.key) == ["OPENAI_ADMIN_KEY", "ANTHROPIC_ADMIN_KEY"])
+    }
+
+    /// A search shows a setting as the row its tab has, to change in place, unless the tab's
+    /// own view changes it with a control of its own, or a screen owns it: then it is the
+    /// way there.
+    @Test func aSearchChangesInPlaceWhatItsTabShowsAsASettingRow() throws {
+        let rows = PreviewData.config
+        func inPlace(_ key: String) throws -> Bool {
+            try ConfigWording.editsInPlace(#require(rows.first { $0.key == key }))
+        }
+        for key in ["TRANSCRIPTION_LANGUAGE", "OPENAI_API_KEY", "VAD_SILENCE_MS", "VOICE_SERVER_PORT",
+                    "AGENTS_ENABLED", "CLAUDE_MODEL", "ANTHROPIC_API_KEY", "LOCAL_AGENT_BASE_URL", "PROJECTS",
+                    "ALLOWED_CALLERS", "KERYX_PIN", "SMS_ENABLED", "PUBLIC_HOST", "PORT",
+                    "OWNER_NAME", "APPROVALS_ENABLED", "DATA_DIR"] {
+            #expect(try inPlace(key), "\(key) is a setting row on its tab")
+        }
+        for key in ["VOICE_MODE", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE", "VOICE_BASE_URL", "VOICE_LLM",
+                    "VOICE_SERVER_STT", "AGENT_BACKEND", "AGENT_SERVER_MODEL", "TWILIO_ACCOUNT_SID",
+                    "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER", "SLACK_BOT_TOKEN", "OPENAI_WEB_SEARCH_MODEL"] {
+            #expect(try !inPlace(key), "\(key) is changed where it is")
+        }
+    }
+
+    @Test func whatIsChangedInContextIsOnTheTabsOwnViews() {
+        #expect(ConfigWording.inContext.isSubset(of: VoiceView.keys.union(AgentsView.keys).union(PhoneView.keys)))
     }
 
     @Test func aSearchFindsARowAScreenOwnsAsTheWayThere() {
@@ -104,10 +147,8 @@ import KeryxPreview
         #expect(found.map(\.screen) == [.integrations])
         #expect(found[0].rows.map(\.key) == ["OPENAI_ADMIN_KEY", "ANTHROPIC_ADMIN_KEY"])
         #expect(found[0].title == "Integrations")
-        #expect(found[0].link == "Change in Integrations ›")
         let search = ConfigWording.screenResults(PreviewData.config, for: "web search")
         #expect(search.map(\.screen) == [.tools])
-        #expect(search[0].link == "Change in Tools ›")
         #expect(search[0].rows.map(\.key) == ["OPENAI_WEB_SEARCH_MODEL"])
         #expect(ConfigWording.screenResults(PreviewData.config, for: "nothing like it").isEmpty)
         // A screen this build has no section for has nowhere to send its rows.
@@ -142,7 +183,7 @@ import KeryxPreview
         #expect(phone?.keyRows.contains { ConfigWording.isPIN($0) } == true)
     }
 
-    /// A search only finds: every result is the way to its one editor, never a second one.
+    /// A result changed where it is opens its tab, at it, or the screen that owns it.
     @Test func aSearchResultOpensItsTabOrScreen() throws {
         let rows = PreviewData.config
         let backend = try #require(rows.first { $0.key == "AGENT_BACKEND" })
