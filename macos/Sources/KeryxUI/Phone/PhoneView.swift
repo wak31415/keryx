@@ -47,9 +47,6 @@ private struct PhoneForm: View {
         let titles = Wording.titles(rows)
         ScrollViewReader { proxy in
         Form {
-            if model.configNeedsRestart {
-                RestartBanner()
-            }
             account(titles: titles)
             number(titles: titles)
             webhooks(titles: titles)

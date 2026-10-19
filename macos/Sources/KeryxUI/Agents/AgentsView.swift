@@ -94,9 +94,6 @@ public struct AgentsView: View {
             let busy = switching != nil || model.agentApply?.running == true
             ScrollViewReader { proxy in
                 Form {
-                    if model.configNeedsRestart {
-                        RestartBanner()
-                    }
                     Section {
                         Picker(selection: Binding { showsLocal } set: { pick(local: $0, cloud: shownCloud, backend: backend) }) {
                             Text(AgentsWording.branch(local: false)).tag(false)
@@ -403,7 +400,12 @@ public struct AgentsView: View {
             return FooterContent(phase: .failed(title: said.title, failure: StreamFailure(said.message), guidance: true),
                                  back: back)
         }
-        return FooterContent(phase: .failed(title: ModelsWording.serverFailed, failure: failure, guidance: false),
+        // The model chosen stays chosen (its server is what failed): said, never put back.
+        let warned = record.model.map { name in
+            StreamFailure(AgentsWording.modelKept(report.models.first { $0.name == name }?.title ?? name,
+                                                  failure: failure.message), detail: failure.detail)
+        } ?? failure
+        return FooterContent(phase: .failed(title: ModelsWording.serverFailed, failure: warned, guidance: false),
                              back: back, primary: again)
     }
 
@@ -462,6 +464,12 @@ package enum LocalPlace: String, CaseIterable, Identifiable, Sendable {
 
 /// How Settings › Agents says things.
 enum AgentsWording {
+    /// A model chosen whose server then failed: why, then that the model stays chosen and
+    /// local tasks fail until the server runs.
+    static func modelKept(_ title: String, failure: String) -> String {
+        "\(failure) \(title) is still the local agent's model, so local tasks fail until its server starts."
+    }
+
     /// Where `LOCAL_AGENT_BASE_URL` points: this Mac when it is blank or a loopback address.
     static func place(baseURL: String?) -> LocalPlace {
         guard let baseURL, let host = URLComponents(string: baseURL)?.host?.lowercased() else { return .thisMac }

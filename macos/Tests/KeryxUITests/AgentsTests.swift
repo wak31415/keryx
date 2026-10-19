@@ -13,6 +13,19 @@ import KeryxPreview
         #expect(Set(shown).subtracting(AgentsView.keys).sorted() == [])
     }
 
+    /// A model whose server then fails stays chosen, and the failure says so after its cause.
+    @Test func aFailedServerStartWarnsTheModelStaysChosen() {
+        #expect(AgentsWording.modelKept("gpt-oss 20B", failure: "The model server didn't start.")
+            == "The model server didn't start. gpt-oss 20B is still the local agent's model, so local tasks fail until its server starts.")
+    }
+
+    /// Apply Changes shows whenever a saved change waits for a restart.
+    @Test func applyChangesShowsWhileARestartIsNeeded() {
+        let model = AppModel.preview()
+        model.configNeedsRestart = true
+        #expect(ApplyChangesButton.needed(model))
+    }
+
     @Test func aLoopbackAddressIsThisMacAndAnyOtherIsAnotherComputer() {
         #expect(AgentsWording.place(baseURL: nil) == .thisMac)
         #expect(AgentsWording.place(baseURL: "http://127.0.0.1:8090/v1") == .thisMac)

@@ -143,9 +143,6 @@ public struct SettingsView: View {
                 .frame(maxHeight: .infinity)
         } else {
             Form {
-                if model.configNeedsRestart {
-                    RestartBanner()
-                }
                 // Every result is the way to its one editor, never a second one: a tab's own
                 // view decides what may be written (Voice's and Agents' Use buttons).
                 ForEach(found) { tab in
@@ -208,9 +205,6 @@ struct ConfigTabForm: View {
     var body: some View {
         ScrollViewReader { proxy in
             Form {
-                if model.configNeedsRestart {
-                    RestartBanner()
-                }
                 if let tab {
                     ForEach(tab.groups) { group in
                         Section {

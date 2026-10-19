@@ -88,9 +88,6 @@ public struct VoiceView: View {
             let chosen = picked ?? model.voiceApply?.mode ?? inUse
             ScrollViewReader { proxy in
                 Form {
-                    if model.configNeedsRestart {
-                        RestartBanner()
-                    }
                     if let language = model.config.value?.first(where: { $0.key == "TRANSCRIPTION_LANGUAGE" }) {
                         Section {
                             ConfigRows(rows: [language], titles: Wording.titles(model.config.value),
