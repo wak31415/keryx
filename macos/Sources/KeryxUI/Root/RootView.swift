@@ -107,17 +107,22 @@ struct SidebarBrand: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 4) {
-            KeryxMark(mode: (model.status.value?.tasks.running ?? 0) > 0 ? .working : .idle)
-                .frame(width: 34, height: 34)
-            Text("Keryx")
-                .font(.title3.weight(.semibold))
-            Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                KeryxMark(mode: (model.status.value?.tasks.running ?? 0) > 0 ? .working : .idle)
+                    .frame(width: 42, height: 42)
+                Text("Keryx")
+                    .font(.title2.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 2)
+            .padding(.bottom, 12)
+            .accessibilityElement(children: .combine)
+            Divider()
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 2)
-        .padding(.bottom, 10)
-        .accessibilityElement(children: .combine)
     }
 }
 
