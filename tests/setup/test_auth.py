@@ -325,9 +325,11 @@ def page(monkeypatch):
     return opened
 
 
-def at_a_terminal(settings, answers, *, headless=False, secrets=()):
+def at_a_terminal(settings, answers, *, headless=False, secrets=(), account=None, picked=None):
     """A Google login at a terminal; each question answered from `answers` in turn, Enter
-    (None) taking its default. What was asked, and with what default, is kept."""
+    (None) taking its default. What was asked, and with what default, is kept. Which
+    account Keryx will use is `account`, or what Enter takes; `picked` keeps that choice
+    as it was offered."""
     lines, asked, hidden = [], [], list(secrets or ())
     answers = list(answers)
 
@@ -335,6 +337,13 @@ def at_a_terminal(settings, answers, *, headless=False, secrets=()):
         asked.append((question, default))
         answer = answers.pop(0)
         return default if answer is None else answer
+
+    def select(question, choices, default):
+        if picked is not None:
+            picked.append((question, choices, default))
+        if isinstance(account, BaseException):
+            raise account
+        return default if account is None else account
 
     def ask_secret(question):
         asked.append((question, "hidden"))
@@ -345,7 +354,7 @@ def at_a_terminal(settings, answers, *, headless=False, secrets=()):
 
     auth.login("google", settings, ConfigStore(), options=LoginOptions(headless=headless),
                echo=lines.append, run_login=None, ask=ask,
-               ask_secret=None if secrets is None else ask_secret)
+               ask_secret=None if secrets is None else ask_secret, select=select)
     return lines, asked
 
 
@@ -357,15 +366,28 @@ def test_with_no_client_the_login_makes_one_and_goes_on_to_sign_in(settings, bro
     downloaded("client_secret_old.json", {"installed": {"client_id": "old"}}, age=600)
     newest = downloaded()
 
-    lines, asked = at_a_terminal(settings, [None])
+    picked = []
+    lines, asked = at_a_terminal(settings, [None], picked=picked)
 
     text = "\n".join(lines)
-    # Why, first: Google's terms, and that Personal mode is quick and only theirs.
-    assert "terms" in lines[0] and "open-source" in lines[0] and "Personal mode" in lines[0]
+    # Why, first: Google's terms. Then one choice, the recommended way first and default.
+    assert "terms" in lines[0] and "open-source" in lines[0]
+    [(question, choices, default)] = picked
+    assert question == "Which Google account will Keryx use?" and default == "personal"
+    assert [(one.value, one.label, one.hint) for one in choices] == [
+        ("personal", "A personal account, or one that can create Google Cloud projects",
+         "(recommended)"),
+        ("published", "A work or school account that can't create Google Cloud projects", ""),
+    ]
+    assert lines[1] == ("Not sure? Pick the first. If Google says you can't create a "
+                        "project, run this again and pick the second.")
+    # Personal mode, and only its steps: signed in as the account Keryx will use.
+    assert "Open the link signed in as the account Keryx will use" in text
+    assert "Personal mode" in text and google.PUBLISHED_INTRO not in text
     assert page == [google.PERSONAL_MODE_URL] and google.PERSONAL_MODE_URL in lines
     assert "Your browser is opening Google's page for it" in text
     assert "3. Choose Download JSON if it is offered, or copy the Client ID" in text
-    assert google.ELSEWHERE_NOTE not in lines  # the browser is on this machine
+    assert google.ELSEWHERE_NOTE not in text  # the browser is on this machine
     assert asked == [("\nThe file you downloaded, or the Client ID", str(newest))]
     assert saved_client(settings) == CLIENT_JSON
     assert ConfigStore().stored()["GOOGLE_CLIENT_SECRETS_FILE"].endswith(
@@ -434,7 +456,7 @@ def test_with_the_browser_elsewhere_the_file_can_be_pasted_hidden(settings, page
 
     assert page == []  # nothing to open here
     assert "Open the link below in a browser, on any device." in lines
-    assert google.ELSEWHERE_NOTE in lines
+    assert "\n" + google.ELSEWHERE_NOTE in lines
     assert asked[1] == ("Paste what is in the file, on one line (hidden)", "hidden")
     assert saved_client(settings) == CLIENT_JSON and finished
 
@@ -454,27 +476,90 @@ def test_a_page_that_does_not_open_says_to_open_the_link(settings, browser, monk
     assert "Open the link below in a browser, on any device." in lines
 
 
-def test_other_shows_the_way_for_an_account_that_cannot_create_a_project(
-    settings, browser, page
-):
-    lines, asked = at_a_terminal(settings, ["other", str(downloaded())])
+def test_a_work_account_is_shown_the_published_app_steps_and_only_those(settings, browser, page):
+    lines, asked = at_a_terminal(settings, [str(downloaded())], account="published")
 
-    assert google.NO_PROJECT_NOTE in lines  # said under the Personal mode steps
     text = "\n".join(lines)
-    assert google.OTHER_INTRO in text
+    assert google.PUBLISHED_INTRO in text
     assert "2. With that project selected" in text
     assert f"   {google.ENABLE_APIS_URL}" in text
-    assert "4. Publish it: under Audience, choose Publish app" in text
-    assert len(asked) == 2 and asked[0] == asked[1]  # the same question, asked again
+    assert ("4. Publish it, still as the personal account: under Audience, choose Publish app "
+            "and confirm, so it is In production.") in text
+    assert "Nothing is sent to Google for review" in text and "7 days" in text
+    # Nothing of Personal mode: no page opened, no link, no clicks.
+    assert page == [] and google.PERSONAL_MODE_URL not in text
+    assert google.PERSONAL_INTRO not in text and google.steps_text() not in text
+    assert asked == [("\nThe file you downloaded, or the Client ID", str(downloaded()))]
     assert saved_client(settings) == CLIENT_JSON
 
 
-def test_other_is_never_a_wrong_answer(settings, browser, page, tmp_path):
-    gone = str(tmp_path / "gone.json")
+def test_other_is_no_longer_a_word_the_question_knows(settings, browser, page, tmp_path):
+    """The second way is chosen up front: typed at the path question, `other` is a file
+    name like any other, and not one that is there."""
+    lines, _ = at_a_terminal(settings, ["other", str(downloaded())])
 
-    at_a_terminal(settings, ["other", gone, "other", gone, "other", str(downloaded())])
+    assert "There is no file by that name." in lines
+    assert google.PUBLISHED_INTRO not in "\n".join(lines)
 
-    assert saved_client(settings) == CLIENT_JSON
+
+@pytest.mark.parametrize("leave", [EOFError(), KeyboardInterrupt()])
+def test_leaving_the_choice_of_account_says_what_was_not_saved(settings, page, leave):
+    with pytest.raises(auth.AuthStopped, match="no Google client was saved"):
+        at_a_terminal(settings, [], account=leave)
+
+    assert page == [] and ConfigStore().stored() == {}
+
+
+def test_with_nothing_to_choose_with_the_recommended_way_is_shown(settings, browser, page):
+    lines = []
+    auth.login("google", settings, ConfigStore(), options=LoginOptions(), echo=lines.append,
+               run_login=None, ask=lambda question, default=None: str(downloaded()))
+
+    assert page == [google.PERSONAL_MODE_URL]
+    assert not any(line.startswith("Not sure?") for line in lines)
+
+
+def test_a_client_given_last_time_still_asks_which_account(settings, browser, page):
+    """A client given and not yet signed in with may be the wrong account's: running this
+    again, as the wait says, is where the second way is picked."""
+    google.stage_client(settings, google.client_json(ID, SECRET))
+    picked = []
+
+    at_a_terminal(settings, [None], account="published", picked=picked)
+
+    assert len(picked) == 1 and page == []
+    assert saved_client(settings)["installed"]["client_id"] == ID
+
+
+def test_the_wait_says_what_a_client_made_by_another_account_looks_like(settings, browser, page):
+    lines, _ = at_a_terminal(settings, [str(downloaded())])
+
+    at = lines.index(google.BLOCKED_NOTE)
+    assert lines[at + 2] == google.mismatch_note()  # under the line for a wrong Client ID
+    assert google.mismatch_note() == (
+        "If Google says the client is \"restricted to personal use only\", it was made by a "
+        "different account: press Ctrl-C and run this again, choosing the second option.")
+
+
+def test_the_paste_back_at_a_terminal_says_it_too(settings, page, monkeypatch):
+    paste_back(monkeypatch)
+
+    lines, _ = at_a_terminal(settings, [str(downloaded()), "http://localhost:1/?state=s&code=c"],
+                             headless=True)
+
+    assert google.mismatch_note() in lines
+
+
+def test_with_a_client_on_file_the_wait_says_nothing_of_another_account(client, browser):
+    """Running this again would not ask which account: there is a client on file."""
+    assert google.mismatch_note() not in login("google", client)
+
+
+def test_without_a_terminal_the_wait_says_nothing_of_another_account(settings, browser, tmp_path):
+    source = tmp_path / "c.json"
+    source.write_text(json.dumps(CLIENT_JSON))
+
+    assert google.mismatch_note() not in login("google", settings, client_file=source)
 
 
 def test_the_wait_says_what_an_organization_that_blocks_the_app_means(client, browser):
@@ -1045,11 +1130,14 @@ def test_no_client_and_no_terminal_is_an_auth_error_that_names_the_page(settings
         login("google", settings)
 
     said = str(raised.value)
-    assert said.startswith(f"no Google client of yours yet. Make one at {google.PERSONAL_MODE_URL}")
+    assert said.startswith(
+        "no Google client of yours yet. For a personal account, or one that can create Google "
+        f"Cloud projects, make one at {google.PERSONAL_MODE_URL}")
     assert "--client-file FILE" in said and "failed" not in said
-    # The guide's path on a line of its own, so no full stop is glued to it.
-    assert said.endswith(
-        f"For an account that cannot create projects, the steps are in\n  {google.guide_path()}")
+    # Both of the guide's ways are named, and its path is on a line of its own, so no full
+    # stop is glued to it.
+    assert '"Personal mode" and "A published app" for a work or school account' in said
+    assert said.endswith(f"can't create projects:\n  {google.guide_path()}")
 
 
 def test_a_google_sign_in_that_fails_is_an_auth_error(client, monkeypatch):

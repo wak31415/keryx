@@ -39,16 +39,20 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   `google-workspace` still mean it, for one release. **With no client of the owner's on
   file, at a terminal, it makes one first, in the same command** (the owner's ruling of
   2026-11-24): it says why in a sentence (Google's terms forbid a shared client in an
-  open-source app), opens Google's Personal mode page (or prints it for another device),
-  shows the three clicks, and **always asks for the downloaded file or the Client ID**,
+  open-source app), asks which Google account Keryx will use (a personal account or one
+  that can create Google Cloud projects, recommended; or a work or school account that
+  can't: the owner's ruling of 2026-12-01, see "Google is one sign-in"), shows only that
+  way's steps (for the first, it opens Google's Personal mode page, or prints it for
+  another device, and shows the three clicks), and **always asks for the downloaded file
+  or the Client ID**,
   never assuming where it went (Google's own steps for that page end with copying the ID
   and secret, and may offer no file): Enter takes the newest Desktop `client_secret_*.json`
   in `~/Downloads` (else the folder), a folder takes its newest, a Client ID asks for its
   secret hidden and is kept as the same client JSON a download is, `paste` takes the
   file's contents hidden (the command reads every line of it with the echo off, `setup.terminal.read_hidden_paste`; the wizard takes one line), and nothing typed that may hold a secret is ever
-  said back. `other` is never a wrong answer: it prints the second way, for an account
-  that cannot create a project (the owner's ruling of 2026-11-25), and asks again.
-  `skip` stops. **The command takes three wrong answers at most; the wizard asks until
+  said back. The typed `other` of 2026-11-25 is gone: the second way is the question's
+  second answer. `skip` stops; Ctrl-C at the account question saves nothing, as at the
+  others. **The command takes three wrong answers at most; the wizard asks until
   the owner stops**, and keeps the steps on screen above each refusal. A Client Secret
   is checked for shape (not a Client ID, no spaces, not too short; `GOCSPX-` is not
   required, older secrets lack it), and an answer is quoted back only when it looks like a
@@ -56,7 +60,7 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   answer, what is left of a paste is drained and dropped (`setup.terminal`), and the
   wizard never offers a refused answer back on Esc (`Recorder.withhold_last`). Without a
   terminal the refusal is short, names nothing as failed, and gives the page,
-  `--client-file` and the guide that has the second way. The wizard's Google section asks
+  `--client-file` and the guide, which has both ways. The wizard's Google section asks
   the same questions, from the same constants, with nothing put in the answer box.
   `slack [--workspace NAME]
   [--no-test]` **at a terminal is one command with no option, which waits** (the owner's
@@ -638,14 +642,26 @@ and `keryx/setup/google.py` is the flow. Seven rulings:
   (`GOOGLE_OAUTH_CLIENT_ID`/`SECRET`, or the client file) or None, and there is no
   packaged client, no list of what one was approved for, and no sentence about a service
   "Keryx's app" does not offer: a client the owner made offers everything. Do not add a
-  published client back, in the wheel or anywhere else in the repository. The way an
-  owner gets one is Google's Personal mode (a Desktop client only the account that made it
-  can use: no unverified warning, no user cap, no seven-day expiry), made from one console
-  page that `keryx auth login google` opens for them. An account that cannot create a
-  project (many work and school accounts) cannot have one, so there is a second way
-  (`setup.google.OTHER_STEPS`): an External app in a project of a personal account,
-  **published, never left in Testing** (where every sign-in ends after seven days), and
-  signed in to with the work account past one "unverified" warning. Its links are the
+  published client back, in the wheel or anywhere else in the repository. **There are two
+  ways to make one, and one question chooses** (the owner's ruling of 2026-12-01: keep it
+  simple, always recommend a way, and say when to use which). With no client on file, the
+  command and the wizard first ask which Google account Keryx will use
+  (`setup.google.ACCOUNT_QUESTION`, a select in both, never a flag or a typed word): a
+  personal account, or one that can create Google Cloud projects, recommended and the
+  default; or a work or school account that can't. One line says when to pick which
+  (`which_note`), and only the chosen way's steps are shown. The first is Google's
+  Personal mode (a Desktop client only the account that made it can use: no unverified
+  warning, no user cap, no seven-day expiry), made from one console page that
+  `keryx auth login google` opens for them, signed in as the account Keryx will use. The
+  second (`setup.google.PUBLISHED_STEPS`) is an External app in a project of a personal
+  account, **published, never left in Testing** (where every sign-in ends after seven
+  days; the step says publishing sends nothing for review and the warning stays), and
+  signed in to with the work account past one "unverified" warning. The question is not
+  asked while a client is on file, and is asked again whenever a client is being given
+  anew (a staged one included, and the wizard's "give the client again"), because a
+  Personal mode client made by another account is refused on Google's own page
+  ("restricted to personal use only", `client_user_mismatch`) and the wait says to pick
+  the second way (`mismatch_note`). Its links are the
   console's pages as Google's Workspace MCP guide links them
   (developers.google.com/workspace/guides/configure-mcp-servers: `flows/enableapi` with
   comma-separated ids, `auth/clients/create`), and the six API ids are `API_IDS`; the

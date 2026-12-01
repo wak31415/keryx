@@ -82,13 +82,16 @@ read nothing of yours. `slack_report` writes to you, `slack_message` writes as y
 **The Google plugins need a Google OAuth client of your own.** Google's API Terms do not
 let an open-source project ship one ("Developer credentials may not be embedded in open
 source projects", [section 4(b)](https://developers.google.com/terms)), so you make it
-once, and `keryx auth login google` does that with you: it opens Google's Personal mode
-page, which makes a client only your own Google account can use, with nothing for Google
-to review, and then asks for the file Google downloads, or the Client ID and its secret
-(Enter takes the newest file in `~/Downloads`). An account that cannot create a Google Cloud project, as many work
-and school accounts cannot, types `other` there for the second way: an app made with a
-personal Google account, published so that sign-ins do not expire, and signed in to with
-the work account. `keryx setup` asks the same. Without a terminal, give the file with
+once, and `keryx auth login google` does that with you. It first asks which Google
+account Keryx will use, and shows only the steps for that answer. A personal account, or
+one that can create Google Cloud projects, is the recommended one: Google's Personal mode
+page makes a client only that account can use, with nothing for Google to review. A work
+or school account that can't create Google Cloud projects gets the second way: an app made
+with a personal Google account, published so that sign-ins do not expire, and signed in
+to with the work account. Not sure? Pick the first, and if Google says you can't create a
+project, run it again and pick the second. Either way it then asks for the file Google
+downloads, or the Client ID and its secret (Enter takes the newest file in `~/Downloads`).
+`keryx setup` asks the same. Without a terminal, give the file with
 `keryx auth login google --client-file FILE`.
 
 **The calendar is two plugins, so reading can be on without writing.** Both run on the one

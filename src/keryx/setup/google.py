@@ -149,7 +149,8 @@ def plain(text: str) -> str:
 # Google's API Terms forbid shipping a client in an open source project, so every owner
 # makes one. Google's Personal mode page does it in one go: a project, the Workspace APIs
 # and a Desktop client that only the account that made it can use. `keryx auth login
-# google` and the wizard both open it, show the clicks, and ask for the file it downloads.
+# google` and the wizard both ask first which kind of account Keryx will use; for Personal
+# mode they open that page and show the clicks, and either way they ask for the file.
 
 #: Google's page that makes a Personal mode project and a Desktop client at once.
 PERSONAL_MODE_URL = (
@@ -167,8 +168,33 @@ MAX_WRONG = 3
 
 WHY_OWN_CLIENT = (
     "Google's terms do not let open-source apps like Keryx ship a shared sign-in key, so "
-    "you make your own, once. Google's Personal mode makes it in about a minute, and it "
-    "works only for your account: no \"unverified app\" warning, and no expiry."
+    "you make your own, once."
+)
+
+# Two ways to make it, and one choice between them, asked before any step is shown: the
+# kind of account Keryx will use decides which way works. The first is recommended and is
+# the default, and only the chosen way's steps are shown (the owner's ruling, 2026-12-01).
+
+#: The choice, and its two answers.
+ACCOUNT_QUESTION = "Which Google account will Keryx use?"
+PERSONAL, PUBLISHED = "personal", "published"
+PERSONAL_LABEL = "A personal account, or one that can create Google Cloud projects"
+PUBLISHED_LABEL = "A work or school account that can't create Google Cloud projects"
+RECOMMENDED = "recommended"
+
+
+def which_note(*, wizard: bool = False) -> str:
+    """Said above the choice: when to pick which, and how to change it."""
+    back = "come back here with Esc" if wizard else "run this again"
+    return (f"Not sure? Pick the first. If Google says you can't create a project, {back} "
+            "and pick the second.")
+
+
+#: Said above the Personal mode link.
+PERSONAL_INTRO = (
+    "Google's Personal mode makes it in about a minute, with no \"unverified app\" warning "
+    "and no expiry. Open the link signed in as the account Keryx will use: Google lets "
+    "only that account sign in with it."
 )
 #: The clicks on that page, in order, as Google's own steps for it have them
 #: (developers.google.com/workspace/guides/configure-mcp-servers): those end with copying
@@ -198,20 +224,12 @@ SECRET_PREFIX = "GOCSPX-"
 #: Said when Google is left for later, by Skip or at the path question.
 LATER_NOTE = "Left for later: `keryx setup` comes back to it, or `keryx auth login google`."
 
-# The other way, for an account that cannot create a Cloud project (many work and school
+# The second way, for an account that cannot create a Cloud project (many work and school
 # accounts cannot), which Personal mode cannot serve: it admits only the account that made
 # it. The app is made with an account that can, External and published (In production,
 # unverified), and the owner signs in to it with the account Keryx acts as. Published,
 # because in Testing every sign-in ends after seven days.
 
-#: Typed at the path question instead of a path, for the other way's steps. Never a
-#: wrong answer: the same question is asked again after them.
-OTHER = "other"
-#: Said under the Personal mode steps.
-NO_PROJECT_NOTE = (
-    "Can't create a project with this account, or that page is not offered to it? Many work "
-    f"and school accounts can't. Type {OTHER} at the question below for the way round it."
-)
 #: The six APIs Keryx's tools use, by the ids the console knows them by.
 API_IDS = (
     "gmail.googleapis.com",
@@ -224,12 +242,12 @@ API_IDS = (
 #: The console's page that turns on every API it is given, in one click, in the form
 #: Google's Workspace MCP guide links it (several ids, comma-separated).
 ENABLE_APIS_URL = "https://console.cloud.google.com/flows/enableapi?apiid=" + ",".join(API_IDS)
-OTHER_INTRO = (
-    "The way round it: make the app with a personal Google account, then sign in to it with "
-    "this one."
+PUBLISHED_INTRO = (
+    "Make the app with a personal Google account, then sign in to it with your work or "
+    "school account."
 )
-#: The other way's steps, each with the page it happens on (None: on this terminal).
-OTHER_STEPS: tuple[tuple[str, str | None], ...] = (
+#: The second way's steps, each with the page it happens on (None: on this terminal).
+PUBLISHED_STEPS: tuple[tuple[str, str | None], ...] = (
     ("In a browser signed in to a personal Google account (any account that can create "
      "projects), create a project.", "https://console.cloud.google.com/projectcreate"),
     ("With that project selected at the top of the page, turn on the six APIs Keryx uses, "
@@ -237,14 +255,15 @@ OTHER_STEPS: tuple[tuple[str, str | None], ...] = (
     ("Set up the app: choose Get started. Any name, your email for support, Audience "
      "External, a contact email, then agree and Create.",
      "https://console.cloud.google.com/auth/overview"),
-    ("Publish it: under Audience, choose Publish app, so it is In production. In Testing "
-     "every sign-in ends after 7 days. No test users are needed.",
-     "https://console.cloud.google.com/auth/audience"),
+    ("Publish it, still as the personal account: under Audience, choose Publish app and "
+     "confirm, so it is In production. Nothing is sent to Google for review, the "
+     "\"unverified app\" warning stays, and no test users are needed. Without this, every "
+     "sign-in ends after 7 days.", "https://console.cloud.google.com/auth/audience"),
     ("Make the client: Desktop app, any name, Create, then Download JSON, or copy the "
      "Client ID and the Client Secret.", "https://console.cloud.google.com/auth/clients/create"),
-    ("Give the file or the Client ID at the question below, then sign in with the account "
-     "Keryx should act as. Google says it hasn't verified the app: choose Advanced, then Go "
-     "to the app's name.", None),
+    ("Give the file or the Client ID at the question below, then sign in with your work or "
+     "school account. Google says it hasn't verified the app: choose Advanced, then Go to "
+     "the app's name.", None),
 )
 #: Said while the browser is out: an organization that blocks unapproved apps shows its
 #: refusal on Google's own page and never sends the browser back.
@@ -260,17 +279,34 @@ ADMIN_BLOCKED_SENTENCE = (
 )
 
 
+def mismatch_note(*, wizard: bool = False) -> str:
+    """Said while the browser is out, for a client given in this run. A Personal mode
+    client made by one account and signed in to with another is refused on Google's own
+    page (`client_user_mismatch`), which never sends the browser back."""
+    then = ("press Ctrl-C, choose to give the client again, and pick the second option"
+            if wizard else "press Ctrl-C and run this again, choosing the second option")
+    return (f"If Google says the client is \"restricted to personal use only\", it was made "
+            f"by a different account: {then}.")
+
+
 def steps_text() -> str:
     return "\n".join(f"{number}. {step}" for number, step in enumerate(CLIENT_STEPS, 1))
+
+
+def published_lines() -> list[tuple[str, str | None]]:
+    """The second way's steps as numbered lines, each with its page."""
+    return [(f"{number}. {step}", url) for number, (step, url) in enumerate(PUBLISHED_STEPS, 1)]
 
 
 def own_client_hint() -> str:
     """How to make a client without a terminal to ask at: the page, then `--client-file`.
     It ends on the guide's path, on a line of its own, so no stop is glued to it."""
     return (
-        f"Make one at {PERSONAL_MODE_URL}, then run `keryx auth login google --client-file "
-        "FILE`, or run `keryx auth login google` at a terminal. For an account that cannot "
-        f"create projects, the steps are in\n  {guide_path()}"
+        f"For a personal account, or one that can create Google Cloud projects, make one at "
+        f"{PERSONAL_MODE_URL}, then run `keryx auth login google --client-file FILE`, or run "
+        "`keryx auth login google` at a terminal. The guide has both ways, \"Personal mode\" "
+        "and \"A published app\" for a work or school account that can't create projects:"
+        f"\n  {guide_path()}"
     )
 
 
@@ -1470,40 +1506,58 @@ def _show(
 KEPT_ONCE_IT_WORKS = "This client is kept once a sign-in with it works."
 
 
+def account_choices() -> list[Any]:
+    """The two answers to `ACCOUNT_QUESTION`, the recommended one first."""
+    from keryx.setup.ui import Choice
+
+    return [Choice(PERSONAL, PERSONAL_LABEL, hint=f"({RECOMMENDED})"),
+            Choice(PUBLISHED, PUBLISHED_LABEL)]
+
+
 def _own_client(ctx: "SetupContext", *, again: bool = False) -> str | None:
-    """The owner's own Google client, made now: the Personal mode page opened (a probe, so
-    going back does not open it again), the clicks shown, and the downloaded file or the
-    Client ID asked for, until it is given or the owner stops. Returns the client's JSON,
-    which nothing has saved; None when the owner stopped. `again` is asking a second time,
-    after Google refused the first: the page is not opened again.
+    """The owner's own Google client, made now: which kind of account Keryx will use, then
+    that way's steps only (for Personal mode its page opened, a probe, so going back does
+    not open it again), and the downloaded file or the Client ID asked for, until it is
+    given or the owner stops. Returns the client's JSON, which nothing has saved; None when
+    the owner stopped. `again` is asking a second time, after a sign-in with the first did
+    not work: the account is asked again, since a client made by the wrong account is
+    one reason, and the page is not opened again.
 
     Where the file went is never assumed: the newest one in `~/Downloads` is only what
-    Enter takes. Nothing is put in the answer box beforehand, so `other`, `paste`, a Client
-    ID or `skip` is typed as it is. After a wrong answer the screen keeps the steps the
-    owner was following (the wizard shows only what was said since the last question), the
-    rest of anything pasted is dropped from the terminal, and the answer is never offered
-    back on the way back: it may have held a secret."""
+    Enter takes. Nothing is put in the answer box beforehand, so `paste`, a Client ID or
+    `skip` is typed as it is. After a wrong answer the screen keeps the steps the owner was
+    following (the wizard shows only what was said since the last question), the rest of
+    anything pasted is dropped from the terminal, and the answer is never offered back on
+    the way back: it may have held a secret."""
     ui = ctx.ui
     headless = ctx.probes.headless()
-    opened = False
     if not again:
         ui.note(WHY_OWN_CLIENT)
-        opened = not headless and ctx.probes.open_browser(PERSONAL_MODE_URL)
+    ui.note(which_note(wizard=True))
+    way = ui.select(ACCOUNT_QUESTION, account_choices(), default=PERSONAL)
+    opened = way == PERSONAL and not again and not headless and ctx.probes.open_browser(
+        PERSONAL_MODE_URL)
 
     def personal(first: bool = False) -> None:
-        body = f"{opening(opened)}\n\n{steps_text()}" if first else steps_text()
+        body = steps_text()
+        if first:
+            body = f"{PERSONAL_INTRO}\n\n{opening(opened)}\n\n{body}"
         ui.panel("Make your Google sign-in app", body)
         ui.link(PERSONAL_MODE_URL)
-        for line in [NO_PROJECT_NOTE, *([ELSEWHERE_NOTE] if headless else [])]:
-            ui.note(line)
+        if headless:
+            ui.note(ELSEWHERE_NOTE)
 
-    def other() -> None:
-        ui.note(OTHER_INTRO)
-        for number, (step, url) in enumerate(OTHER_STEPS, 1):
-            ui.note(f"{number}. {step}")
+    def published(first: bool = False) -> None:
+        if first:
+            ui.note(PUBLISHED_INTRO)
+        for line, url in published_lines():
+            ui.note(line)
             if url:
                 ui.link(url)
+        if headless:
+            ui.note(ELSEWHERE_NOTE)
 
+    showing = personal if way == PERSONAL else published
     asked = 0
 
     def hidden(question: str, before: str = "") -> str:
@@ -1516,8 +1570,7 @@ def _own_client(ctx: "SetupContext", *, again: bool = False) -> str | None:
         finally:
             drop_typed_ahead()
 
-    personal(first=not again)
-    showing = personal
+    showing(first=True)
     suggested, enter = enter_takes(ctx.settings)
     while True:
         asked = 1
@@ -1526,10 +1579,6 @@ def _own_client(ctx: "SetupContext", *, again: bool = False) -> str | None:
         if raw.lower() == SKIP_WORD:
             ui.note(LATER_NOTE)
             return None
-        if raw.lower() == OTHER:
-            showing = other
-            other()
-            continue
         try:
             text, picked = client_from(
                 raw or suggested,
@@ -1617,14 +1666,12 @@ def _sign_in(
                 url = start_signin(settings, chosen)
                 # The link goes under the panel, bare (`Prompter.link`): inside it, a link
                 # this long is cut by the border and cannot be copied in one piece.
-                wrong_id = client_not_found_note(
-                    given=given, on_file=on_file, wizard=True
-                ).replace("press Ctrl-C", "leave the address blank")
+                notes = _while_out(given=given, on_file=on_file).replace(
+                    "press Ctrl-C", "leave the address blank")
                 ui.panel(
                     "Sign in to Google — open this on any device",
                     "Open the link below and approve it. The page you land on will not "
-                    f"load: copy its whole address and paste it below.\n\n{BLOCKED_NOTE}\n"
-                    f"{wrong_id}",
+                    f"load: copy its whole address and paste it below.\n\n{notes}",
                 )
                 ui.link(url)
                 address = ui.text(
@@ -1678,8 +1725,17 @@ def _from_this_link(settings: Settings) -> Callable[[str], str | None]:
     return problem
 
 
+def _while_out(*, given: bool, on_file: bool) -> str:
+    """What the wizard says while the browser is out: what Google's own page may show
+    instead of coming back, and what to do about each."""
+    notes = [BLOCKED_NOTE, client_not_found_note(given=given, on_file=on_file, wizard=True)]
+    if given:
+        notes.append(mismatch_note(wizard=True))
+    return "\n".join(notes)
+
+
 def _announcer(ctx: "SetupContext", *, given: bool, on_file: bool) -> Announce:
-    wrong_id = client_not_found_note(given=given, on_file=on_file, wizard=True)
+    notes = _while_out(given=given, on_file=on_file)
 
     def announce(url: str, opened: bool) -> None:
         ctx.ui.panel(
@@ -1687,7 +1743,7 @@ def _announcer(ctx: "SetupContext", *, given: bool, on_file: bool) -> Announce:
             ("Your browser is opening the link below" if opened else "Open the link below "
              "in a browser on this machine")
             + ". Waiting for you to finish there. Ctrl-C stops waiting."
-            + f"\n\n{BLOCKED_NOTE}\n{wrong_id}",
+            + f"\n\n{notes}",
         )
         ctx.ui.link(url)
 

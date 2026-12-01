@@ -6,23 +6,31 @@ Google's API Terms say "Developer credentials may not be embedded in open source
 cannot ship a shared one. You make yours once, in a Google Cloud project that is yours, and
 every Google sign-in after that uses it.
 
-`keryx auth login google` (and `keryx setup`) does this with you: it opens the page below,
-shows the clicks, and asks for the path of the file Google downloads. Typing `other` at
-that question shows the second way, for an account that cannot create a project. What
-follows is both written out.
+There are two ways to make it, and the account Keryx will use decides which:
+
+- **A personal account, or one that can create Google Cloud projects** (recommended):
+  Personal mode, below.
+- **A work or school account that can't create Google Cloud projects**: a published app,
+  further down.
+
+Not sure? Pick the first. If Google says you can't create a project, use the second.
+`keryx auth login google` (and `keryx setup`) asks this first, then shows only that way's
+steps and asks for the file Google downloads.
 
 If you made a client with an earlier version of this guide, it still works, but its
 project may have only the Gmail and Calendar APIs turned on. Turn on the rest in one
-click (step 2 of the second way), or the Drive, Docs, Sheets and Slides tools will answer
-that their API is not enabled.
+click (step 2 of the published app), or the Drive, Docs, Sheets and Slides tools will
+answer that their API is not enabled.
 
-## The short way: Personal mode
+## Personal mode
 
 Google makes a client that only you can use, with nothing to review. A Personal mode app
 needs no verification, shows no "unverified app" screen, has no cap on users, and its
 sign-in does not expire after seven days. Two things to know first: only the Google account
-that creates it can sign in with it (any other account is refused with
-`client_user_mismatch`), and a project made this way stays Personal.
+that creates it can sign in with it, and a project made this way stays Personal. So open
+the page signed in as the account Keryx will use. If Google later says the client is
+"restricted to personal use only" (`client_user_mismatch`), it was made by a different
+account: run `keryx auth login google` again and pick the second way.
 
 1. **Open Google's setup page**, signed in as the account Keryx should act as:
    <https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true>
@@ -52,14 +60,14 @@ These steps follow Google's own:
 If Google says it could not turn an API on, or an agent later reports that one is not
 enabled, turn them on yourself with the link in step 2 below.
 
-## The second way: an account that cannot create a project
+## A published app
 
-Many work and school accounts cannot create a Google Cloud project, and Personal mode
-admits only the account that made the app. So make the app with a personal Google account,
-any account that can create projects, and sign in to it with the account Keryx should act
-as. The app is **published**: left in Testing, every sign-in ends after seven days.
-Published and unverified, Google shows one warning when you sign in, and allows up to 100
-accounts, which one owner never reaches.
+For a work or school account that can't create a Google Cloud project, which many can't.
+Personal mode admits only the account that made the app, so make the app with a personal
+Google account, any account that can create projects, and sign in to it with the work or
+school account Keryx will use. The app is **published**: left in Testing, every sign-in
+ends after seven days. Published and unverified, Google shows one warning when you sign
+in, and allows up to 100 accounts, which one owner never reaches.
 
 1. **Create a project**, in a browser signed in to the personal account:
    <https://console.cloud.google.com/projectcreate>. Call it "Keryx", or anything you will
@@ -71,14 +79,17 @@ accounts, which one owner never reaches.
    and choose **Get started**: any app name, your email for support, Audience
    **External**, a contact email, then agree to the Google API Services User Data Policy
    and choose **Create**.
-4. **Publish it.** Under **Audience** (<https://console.cloud.google.com/auth/audience>),
-   choose **Publish app**, so that it is **In production**. No test users are needed.
+4. **Publish it**, still as the personal account. Under **Audience**
+   (<https://console.cloud.google.com/auth/audience>), choose **Publish app** and confirm,
+   so that it is **In production**. Nothing is sent to Google for review, the "unverified
+   app" warning stays, and no test users are needed. Without this, every sign-in ends
+   after seven days.
 5. **Make the client** (<https://console.cloud.google.com/auth/clients/create>):
    **Desktop app**, any name, **Create**, then **Download JSON**, or copy the Client ID and
    the Client Secret: Google shows the secret only once.
-6. **Hand it to Keryx**, as in step 6 above, then sign in with the account Keryx should act
-   as. Google says it hasn't verified the app: choose **Advanced**, then **Go to** your
-   app's name.
+6. **Hand it to Keryx**, as in step 6 of Personal mode, then sign in with the work or
+   school account. Google says it hasn't verified the app: choose **Advanced**, then
+   **Go to** your app's name.
 
 ## If your organization blocks the app
 
@@ -89,5 +100,6 @@ those administrators can allow the app, through their admin console's settings f
 third-party apps, and nothing on this machine can get past it. Gmail and reading Drive are
 restricted scopes, which organizations often hold back first.
 
-Without a terminal to answer at (a coding agent setting Keryx up, say), give the file on
-the command line instead: `keryx auth login google --client-file <that file>`.
+Without a terminal to answer at (a coding agent setting Keryx up, say), make the client
+by one of the two ways above and give the file on the command line instead:
+`keryx auth login google --client-file <that file>`.

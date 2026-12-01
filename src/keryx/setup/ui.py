@@ -346,6 +346,22 @@ def ask_checkbox(message: str, choices: Sequence[Choice]) -> list[str]:
     return _ticked(answer)
 
 
+def ask_select(message: str, choices: Sequence[Choice], *, default: str | None = None) -> str:
+    """The wizard's select for a command that is not the wizard (`keryx auth login
+    google`): asked where the cursor is, with no screen cleared and no going back; Enter
+    takes `default`. Ctrl-C or the end of input raises `Aborted`."""
+    import questionary
+
+    options = [_choice(choice) for choice in choices]
+    start = next((option for option in options if option.value == default), None)
+    answer = questionary.select(
+        message, choices=options, default=start, qmark="◇", style=_style()
+    ).ask()
+    if answer is None:
+        raise Aborted
+    return str(answer)
+
+
 def _enter_ticks(application) -> None:
     """A checkbox where Enter (or Space) ticks the item under the pointer, and on the
     Continue line at the bottom moves on — instead of questionary's Enter submitting at

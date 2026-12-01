@@ -342,6 +342,27 @@ def test_leaving_that_checkbox_is_aborted(questionary):
         ui.ask_checkbox("What else?", [Choice("a", "A")])
 
 
+def test_a_command_can_ask_a_select_without_a_screen_of_its_own(questionary, capsys):
+    """`keryx auth login google` asks which account under what it has printed: nothing
+    is cleared, and Enter takes the default."""
+    answers, recorded = questionary
+    answers.update(select="b")
+    choices = [Choice("a", "A", hint="(recommended)"), Choice("b", "B")]
+
+    assert ui.ask_select("Which?", choices, default="a") == "b"
+
+    [(kind, args, kwargs)] = recorded
+    assert (kind, args) == ("select", ("Which?",))
+    assert [choice.value for choice in kwargs["choices"]] == ["a", "b"]
+    assert kwargs["default"].value == "a"
+    assert capsys.readouterr().out == ""
+
+
+def test_leaving_that_select_is_aborted(questionary):
+    with pytest.raises(Aborted):
+        ui.ask_select("Which?", [Choice("a", "A")])
+
+
 def test_the_hints_beside_a_question_use_no_middle_dot():
     assert "·" not in ui.CHECKBOX_HINT + KEYS_HINT
 

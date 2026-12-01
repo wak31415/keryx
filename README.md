@@ -58,11 +58,18 @@ Google needs one extra minute the first time. Google's API Terms say "Developer
 credentials may not be embedded in open source projects"
 ([section 4(b)](https://developers.google.com/terms)), so Keryx cannot ship a shared
 Google sign-in key, and you make your own. `keryx auth login google` (or `keryx setup`)
-opens Google's Personal mode page, which makes it in a few clicks, then asks for the file
-it downloads or the Client ID and secret it shows. A Personal mode key works only for your own account, so there is no
-"unverified app" warning and no expiry. Many work and school accounts cannot create one:
-type `other` at that question for the way round it, an app made with a personal Google
-account that you then sign in to with the work one.
+asks one question first, which Google account Keryx will use, and shows only the steps
+for your answer:
+
+- **A personal account, or one that can create Google Cloud projects** (recommended):
+  Google's Personal mode page makes the key in a few clicks. It works only for the account
+  that made it, so there is no "unverified app" warning and no expiry.
+- **A work or school account that can't create Google Cloud projects**: a personal Google
+  account makes the app and publishes it, and you sign in to it with the work account.
+
+Not sure? Pick the first. If Google says you can't create a project, run it again and
+pick the second. Either way, it then asks for the file Google downloads, or the Client
+ID and secret it shows.
 
 ## What it does
 

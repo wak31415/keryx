@@ -10,9 +10,13 @@ the version starts with 0.
 ### Changed
 
 - **`keryx auth login google` makes your Google client with you, in the same command.**
-  With none on file, it says in a sentence why you need one, opens Google's Personal mode
-  page (or prints it for a browser on another machine), shows the three clicks, and asks
-  for the file it downloads or the Client ID: Enter takes the newest Desktop
+  With none on file, it says in a sentence why you need one, then asks one question:
+  which Google account Keryx will use. A personal account, or one that can create Google
+  Cloud projects, is recommended and the default: it opens Google's Personal mode page (or
+  prints it for a browser on another machine) and shows the three clicks. A work or school
+  account that can't create Google Cloud projects gets the second way's steps instead.
+  Only the chosen way's steps are shown. Then it asks for the file Google downloads or
+  the Client ID: Enter takes the newest Desktop
   `client_secret_*.json` in `~/Downloads`, a folder takes the newest one in it, a Client ID
   is followed by its secret, asked for hidden, `paste` takes what is in the file, hidden,
   for a browser on another machine, and `skip` leaves it for later. Then it signs in as
@@ -23,14 +27,17 @@ the version starts with 0.
   asks for the client again; after any other failure it is kept, and the next time Enter
   takes it. A client already on file is never touched by a failed attempt, and the message
   says how to give another.
-- **A second way for an account that cannot create a Google Cloud project**, as many work
-  and school accounts cannot. Type `other` at that question for the steps, each with its
-  link: make the app with a personal Google account, turn on the six APIs in one click,
-  publish it so sign-ins do not expire after seven days, download a Desktop client, and
-  sign in with the work account past one "unverified app" warning. The guide replaces its
-  old External-app steps with these.
-- **While the browser is out, Keryx says what an organization's block means**: if Google
-  says your organization blocks the app, only its administrators can allow it.
+- **A second way for a work or school account that can't create a Google Cloud
+  project**, as many can't, chosen at that first question. Its steps, each with its link:
+  make the app with a personal Google account, turn on the six APIs in one click, publish
+  it (Publish app and confirm: nothing is sent to Google for review, and without it every
+  sign-in ends after seven days), download a Desktop client, and sign in with the work
+  account past one "unverified app" warning. The guide has a section for each way, with a
+  line at the top on which to use, and replaces its old External-app steps with these.
+- **While the browser is out, Keryx says what Google's own error pages mean**: if Google
+  says your organization blocks the app, only its administrators can allow it; if it
+  says the client is "restricted to personal use only", the client was made by a
+  different account, so run it again and pick the second way.
 
 ### Removed
 

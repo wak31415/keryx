@@ -1014,7 +1014,7 @@ def test_a_staged_client_signs_in_and_is_adopted_or_dropped(settings):
     assert not google.staged_client_path(settings).exists()
 
 
-def test_the_other_way_turns_on_one_api_for_each_service_in_one_link():
+def test_the_published_app_turns_on_one_api_for_each_service_in_one_link():
     """Calendar's API id is `calendar-json`; the rest are the service's own name."""
     from urllib.parse import parse_qs, urlparse
 
@@ -1026,12 +1026,12 @@ def test_the_other_way_turns_on_one_api_for_each_service_in_one_link():
     assert all(one.endswith(".googleapis.com") for one in ids)
 
 
-def test_the_other_way_publishes_the_app_and_never_asks_for_test_users():
-    steps = " ".join(step for step, _ in google.OTHER_STEPS)
+def test_the_published_app_is_published_and_never_asks_for_test_users():
+    steps = " ".join(step for step, _ in google.PUBLISHED_STEPS)
 
     assert "External" in steps and "Publish app" in steps and "7 days" in steps
-    assert "No test users" in steps and "Desktop app" in steps and "Advanced" in steps
-    assert [link for _, link in google.OTHER_STEPS] == [
+    assert "no test users" in steps and "Desktop app" in steps and "Advanced" in steps
+    assert [link for _, link in google.PUBLISHED_STEPS] == [
         "https://console.cloud.google.com/projectcreate",
         google.ENABLE_APIS_URL,
         "https://console.cloud.google.com/auth/overview",
@@ -1045,7 +1045,31 @@ def test_the_guide_has_the_links_the_terminal_shows():
     text = google.guide()
 
     assert google.PERSONAL_MODE_URL in text
-    assert all(link in text for _, link in google.OTHER_STEPS if link)
+    assert all(link in text for _, link in google.PUBLISHED_STEPS if link)
+
+
+def test_the_guide_says_which_way_first_and_has_a_section_for_each():
+    text = google.guide()
+    sections = [line for line in text.splitlines() if line.startswith("## ")]
+
+    assert sections[:2] == ["## Personal mode", "## A published app"]
+    which = text[: text.index("## Personal mode")]
+    assert google.PERSONAL_LABEL in which and google.PUBLISHED_LABEL in which
+    # The hint for a machine with no terminal names both, by those headings.
+    assert '"Personal mode"' in google.own_client_hint()
+    assert '"A published app"' in google.own_client_hint()
+
+
+def test_no_word_typed_at_the_client_question_means_the_second_way():
+    assert not hasattr(google, "OTHER") and not hasattr(google, "NO_PROJECT_NOTE")
+
+
+def test_the_choice_and_its_lines_use_no_middle_dot():
+    said = [google.ACCOUNT_QUESTION, google.PERSONAL_LABEL, google.PUBLISHED_LABEL,
+            google.which_note(), google.which_note(wizard=True), google.PERSONAL_INTRO,
+            google.PUBLISHED_INTRO, google.mismatch_note(), google.mismatch_note(wizard=True),
+            *(step for step, _ in google.PUBLISHED_STEPS)]
+    assert not any("\u00b7" in line for line in said)
 
 
 def test_a_guide_reads_as_plain_text_on_a_terminal():

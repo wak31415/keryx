@@ -8,6 +8,7 @@ import stat
 from pathlib import Path
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from keryx.cli import app
@@ -410,6 +411,34 @@ def test_auth_login_google_with_a_browser_here_is_one_command(home, monkeypatch)
     assert asked == [("gmail", "calendar", "drive", "docs", "sheets", "slides")]
     assert "https://accounts.google.com/x" in result.output
     assert "Signed in as ada@example.com." in result.output
+
+
+def test_auth_login_google_at_a_terminal_asks_which_account_and_ctrl_c_there_saves_nothing(
+    home, monkeypatch, capsys
+):
+    from keryx import cli
+    from keryx.setup import google
+
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(google, "open_browser", lambda url: pytest.fail("nothing opened"))
+    asked = []
+
+    def leave(question, choices, default):
+        asked.append((question, [choice.value for choice in choices], default))
+        raise EOFError
+
+    monkeypatch.setattr(cli, "_ask_select", leave)
+
+    with pytest.raises(typer.Exit) as raised:
+        cli.auth_login("google", headless=False, client_file=None, callback_url=None)
+
+    assert asked == [("Which Google account will Keryx use?", ["personal", "published"],
+                      "personal")]
+    said = capsys.readouterr()
+    assert raised.value.exit_code == 1
+    assert "No Google client was saved: run `keryx auth login google` again" in said.err
+    assert "failed" not in said.err
+    assert home.stored() == {}
 
 
 def test_auth_login_google_with_nothing_on_standard_input_says_so(home):

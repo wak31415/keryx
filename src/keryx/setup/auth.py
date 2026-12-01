@@ -10,10 +10,11 @@ answer. With the browser somewhere else (`--headless`, or no display) the owner 
 the address they land on: at a terminal that is still one command, and without one — a
 coding agent relaying the link — it is two, the second with `--callback-url`. It needs an
 OAuth client of the owner's own, since Google's terms forbid shipping one: at a terminal
-with none on file, the same command first opens Google's Personal mode page, shows the
-clicks and asks for the path of the file it downloads (`_make_client`); without one, the
-refusal names that page and `--client-file`. `gmail` and `google-workspace` are the names
-the two older sign-ins had, and run this one.
+with none on file, the same command first asks which kind of Google account Keryx will
+use, shows that way's steps (for Personal mode, the recommended one, it opens Google's
+page) and asks for the path of the file it downloads (`_make_client`); without one, the
+refusal names that page, the guide's two ways and `--client-file`. `gmail` and
+`google-workspace` are the names the two older sign-ins had, and run this one.
 
 Slack is the same shape (`setup/slack.py`). At a terminal it is one command with no
 flags: a box to tick for each thing Keryx may do there beyond sending reports, then the
@@ -196,6 +197,7 @@ def login(
     choose: Callable[[str, Sequence[Any]], Sequence[str]] | None = None,
     ask_paste: Callable[[str], str] | None = None,
     confirm: Callable[[str, bool], bool] | None = None,
+    select: Callable[[str, Sequence[Any], str], str] | None = None,
 ) -> None:
     """Do the one sign-in `name` names; raises `AuthError` with what went wrong.
 
@@ -206,7 +208,9 @@ def login(
     that make one. `ask_secret` is the same with the typing hidden, for Slack's tokens and
     a pasted Google client file: it raises
     `EOFError` or `KeyboardInterrupt` when the person leaves the question. `choose` shows
-    a list of boxes to tick and answers with the ones ticked, for what Slack may do.
+    a list of boxes to tick and answers with the ones ticked, for what Slack may do, and
+    `select` a list to pick one from, with what Enter takes, for which kind of Google
+    account a client is made for.
     """
     if name in BACKENDS:
         _agent_login(name, settings, options=options, echo=echo, run_login=run_login)
@@ -217,7 +221,8 @@ def login(
     if name == "google" or name in GOOGLE_ALIASES:
         try:
             _google(settings, store, options=options, echo=echo, post=post, ask=ask,
-                    ask_secret=ask_secret, ask_paste=ask_paste, confirm=confirm)
+                    ask_secret=ask_secret, ask_paste=ask_paste, confirm=confirm,
+                    select=select)
         except google.GoogleStopped as exc:
             raise AuthStopped(str(exc)) from None
         except google.GoogleSetupError as exc:
@@ -355,6 +360,7 @@ def _google(
     ask_secret: Callable[[str], str] | None = None,
     ask_paste: Callable[[str], str] | None = None,
     confirm: Callable[[str, bool], bool] | None = None,
+    select: Callable[[str, Sequence[Any], str], str] | None = None,
 ) -> None:
     """Google's sign-in, with the owner's client.
 
@@ -381,7 +387,7 @@ def _google(
             # Nothing was tried, so nothing "failed": what to do, short.
             raise google.GoogleStopped(f"no Google client of yours yet. {google.own_client_hint()}")
         given = _make_client(settings, options=options, echo=echo, ask=ask,
-                             ask_secret=ask_secret, ask_paste=ask_paste)
+                             ask_secret=ask_secret, ask_paste=ask_paste, select=select)
         echo("\n" + google.plain(google.guide(google.CONSENT_GUIDE)) + "\n")
     elif options.callback_url is None and (staged_client := google.staged_client(settings)):
         given = _staged_or_on_file(settings, staged_client, echo=echo, confirm=confirm)
@@ -453,14 +459,16 @@ def _sign_in(
     for line in chosen.notes:
         echo(line)
     if not options.headless:
+        announce = _announcer(echo, given=given, on_file=on_file, asks=ask is not None)
         return google.browser_signin(
-            settings, chosen, announce=_announcer(echo, given=given, on_file=on_file),
-            account=account, post=post,
+            settings, chosen, announce=announce, account=account, post=post,
         )
     echo("Open this link on any device and approve it:\n")
     echo(google.start_signin(settings, chosen))
     echo("\n" + google.BLOCKED_NOTE)
     echo(google.client_not_found_note(given=given, on_file=on_file, waiting=ask is not None))
+    if given and not on_file and ask is not None:
+        echo(google.mismatch_note())
     landed = "\nYou will land on a page that does not load. "
     if ask is None:
         echo(
@@ -506,22 +514,36 @@ def _make_client(
     ask: Callable[..., str],
     ask_secret: Callable[[str], str] | None,
     ask_paste: Callable[[str], str] | None = None,
+    select: Callable[[str, Sequence[Any], str], str] | None = None,
 ) -> str:
-    """The owner's own Google client, made now at the terminal: Google's Personal mode
-    page opened (or its link printed for another device), the clicks, and then the file it
-    downloads or the Client ID, always asked. Enter takes the client given last time when
-    one is kept staged, else the newest file in `~/Downloads`. Returns the client's JSON,
-    which nothing has saved. A wrong answer is said and asked again, a bounded number of
-    times, and whatever is left of a paste is dropped."""
+    """The owner's own Google client, made now at the terminal: which kind of account Keryx
+    will use (`select`; the recommended one when there is nothing to ask with), then that
+    way's steps only (for Personal mode, its page opened, or its link printed for another
+    device), and then the file it downloads or the Client ID, always asked. Enter takes the
+    client given last time when one is kept staged, else the newest file in `~/Downloads`.
+    Returns the client's JSON, which nothing has saved. A wrong answer is said and asked
+    again, a bounded number of times, and whatever is left of a paste is dropped."""
     echo(google.WHY_OWN_CLIENT + "\n")
-    url = google.PERSONAL_MODE_URL
-    opened = not options.headless and google.open_browser(url)
-    echo(google.opening(opened))
-    echo(url)
-    echo("\n" + google.steps_text() + "\n")
-    echo(google.NO_PROJECT_NOTE)
+    way = google.PERSONAL
+    if select is not None:
+        echo(google.which_note())
+        try:
+            way = select(google.ACCOUNT_QUESTION, google.account_choices(), google.PERSONAL)
+        except (EOFError, KeyboardInterrupt):
+            raise google.GoogleStopped(_CLIENT_STOPPED) from None
+    if way == google.PERSONAL:
+        url = google.PERSONAL_MODE_URL
+        echo("\n" + google.PERSONAL_INTRO)
+        opened = not options.headless and google.open_browser(url)
+        echo(google.opening(opened))
+        echo(url)
+        echo("\n" + google.steps_text())
+    else:
+        echo("\n" + google.PUBLISHED_INTRO + "\n")
+        for line, link in google.published_lines():
+            echo(line + (f"\n   {link}" if link else ""))
     if options.headless:
-        echo(google.ELSEWHERE_NOTE)
+        echo("\n" + google.ELSEWHERE_NOTE)
 
     def hidden(question: str, read: Callable[[str], str] | None = None) -> str:
         read = read or ask_secret
@@ -552,13 +574,6 @@ def _make_client(
             answer = default
         if answer.lower() == google.SKIP_WORD:
             raise google.GoogleStopped(_CLIENT_STOPPED)
-        if answer.lower() == google.OTHER:
-            # The way for an account that cannot create a project: steps, never a wrong
-            # answer, and the same question again after them.
-            echo("\n" + google.OTHER_INTRO + "\n")
-            for number, (step, link) in enumerate(google.OTHER_STEPS, 1):
-                echo(f"{number}. {step}" + (f"\n   {link}" if link else ""))
-            continue
         wrong += 1
         try:
             text, picked = google.client_from(
@@ -585,7 +600,13 @@ _CLIENT_STOPPED = (
 )
 
 
-def _announcer(echo: Echo, *, given: bool, on_file: bool) -> Callable[[str, bool], None]:
+def _announcer(
+    echo: Echo, *, given: bool, on_file: bool, asks: bool = True
+) -> Callable[[str, bool], None]:
+    """What is said while the browser is out. A client made by the wrong account is
+    worth a line only where running this again asks which account it is for: a client
+    given in this run with none on file, at a terminal (`asks`)."""
+
     def announce(url: str, opened: bool) -> None:
         echo(
             "Your browser is opening Google's sign-in. If it does not, open this link on "
@@ -598,6 +619,8 @@ def _announcer(echo: Echo, *, given: bool, on_file: bool) -> Callable[[str, bool
              "on another machine).")
         echo(google.BLOCKED_NOTE)
         echo(google.client_not_found_note(given=given, on_file=on_file))
+        if given and not on_file and asks:
+            echo(google.mismatch_note())
 
     return announce
 

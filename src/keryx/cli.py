@@ -1646,6 +1646,17 @@ def _ask_boxes(question: str, choices) -> list[str]:
         raise EOFError from None
 
 
+def _ask_select(question: str, choices, default: str) -> str:
+    """One list to pick from at the terminal; Enter takes `default`. Ctrl-C and the end
+    of input are `EOFError`, for the flow that asked."""
+    from keryx.setup.ui import Aborted, ask_select
+
+    try:
+        return ask_select(question, choices, default=default)
+    except Aborted:
+        raise EOFError from None
+
+
 @auth_app.command("login")
 def auth_login(
     name: Annotated[
@@ -1807,6 +1818,7 @@ def auth_login(
             choose=_ask_boxes if sys.stdin.isatty() else None,
             ask_paste=read_hidden_paste if sys.stdin.isatty() else None,
             confirm=_confirm if sys.stdin.isatty() else None,
+            select=_ask_select if sys.stdin.isatty() else None,
         )
     except auth_flow.AuthStopped as error:
         message = str(error)

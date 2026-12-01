@@ -139,8 +139,9 @@ def test_skipping_touches_nothing_and_says_how_to_come_back(make_ctx, world):
 
 # --- which client: one of the owner's own, made now ----------------------------------------
 
-#: The path question, as the wizard asks it.
+#: The path question, as the wizard asks it, and the choice of account before it.
 Q = "The file you downloaded, or the Client ID"
+A = "Which Google account will Keryx use?"
 
 
 def downloaded(name="client_secret_1.json", body=CLIENT, age=0.0):
@@ -162,17 +163,36 @@ def test_with_no_client_it_opens_googles_page_and_enter_takes_the_newest_downloa
 ):
     downloaded("client_secret_old.json", {"installed": {"client_id": "old"}}, age=600)
     newest = downloaded()
-    ctx = make_ctx([("Sign in to Google?", "signin"), (Q, "")])  # Enter: nothing typed
+    ctx = make_ctx([
+        ("Sign in to Google?", "signin"),
+        (A, DEFAULT),   # the recommended way: Personal mode
+        (Q, ""),        # Enter: nothing typed
+    ])
 
     google.run_section(ctx)
 
     assert ctx.ui.done()
-    # Why there is a step at all, said first: Google's terms, and what Personal mode is.
+    # Why there is a step at all, said first: Google's terms. Then one choice, the
+    # recommended way first and the default, with when to pick which just above it.
     [why] = [line for line in ctx.ui.lines("note") if "terms" in line]
-    assert "open-source" in why and "Personal mode" in why
+    assert "open-source" in why
+    assert [(one.value, one.label, one.hint) for one in ctx.ui.choices[A]] == [
+        ("personal", "A personal account, or one that can create Google Cloud projects",
+         "(recommended)"),
+        ("published", "A work or school account that can't create Google Cloud projects", ""),
+    ]
+    said = ctx.ui.said
+    assert said[said.index(("note", why)) + 1] == ("note", google.which_note(wizard=True))
+    assert google.which_note(wizard=True) == (
+        "Not sure? Pick the first. If Google says you can't create a project, come back here "
+        "with Esc and pick the second.")
     assert world.calls == [("open", google.PERSONAL_MODE_URL), ("google_browser", ALL)]
     panel = ctx.ui.lines("panel")[0]
+    assert google.PERSONAL_INTRO in panel
+    assert "Open the link signed in as the account Keryx will use" in panel
     assert "Your browser is opening Google's page" in panel
+    # Only the chosen way's steps.
+    assert not [line for line in ctx.ui.lines("note") if google.PUBLISHED_INTRO in line]
     assert "Download JSON if it is offered, or copy the Client ID" in panel
     assert ctx.ui.lines("link")[0] == google.PERSONAL_MODE_URL
     assert f"Enter takes {newest}" in ctx.ui.lines("note")
@@ -185,10 +205,10 @@ def test_with_no_client_it_opens_googles_page_and_enter_takes_the_newest_downloa
 
 
 def test_nothing_is_put_in_the_answer_box_beforehand(make_ctx, world, monkeypatch):
-    """A path in the box would have to be deleted before typing `other` or a Client ID."""
+    """A path in the box would have to be deleted before typing `paste` or a Client ID."""
     downloaded()
     defaults = []
-    ctx = make_ctx([("Sign in to Google?", "signin")])
+    ctx = make_ctx([("Sign in to Google?", "signin"), (A, DEFAULT)])
     text = ctx.ui.text
 
     def spy(message, *, default="", validate=None, multiline=False):
@@ -208,7 +228,7 @@ def test_a_client_id_is_asked_for_its_secret_hidden_and_kept_as_a_file_would_be(
 ):
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, FAKE_ID),
+        (A, DEFAULT), (Q, FAKE_ID),
         ("Client Secret", FAKE_SECRET),
     ])
 
@@ -231,7 +251,8 @@ ID, SECRET = FAKE_ID, FAKE_SECRET
 
 def test_the_client_is_saved_only_after_the_sign_in_with_it(make_ctx, world):
     seen = []
-    ctx = make_ctx([("Sign in to Google?", "signin"), (Q, ID), ("Client Secret", SECRET)])
+    ctx = make_ctx([("Sign in to Google?", "signin"), (A, DEFAULT), (Q, ID),
+                    ("Client Secret", SECRET)])
     browser = ctx.probes.google_browser_signin
 
     def signin(settings, chosen, announce):
@@ -251,9 +272,9 @@ def test_a_client_google_refuses_is_asked_for_again_and_never_saved(make_ctx, wo
     browser = None
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, ID), ("Client Secret", "GOCSPX" + "-" + "w" * 28),
+        (A, DEFAULT), (Q, ID), ("Client Secret", "GOCSPX" + "-" + "w" * 28),
         ("Try the sign-in again?", DEFAULT),        # the default: give the client again
-        (Q, ID), ("Client Secret", SECRET),
+        (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
     ])
     browser = ctx.probes.google_browser_signin
 
@@ -274,9 +295,9 @@ def test_a_client_google_refuses_is_asked_for_again_and_never_saved(make_ctx, wo
 def test_skipping_when_the_client_is_asked_for_again_saves_nothing(make_ctx, world):
     world.google_error = "Google refused the client (invalid_client)"
     ctx = make_ctx([
-        ("Sign in to Google?", "signin"), (Q, ID), ("Client Secret", SECRET),
+        ("Sign in to Google?", "signin"), (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
         ("Try the sign-in again?", "client"),
-        (Q, "skip"),
+        (A, DEFAULT), (Q, "skip"),
     ])
 
     google.run_section(ctx)
@@ -288,7 +309,7 @@ def test_skipping_when_the_client_is_asked_for_again_saves_nothing(make_ctx, wor
 def test_a_failed_sign_in_with_a_client_given_here_saves_no_client(make_ctx, world):
     world.google_error = "the browser did not come back within 5 minutes"
     ctx = make_ctx([
-        ("Sign in to Google?", "signin"), (Q, ID), ("Client Secret", SECRET),
+        ("Sign in to Google?", "signin"), (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
         ("Try the sign-in again?", "skip"),
     ])
 
@@ -297,7 +318,7 @@ def test_a_failed_sign_in_with_a_client_given_here_saves_no_client(make_ctx, wor
     # Kept staged, for the next walk to offer first: nothing has refused it.
     assert not installed(ctx).exists() and google.staged_client_path(ctx.settings).exists()
     assert "GOOGLE_CLIENT_SECRETS_FILE" not in ConfigStore().stored()
-    again = make_ctx([("Sign in to Google?", "signin"), (Q, "skip")])
+    again = make_ctx([("Sign in to Google?", "signin"), (A, DEFAULT), (Q, "skip")])
     google.run_section(again)
     assert f"Enter takes the client you gave last time (Client ID {ID})." in (
         again.ui.lines("note"))
@@ -312,6 +333,7 @@ def test_a_refused_answer_is_never_offered_back_after_esc(make_ctx, world, monke
     defaults = []
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
+        (A, DEFAULT),
         (Q, SECRET),            # refused: it is the secret, typed at the visible question
         (Q, Back()),
         (Q, "skip"),
@@ -336,7 +358,7 @@ def test_what_is_left_of_a_paste_is_dropped_after_a_hidden_question_and_a_refusa
     monkeypatch.setattr(google, "drop_typed_ahead", lambda: dropped.append(True))
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "paste"), ("Paste what is in the file", "{"),
+        (A, DEFAULT), (Q, "paste"), ("Paste what is in the file", "{"),
         (Q, "skip"),
     ])
 
@@ -354,7 +376,7 @@ def test_where_it_was_downloaded_is_always_asked_and_a_folder_takes_its_newest(
     (Path.home() / "Downloads").mkdir(parents=True)
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, ""),     # Enter: ~/Downloads/, which is empty
+        (A, DEFAULT), (Q, ""),     # Enter: ~/Downloads/, which is empty
         (Q, str(elsewhere)),
     ])
 
@@ -373,7 +395,7 @@ def test_a_wrong_answer_is_said_with_the_steps_still_on_screen(make_ctx, world, 
     web = downloaded("client_secret_web.json", {"web": {"client_id": "w", "client_secret": "s"}})
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, str(bad)),
+        (A, DEFAULT), (Q, str(bad)),
         (Q, f"'{web}'"),
         (Q, str(tmp_path / "nothing.json")),
         (Q, "skip"),
@@ -385,22 +407,22 @@ def test_a_wrong_answer_is_said_with_the_steps_still_on_screen(make_ctx, world, 
     assert "not a Google OAuth client file" in errors[0]
     assert "Keryx needs a Desktop app client" in errors[1]
     assert errors[2] == f"There is no file at {tmp_path / 'nothing.json'}."
-    # Each refusal is said below the link and the `other` hint, said again.
+    # Each refusal is said below the steps and the link, said again.
     said = ctx.ui.said
     for error in errors:
         at = said.index(("error", error))
-        assert said[at - 2] == ("link", google.PERSONAL_MODE_URL)
-        assert said[at - 1] == ("note", google.NO_PROJECT_NOTE)
+        assert said[at - 1] == ("link", google.PERSONAL_MODE_URL)
+        assert said[at - 2] == ("panel", f"Make your Google sign-in app\n{google.steps_text()}")
     assert google.LATER_NOTE in ctx.ui.lines("note")  # skip: left for later, as Skip says
     assert not installed(ctx).exists()
     assert "GOOGLE_CLIENT_SECRETS_FILE" not in ConfigStore().stored()
     assert world.calls == [("open", google.PERSONAL_MODE_URL)]
 
 
-def test_after_other_a_wrong_answer_keeps_the_other_steps_on_screen(make_ctx, world, tmp_path):
+def test_after_a_wrong_answer_the_published_app_steps_stay_on_screen(make_ctx, world, tmp_path):
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "other"),
+        (A, "published"),
         (Q, str(tmp_path / "nothing.json")),
         (Q, "skip"),
     ])
@@ -409,7 +431,7 @@ def test_after_other_a_wrong_answer_keeps_the_other_steps_on_screen(make_ctx, wo
 
     said = ctx.ui.said
     at = said.index(("error", f"There is no file at {tmp_path / 'nothing.json'}."))
-    assert said[at - 1] == ("note", f"6. {google.OTHER_STEPS[5][0]}")
+    assert said[at - 1] == ("note", f"6. {google.PUBLISHED_STEPS[5][0]}")
     assert said[at - 2] == ("link", "https://console.cloud.google.com/auth/clients/create")
 
 
@@ -419,7 +441,7 @@ def test_with_the_browser_elsewhere_the_link_is_for_any_device_and_the_file_can_
     world.headless = True
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "paste"),
+        (A, DEFAULT), (Q, "paste"),
         ("Paste what is in the file", json.dumps(CLIENT)),
     ])
     ctx.ui.answers.append(("address you landed on", landed(ctx)))
@@ -434,11 +456,23 @@ def test_with_the_browser_elsewhere_the_link_is_for_any_device_and_the_file_can_
     assert account.read_token(ctx.settings) is not None
 
 
+def test_a_work_account_with_the_browser_elsewhere_is_told_how_to_bring_the_file(
+    make_ctx, world
+):
+    world.headless = True
+    ctx = make_ctx([("Sign in to Google?", "signin"), (A, "published"), (Q, "skip")])
+
+    google.run_section(ctx)
+
+    assert ctx.ui.lines("note")[-3:-1] == [google.ELSEWHERE_NOTE,
+                                           f"Enter takes {Path.home() / 'Downloads'}{os.sep}"]
+
+
 def test_nothing_pasted_is_said_and_asked_again(make_ctx, world):
     world.headless = True
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "paste"),
+        (A, DEFAULT), (Q, "paste"),
         ("Paste what is in the file", ""),
         (Q, "skip"),
     ])
@@ -451,11 +485,11 @@ def test_nothing_pasted_is_said_and_asked_again(make_ctx, world):
 def test_a_page_that_does_not_open_says_to_open_the_link(make_ctx, world):
     world.browser_opens = False
     downloaded()
-    ctx = make_ctx([("Sign in to Google?", "signin"), (Q, "")])
+    ctx = make_ctx([("Sign in to Google?", "signin"), (A, DEFAULT), (Q, "")])
 
     google.run_section(ctx)
 
-    assert ctx.ui.lines("panel")[0].splitlines()[1] == (
+    assert ctx.ui.lines("panel")[0].splitlines()[3] == (
         "Open the link below in a browser, on any device.")
 
 
@@ -466,15 +500,15 @@ def test_with_no_client_to_hand_skipping_is_the_default_unless_codex_needs_it(ma
     assert ctx.ui.lines("note")[-1] == google.LATER_NOTE
 
     ConfigStore().set({"AGENT_BACKEND": "codex", "AGENTS_ENABLED": "codex"})
-    codex = make_ctx([("Sign in to Google?", DEFAULT), (Q, "skip")])
+    codex = make_ctx([("Sign in to Google?", DEFAULT), (A, DEFAULT), (Q, "skip")])
     google.run_section(codex)
     assert codex.ui.done() and world.calls == [("open", google.PERSONAL_MODE_URL)]
 
 
-def test_other_shows_the_way_for_an_account_that_cannot_create_a_project(make_ctx, world):
+def test_a_work_account_is_shown_the_published_app_steps_and_only_those(make_ctx, world):
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "other"),
+        (A, "published"),
         (Q, str(downloaded())),
     ])
 
@@ -482,14 +516,86 @@ def test_other_shows_the_way_for_an_account_that_cannot_create_a_project(make_ct
 
     assert ctx.ui.done() and not ctx.ui.lines("error")
     notes = ctx.ui.lines("note")
-    assert google.NO_PROJECT_NOTE in notes and google.OTHER_INTRO in notes
+    assert google.PUBLISHED_INTRO in notes
     assert [line for line in notes if line[:2] in {f"{n}." for n in range(1, 7)}] == [
-        f"{number}. {step}" for number, (step, _) in enumerate(google.OTHER_STEPS, 1)
+        f"{number}. {step}" for number, (step, _) in enumerate(google.PUBLISHED_STEPS, 1)
     ]
     # Each link on a line of its own, whole: inside a note it would be wrapped.
-    assert ctx.ui.lines("link")[1:6] == [link for _, link in google.OTHER_STEPS if link]
+    assert ctx.ui.lines("link")[:5] == [link for _, link in google.PUBLISHED_STEPS if link]
+    # Nothing of Personal mode: its page is not opened, and its steps are not shown.
+    assert not ctx.ui.lines("panel")[:-1] and google.PERSONAL_MODE_URL not in ctx.ui.lines("link")
     assert json.loads(installed(ctx).read_text()) == CLIENT
-    assert world.calls == [("open", google.PERSONAL_MODE_URL), ("google_browser", ALL)]
+    assert world.calls == [("google_browser", ALL)]
+
+
+def test_the_publish_step_says_who_does_it_and_what_it_does_not_do():
+    step = google.PUBLISHED_STEPS[3][0]
+
+    assert "still as the personal account" in step and "Publish app and confirm" in step
+    assert "Nothing is sent to Google for review" in step and "warning stays" in step
+    assert "no test users are needed" in step and "every sign-in ends after 7 days" in step
+
+
+def test_esc_at_the_path_question_goes_back_to_the_choice_of_account(make_ctx, world):
+    """Picked the first, and Google said no project can be made: Esc is back at the
+    choice, and the second way's steps are what is shown then."""
+    ctx = make_ctx([
+        ("Sign in to Google?", "signin"),
+        (A, DEFAULT),
+        (Q, Back()),
+        (A, "published"),
+        (Q, "skip"),
+    ])
+
+    assert run_walk(ctx, [SECTION], {}) is True
+
+    assert ctx.ui.done()
+    assert world.calls == [("open", google.PERSONAL_MODE_URL)]  # opened once, by the first
+    assert google.PUBLISHED_INTRO in ctx.ui.lines("note")
+
+
+def test_leaving_the_wizard_at_the_choice_of_account_saves_nothing(make_ctx, world):
+    from keryx.setup.ui import Aborted
+
+    ctx = make_ctx([("Sign in to Google?", "signin"), (A, Aborted())])
+
+    with pytest.raises(Aborted):
+        google.run_section(ctx)
+
+    assert world.calls == [] and not installed(ctx).exists()
+    assert "GOOGLE_CLIENT_SECRETS_FILE" not in ConfigStore().stored()
+
+
+def test_giving_the_client_again_asks_which_account_again(make_ctx, world):
+    """A client made by the wrong account is refused on Google's own page, and the wait
+    says to give the client again and pick the second way: so that is asked again."""
+    world.google_error = "stopped before the browser came back"
+    ctx = make_ctx([
+        ("Sign in to Google?", "signin"), (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
+        ("Try the sign-in again?", "client"),
+        (A, "published"), (Q, "skip"),
+    ])
+
+    google.run_section(ctx)
+
+    assert ctx.ui.done()
+    panel = [line for line in ctx.ui.lines("panel") if line.startswith("Sign in to Google")][0]
+    assert google.mismatch_note(wizard=True) in panel
+    assert google.mismatch_note(wizard=True) == (
+        "If Google says the client is \"restricted to personal use only\", it was made by a "
+        "different account: press Ctrl-C, choose to give the client again, and pick the "
+        "second option.")
+    assert world.calls.count(("open", google.PERSONAL_MODE_URL)) == 1
+
+
+def test_with_the_client_on_file_the_wait_says_nothing_of_another_account(make_ctx, world):
+    own_client()
+    ctx = make_ctx([("Sign in to Google?", DEFAULT)])
+
+    google.run_section(ctx)
+
+    assert "restricted to personal use only" not in ctx.ui.lines("panel")[0]
+    assert A not in ctx.ui.choices  # a client is on file: nothing about one is asked
 
 
 def test_the_wait_says_what_an_organization_that_blocks_the_app_means(make_ctx, world):
@@ -516,12 +622,12 @@ def test_the_paste_back_says_it_too(make_ctx, world):
 
 
 def test_going_back_from_the_path_question_does_not_open_the_page_again(make_ctx, world):
-    """`other`, then Esc at the second path question: the section runs again from its
-    record, up to the first path question, and the page opened by the probe is not
+    """A wrong answer, then Esc at the second path question: the section runs again from
+    its record, up to the first path question, and the page opened by the probe is not
     opened a second time."""
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "other"),
+        (A, DEFAULT), (Q, "nothing.json"),
         (Q, Back()),
         (Q, "skip"),
     ])
@@ -535,9 +641,9 @@ def test_going_back_from_the_path_question_does_not_open_the_page_again(make_ctx
 def test_going_back_and_then_forward_does_not_open_the_page_again(make_ctx, world):
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
-        (Q, "other"),
+        (A, DEFAULT), (Q, "nothing.json"),
         (Q, Back()),
-        (Q, Forward()),     # Tab: replays `other`, to the question not answered yet
+        (Q, Forward()),     # Tab: replays the wrong answer, to the question not answered yet
         (Q, "skip"),
     ])
 
@@ -552,7 +658,9 @@ def test_a_replay_says_why_before_the_steps(make_ctx, world):
     before it is shown ahead of the panel, not below the link."""
     ctx = make_ctx([
         ("Sign in to Google?", "signin"),
+        (A, DEFAULT),
         (Q, Back()),
+        (A, Back()),
         ("Sign in to Google?", Forward()),
         (Q, "skip"),
     ])
@@ -877,7 +985,7 @@ def test_a_client_on_file_google_refuses_can_be_replaced_from_the_retry(make_ctx
     ctx = make_ctx([
         ("Sign in to Google?", DEFAULT),
         ("Try the sign-in again?", DEFAULT),       # the default: another client
-        (Q, ID), ("Client Secret", SECRET),
+        (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
     ])
     old_file = google.install_client_text(ctx.settings, json.dumps(CLIENT))
     ConfigStore().set({"GOOGLE_CLIENT_SECRETS_FILE": str(old_file)})
@@ -902,7 +1010,7 @@ def test_the_retry_after_a_refusal_never_touches_the_client_on_file(make_ctx, wo
     ctx = make_ctx([
         ("Sign in to Google?", DEFAULT),
         ("Try the sign-in again?", "client"),
-        (Q, ID), ("Client Secret", SECRET),
+        (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
         ("Try the sign-in again?", "skip"),
     ])
     old_file = google.install_client_text(ctx.settings, json.dumps(CLIENT))
@@ -928,7 +1036,7 @@ def test_another_client_beside_a_configured_pair_says_the_pair_comes_first(make_
     ctx = make_ctx([
         ("Sign in to Google?", DEFAULT),
         ("Try the sign-in again?", DEFAULT),
-        (Q, ID), ("Client Secret", SECRET),
+        (A, DEFAULT), (Q, ID), ("Client Secret", SECRET),
     ])
     refusals = [google.ClientRefused("invalid_client", staged=False)]
     browser = ctx.probes.google_browser_signin

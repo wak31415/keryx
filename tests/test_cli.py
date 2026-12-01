@@ -167,6 +167,22 @@ def test_a_yes_or_no_at_the_terminal_and_leaving_it_is_eof(monkeypatch):
         cli._confirm("leave", True)
 
 
+def test_a_list_to_pick_from_at_the_terminal_and_leaving_it_is_eof(monkeypatch):
+    from keryx import cli
+    from keryx.setup import ui
+
+    def ask_select(question, choices, *, default=None):
+        if question == "leave":
+            raise ui.Aborted
+        return default
+
+    monkeypatch.setattr(ui, "ask_select", ask_select)
+
+    assert cli._ask_select("Which?", [], "personal") == "personal"
+    with pytest.raises(EOFError):
+        cli._ask_select("leave", [], "personal")
+
+
 def test_auth_login_help_says_google_needs_a_client_of_your_own_and_makes_one():
     result = runner.invoke(app, ["auth", "login", "--help"], terminal_width=200)
 
