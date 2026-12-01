@@ -141,7 +141,7 @@ def test_skipping_touches_nothing_and_says_how_to_come_back(make_ctx, world):
 
 #: The path question, as the wizard asks it, and the choice of account before it.
 Q = "The file you downloaded, or the Client ID"
-A = "Which Google account will Keryx use?"
+A = "Which Google account will you sign in to Keryx with?"
 
 
 def downloaded(name="client_secret_1.json", body=CLIENT, age=0.0):
@@ -177,15 +177,15 @@ def test_with_no_client_it_opens_googles_page_and_enter_takes_the_newest_downloa
     [why] = [line for line in ctx.ui.lines("note") if "terms" in line]
     assert "open-source" in why
     assert [(one.value, one.label, one.hint) for one in ctx.ui.choices[A]] == [
-        ("personal", "A personal account, or one that can create Google Cloud projects",
-         "(recommended)"),
-        ("published", "A work or school account that can't create Google Cloud projects", ""),
+        ("personal", "A personal Google account (Gmail or your own domain)", "(recommended)"),
+        ("published", "A work or school account, such as a university's",
+         "(you'll also need a personal account)"),
     ]
     said = ctx.ui.said
     assert said[said.index(("note", why)) + 1] == ("note", google.which_note(wizard=True))
     assert google.which_note(wizard=True) == (
-        "Not sure? Pick the first. If Google says you can't create a project, come back here "
-        "with Esc and pick the second.")
+        "Not sure? Pick the first. If Google won't let that account create a project, come "
+        "back here with Esc and pick the second.")
     assert world.calls == [("open", google.PERSONAL_MODE_URL), ("google_browser", ALL)]
     panel = ctx.ui.lines("panel")[0]
     assert google.PERSONAL_INTRO in panel

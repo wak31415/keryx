@@ -373,14 +373,15 @@ def test_with_no_client_the_login_makes_one_and_goes_on_to_sign_in(settings, bro
     # Why, first: Google's terms. Then one choice, the recommended way first and default.
     assert "terms" in lines[0] and "open-source" in lines[0]
     [(question, choices, default)] = picked
-    assert question == "Which Google account will Keryx use?" and default == "personal"
+    assert question == "Which Google account will you sign in to Keryx with?"
+    assert default == "personal"
     assert [(one.value, one.label, one.hint) for one in choices] == [
-        ("personal", "A personal account, or one that can create Google Cloud projects",
-         "(recommended)"),
-        ("published", "A work or school account that can't create Google Cloud projects", ""),
+        ("personal", "A personal Google account (Gmail or your own domain)", "(recommended)"),
+        ("published", "A work or school account, such as a university's",
+         "(you'll also need a personal account)"),
     ]
-    assert lines[1] == ("Not sure? Pick the first. If Google says you can't create a "
-                        "project, run this again and pick the second.")
+    assert lines[1] == ("Not sure? Pick the first. If Google won't let that account create "
+                        "a project, run this again and pick the second.")
     # Personal mode, and only its steps: signed in as the account Keryx will use.
     assert "Open the link signed in as the account Keryx will use" in text
     assert "Personal mode" in text and google.PUBLISHED_INTRO not in text

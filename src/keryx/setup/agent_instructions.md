@@ -19,9 +19,10 @@ prints JSON or exits with a code; nothing needs a terminal UI. Settings live in
    sign-in for Gmail, Calendar, Drive, Docs, Sheets and Slides. It needs an OAuth client
    of the person's own, since Google's terms do not let an open-source app ship one. The
    easiest way is theirs: run at a terminal with no client on file,
-   `keryx auth login google` first asks which Google account Keryx will use (a personal
-   account, or one that can create Google Cloud projects, is recommended; a work or school
-   account that can't create one is the second way), shows only that way's steps and asks
+   `keryx auth login google` first asks which Google account they will sign in to Keryx
+   with (a personal Google account is recommended; a work or school account, such as a
+   university's, is the second way, which also needs a personal account to make the
+   app), shows only that way's steps and asks
    for the downloaded file or the Client ID, so offer that first. Without a terminal it
    refuses and names the Personal mode page: relay it (the steps, both ways:
    `{google_guide}`). When they give you the path of the file Google

@@ -176,18 +176,23 @@ WHY_OWN_CLIENT = (
 # the default, and only the chosen way's steps are shown (the owner's ruling, 2026-12-01).
 
 #: The choice, and its two answers.
-ACCOUNT_QUESTION = "Which Google account will Keryx use?"
+#: It asks about the account signed in to Keryx with, never the one that makes the app:
+#: asked "one that can create projects", an owner who makes the app with a personal
+#: account and signs in with a university's one read the first answer as theirs.
+ACCOUNT_QUESTION = "Which Google account will you sign in to Keryx with?"
 PERSONAL, PUBLISHED = "personal", "published"
-PERSONAL_LABEL = "A personal account, or one that can create Google Cloud projects"
-PUBLISHED_LABEL = "A work or school account that can't create Google Cloud projects"
-RECOMMENDED = "recommended"
+PERSONAL_LABEL = "A personal Google account (Gmail or your own domain)"
+PUBLISHED_LABEL = "A work or school account, such as a university's"
+RECOMMENDED = "(recommended)"
+#: Beside the second answer: the app is made with another account.
+ALSO_PERSONAL = "(you'll also need a personal account)"
 
 
 def which_note(*, wizard: bool = False) -> str:
     """Said above the choice: when to pick which, and how to change it."""
     back = "come back here with Esc" if wizard else "run this again"
-    return (f"Not sure? Pick the first. If Google says you can't create a project, {back} "
-            "and pick the second.")
+    return (f"Not sure? Pick the first. If Google won't let that account create a project, "
+            f"{back} and pick the second.")
 
 
 #: Said above the Personal mode link.
@@ -200,7 +205,8 @@ PERSONAL_INTRO = (
 #: (developers.google.com/workspace/guides/configure-mcp-servers): those end with copying
 #: the Client ID and Client Secret, and the console may offer the file as well.
 CLIENT_STEPS = (
-    "Sign in as the account Keryx should act as, and pick or create the project it offers.",
+    "Sign in as the account Keryx should act as, and create a new project when it offers "
+    "one, not one already used for something else.",
     "Give the client any name, tick the box to agree, then choose Continue.",
     "Choose Download JSON if it is offered, or copy the Client ID and the Client Secret: "
     "Google shows the secret only once.",
@@ -248,12 +254,13 @@ PUBLISHED_INTRO = (
 )
 #: The second way's steps, each with the page it happens on (None: on this terminal).
 PUBLISHED_STEPS: tuple[tuple[str, str | None], ...] = (
-    ("In a browser signed in to a personal Google account (any account that can create "
-     "projects), create a project.", "https://console.cloud.google.com/projectcreate"),
+    ("In a browser signed in to a personal Google account, create a new project here: not "
+     "one Google's Personal mode page made or offered, since those can't be published.",
+     "https://console.cloud.google.com/projectcreate"),
     ("With that project selected at the top of the page, turn on the six APIs Keryx uses, "
      "in one click.", ENABLE_APIS_URL),
     ("Set up the app: choose Get started. Any name, your email for support, Audience "
-     "External, a contact email, then agree and Create.",
+     "External, not Personal, a contact email, then agree and Create.",
      "https://console.cloud.google.com/auth/overview"),
     ("Publish it, still as the personal account: under Audience, choose Publish app and "
      "confirm, so it is In production. Nothing is sent to Google for review, the "
@@ -1510,8 +1517,8 @@ def account_choices() -> list[Any]:
     """The two answers to `ACCOUNT_QUESTION`, the recommended one first."""
     from keryx.setup.ui import Choice
 
-    return [Choice(PERSONAL, PERSONAL_LABEL, hint=f"({RECOMMENDED})"),
-            Choice(PUBLISHED, PUBLISHED_LABEL)]
+    return [Choice(PERSONAL, PERSONAL_LABEL, hint=RECOMMENDED),
+            Choice(PUBLISHED, PUBLISHED_LABEL, hint=ALSO_PERSONAL)]
 
 
 def _own_client(ctx: "SetupContext", *, again: bool = False) -> str | None:

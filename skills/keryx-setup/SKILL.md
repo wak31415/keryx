@@ -101,12 +101,13 @@ the agents Calendar, Drive, Docs, Sheets and Slides, and the address they paste 
 in on standard input, never into the command). That sign-in first needs a Google OAuth
 client of their own, because Google's terms do not let an open-source app ship one. The
 best way is theirs to run at a terminal: `keryx auth login google` with no client on file
-first asks which Google account Keryx will use, then shows only that way's steps and asks
-them for the downloaded file or the Client ID. A personal account, or one that can create
-Google Cloud projects, is the recommended answer (Google's Personal mode page); a work or
-school account that can't create Google Cloud projects is the second (an app made with a
-personal Google account, published, and signed in to with the work one). Not sure? The
-first; if Google says they can't create a project, they run it again and pick the second.
+first asks which Google account they will sign in to Keryx with, then shows only that
+way's steps and asks them for the downloaded file or the Client ID. A personal Google
+account (Gmail or their own domain) is the recommended answer (Google's Personal mode
+page); a work or school account, such as a university's, is the second (an app made with
+a personal Google account in a new project, External, published, and signed in to with
+the work one). Not sure? The first; if Google won't let that account create a project,
+they run it again and pick the second.
 Never answer that question for them. Without a terminal, relay the page (the refusal names
 it, and the guide it names has both ways). Once they give you the path of the file Google downloaded, pass it with
 `--client-file`; if they copied a Client ID and secret instead, `keryx config set

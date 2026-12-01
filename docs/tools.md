@@ -83,13 +83,14 @@ read nothing of yours. `slack_report` writes to you, `slack_message` writes as y
 let an open-source project ship one ("Developer credentials may not be embedded in open
 source projects", [section 4(b)](https://developers.google.com/terms)), so you make it
 once, and `keryx auth login google` does that with you. It first asks which Google
-account Keryx will use, and shows only the steps for that answer. A personal account, or
-one that can create Google Cloud projects, is the recommended one: Google's Personal mode
-page makes a client only that account can use, with nothing for Google to review. A work
-or school account that can't create Google Cloud projects gets the second way: an app made
-with a personal Google account, published so that sign-ins do not expire, and signed in
-to with the work account. Not sure? Pick the first, and if Google says you can't create a
-project, run it again and pick the second. Either way it then asks for the file Google
+account you will sign in to Keryx with, and shows only the steps for that answer. A
+personal Google account (Gmail or your own domain) is the recommended one: Google's
+Personal mode page makes a client only that account can use, with nothing for Google to
+review. A work or school account, such as a university's, gets the second way, which also
+needs a personal Google account: it makes the app in a new project, with an External
+audience, published so that sign-ins do not expire, and you sign in to it with the work
+account. Not sure? Pick the first, and if Google won't let that account create a project,
+run it again and pick the second. Either way it then asks for the file Google
 downloads, or the Client ID and its secret (Enter takes the newest file in `~/Downloads`).
 `keryx setup` asks the same. Without a terminal, give the file with
 `keryx auth login google --client-file FILE`.

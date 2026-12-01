@@ -11,10 +11,11 @@ the version starts with 0.
 
 - **`keryx auth login google` makes your Google client with you, in the same command.**
   With none on file, it says in a sentence why you need one, then asks one question:
-  which Google account Keryx will use. A personal account, or one that can create Google
-  Cloud projects, is recommended and the default: it opens Google's Personal mode page (or
-  prints it for a browser on another machine) and shows the three clicks. A work or school
-  account that can't create Google Cloud projects gets the second way's steps instead.
+  which Google account you will sign in to Keryx with. A personal Google account (Gmail or
+  your own domain) is recommended and the default: it opens Google's Personal mode page (or
+  prints it for a browser on another machine) and shows the three clicks, the first of
+  which says to create a new project. A work or school account, such as a university's,
+  gets the second way's steps instead, and is told it also needs a personal account.
   Only the chosen way's steps are shown. Then it asks for the file Google downloads or
   the Client ID: Enter takes the newest Desktop
   `client_secret_*.json` in `~/Downloads`, a folder takes the newest one in it, a Client ID
@@ -27,9 +28,11 @@ the version starts with 0.
   asks for the client again; after any other failure it is kept, and the next time Enter
   takes it. A client already on file is never touched by a failed attempt, and the message
   says how to give another.
-- **A second way for a work or school account that can't create a Google Cloud
-  project**, as many can't, chosen at that first question. Its steps, each with its link:
-  make the app with a personal Google account, turn on the six APIs in one click, publish
+- **A second way for a work or school account**, which often can't create a Google
+  Cloud project, chosen at that first question. Its steps, each with its link: make the
+  app with a personal Google account in a new project (not one Google's Personal mode page
+  made or offered, which can never be published), with Audience External, not Personal,
+  turn on the six APIs in one click, publish
   it (Publish app and confirm: nothing is sent to Google for review, and without it every
   sign-in ends after seven days), download a Desktop client, and sign in with the work
   account past one "unverified app" warning. The guide has a section for each way, with a

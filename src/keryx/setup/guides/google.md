@@ -6,16 +6,17 @@ Google's API Terms say "Developer credentials may not be embedded in open source
 cannot ship a shared one. You make yours once, in a Google Cloud project that is yours, and
 every Google sign-in after that uses it.
 
-There are two ways to make it, and the account Keryx will use decides which:
+There are two ways to make it, and the account you will sign in to Keryx with decides
+which:
 
-- **A personal account, or one that can create Google Cloud projects** (recommended):
-  Personal mode, below.
-- **A work or school account that can't create Google Cloud projects**: a published app,
-  further down.
+- **A personal Google account (Gmail or your own domain)** (recommended): Personal mode,
+  below.
+- **A work or school account, such as a university's**: a published app, further down.
+  You will also need a personal Google account, to make the app.
 
-Not sure? Pick the first. If Google says you can't create a project, use the second.
-`keryx auth login google` (and `keryx setup`) asks this first, then shows only that way's
-steps and asks for the file Google downloads.
+Not sure? Pick the first. If Google won't let that account create a project, use the
+second. `keryx auth login google` (and `keryx setup`) asks this first, then shows only
+that way's steps and asks for the file Google downloads.
 
 If you made a client with an earlier version of this guide, it still works, but its
 project may have only the Gmail and Calendar APIs turned on. Turn on the rest in one
@@ -34,7 +35,8 @@ account: run `keryx auth login google` again and pick the second way.
 
 1. **Open Google's setup page**, signed in as the account Keryx should act as:
    <https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true>
-2. **Pick the project.** Select a Personal mode project, or create a new one.
+2. **Create a new project** when it offers one, rather than picking a project already
+   used for something else.
 3. **Check the client.** Give it any name. The application type is **Desktop app**, and
    **Use this client for an AI-powered agent** is ticked. The link sets both.
 4. **Agree and continue.** Tick the box to agree to the Google API Services User Data
@@ -62,22 +64,23 @@ enabled, turn them on yourself with the link in step 2 below.
 
 ## A published app
 
-For a work or school account that can't create a Google Cloud project, which many can't.
-Personal mode admits only the account that made the app, so make the app with a personal
-Google account, any account that can create projects, and sign in to it with the work or
-school account Keryx will use. The app is **published**: left in Testing, every sign-in
+For a work or school account, such as a university's, which often can't create a Google
+Cloud project. Personal mode admits only the account that made the app, so make the app
+with a personal Google account and sign in to it with the work or school account Keryx
+will use. The app is **published**: left in Testing, every sign-in
 ends after seven days. Published and unverified, Google shows one warning when you sign
 in, and allows up to 100 accounts, which one owner never reaches.
 
-1. **Create a project**, in a browser signed in to the personal account:
+1. **Create a new project**, in a browser signed in to the personal account:
    <https://console.cloud.google.com/projectcreate>. Call it "Keryx", or anything you will
-   recognise.
+   recognise. Not a project Google's Personal mode page made or offered: a Personal mode
+   project can never be published or opened to another account.
 2. **Turn on the six APIs** Keryx uses, in one click, with that project selected at the
    top of the page:
    <https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com,docs.googleapis.com,sheets.googleapis.com,slides.googleapis.com>
 3. **Set up the app.** Open Google Auth Platform (<https://console.cloud.google.com/auth/overview>)
    and choose **Get started**: any app name, your email for support, Audience
-   **External**, a contact email, then agree to the Google API Services User Data Policy
+   **External** (not Personal), a contact email, then agree to the Google API Services User Data Policy
    and choose **Create**.
 4. **Publish it**, still as the personal account. Under **Audience**
    (<https://console.cloud.google.com/auth/audience>), choose **Publish app** and confirm,

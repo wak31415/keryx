@@ -1026,6 +1026,22 @@ def test_the_published_app_turns_on_one_api_for_each_service_in_one_link():
     assert all(one.endswith(".googleapis.com") for one in ids)
 
 
+def test_the_published_app_starts_from_a_new_project_with_an_external_audience():
+    """A project Google's Personal mode page made or offered can never be published, and
+    Get started may offer Personal beside External."""
+    create, _, setup = (step for step, _ in google.PUBLISHED_STEPS[:3])
+
+    assert "create a new project" in create
+    assert "not one Google's Personal mode page made or offered" in create
+    assert "can't be published" in create
+    assert "Audience External, not Personal" in setup
+
+
+def test_personal_mode_says_to_create_a_new_project():
+    assert "create a new project" in google.CLIENT_STEPS[0]
+    assert "not one already used for something else" in google.CLIENT_STEPS[0]
+
+
 def test_the_published_app_is_published_and_never_asks_for_test_users():
     steps = " ".join(step for step, _ in google.PUBLISHED_STEPS)
 

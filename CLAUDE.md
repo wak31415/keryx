@@ -39,9 +39,9 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   `google-workspace` still mean it, for one release. **With no client of the owner's on
   file, at a terminal, it makes one first, in the same command** (the owner's ruling of
   2026-11-24): it says why in a sentence (Google's terms forbid a shared client in an
-  open-source app), asks which Google account Keryx will use (a personal account or one
-  that can create Google Cloud projects, recommended; or a work or school account that
-  can't: the owner's ruling of 2026-12-01, see "Google is one sign-in"), shows only that
+  open-source app), asks which Google account the owner will sign in to Keryx with (a
+  personal Google account, recommended; or a work or school account: the owner's ruling
+  of 2026-12-01, see "Google is one sign-in"), shows only that
   way's steps (for the first, it opens Google's Personal mode page, or prints it for
   another device, and shows the three clicks), and **always asks for the downloaded file
   or the Client ID**,
@@ -645,16 +645,23 @@ and `keryx/setup/google.py` is the flow. Seven rulings:
   published client back, in the wheel or anywhere else in the repository. **There are two
   ways to make one, and one question chooses** (the owner's ruling of 2026-12-01: keep it
   simple, always recommend a way, and say when to use which). With no client on file, the
-  command and the wizard first ask which Google account Keryx will use
-  (`setup.google.ACCOUNT_QUESTION`, a select in both, never a flag or a typed word): a
-  personal account, or one that can create Google Cloud projects, recommended and the
-  default; or a work or school account that can't. One line says when to pick which
-  (`which_note`), and only the chosen way's steps are shown. The first is Google's
+  command and the wizard first ask which Google account the owner will sign in to Keryx
+  with (`setup.google.ACCOUNT_QUESTION`, a select in both, never a flag or a typed word):
+  a personal Google account, recommended and the default; or a work or school account,
+  which is told it also needs a personal one to make the app. **The question is about the
+  account signed in with, never the one that makes the app**: worded "a personal account,
+  or one that can create Google Cloud projects", it was read by an owner with a
+  university account as the personal account that makes the app (his live test of
+  2026-12-01, which ended in a Personal mode project Google will never publish). One
+  line says when to pick which (`which_note`), and only the chosen way's steps are
+  shown. The first is Google's
   Personal mode (a Desktop client only the account that made it can use: no unverified
   warning, no user cap, no seven-day expiry), made from one console page that
   `keryx auth login google` opens for them, signed in as the account Keryx will use. The
-  second (`setup.google.PUBLISHED_STEPS`) is an External app in a project of a personal
-  account, **published, never left in Testing** (where every sign-in ends after seven
+  second (`setup.google.PUBLISHED_STEPS`) is an External app in a **new** project of a
+  personal account (never one Personal mode made or offered, and Audience External, never
+  Personal: a Personal mode project cannot be published or opened to another account),
+  **published, never left in Testing** (where every sign-in ends after seven
   days; the step says publishing sends nothing for review and the warning stays), and
   signed in to with the work account past one "unverified" warning. The question is not
   asked while a client is on file, and is asked again whenever a client is being given

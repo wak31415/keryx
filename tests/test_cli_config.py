@@ -432,8 +432,8 @@ def test_auth_login_google_at_a_terminal_asks_which_account_and_ctrl_c_there_sav
     with pytest.raises(typer.Exit) as raised:
         cli.auth_login("google", headless=False, client_file=None, callback_url=None)
 
-    assert asked == [("Which Google account will Keryx use?", ["personal", "published"],
-                      "personal")]
+    assert asked == [("Which Google account will you sign in to Keryx with?",
+                      ["personal", "published"], "personal")]
     said = capsys.readouterr()
     assert raised.value.exit_code == 1
     assert "No Google client was saved: run `keryx auth login google` again" in said.err
