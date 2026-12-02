@@ -7,6 +7,15 @@ the version starts with 0.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-02
+
+Connecting Google is one command that walks you through making your own Google client.
+Google's terms don't let open-source apps ship one. You say which account you'll sign in
+with: a personal account gets Google's Personal mode, about a minute with no warning and
+no expiry; a work or school account gets an app made with a personal account and
+published, so its sign-ins don't expire after a week. The sign-in ends on a green or red
+line that says whether Google is connected.
+
 ### Changed
 
 - **A Google sign-in ends on one line that says whether it worked**: "✓ Google connected
@@ -458,7 +467,8 @@ calls, and calls you when there's news.
 - **Linux and macOS.** Keryx runs as a systemd or launchd service, keeps its files in the
   standard XDG directories, and stores secrets in files only you can read.
 
-[Unreleased]: https://github.com/wak31415/keryx/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/wak31415/keryx/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/wak31415/keryx/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/wak31415/keryx/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/wak31415/keryx/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/wak31415/keryx/compare/v0.1.1...v0.1.2
