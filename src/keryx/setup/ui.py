@@ -225,6 +225,10 @@ class RichPrompter:
             _bind_back(question.application)
         try:
             answer = question.ask()
+        except EOFError:
+            # Ctrl-D, which questionary leaves to the caller where it catches Ctrl-C: the
+            # same stop, said the same way, rather than click's bare "Aborted".
+            raise Aborted from None
         finally:
             self._screen = []
         if answer is None:
@@ -340,6 +344,22 @@ def ask_checkbox(message: str, choices: Sequence[Choice]) -> list[str]:
     if answer is None:
         raise Aborted
     return _ticked(answer)
+
+
+def ask_select(message: str, choices: Sequence[Choice], *, default: str | None = None) -> str:
+    """The wizard's select for a command that is not the wizard (`keryx auth login
+    google`): asked where the cursor is, with no screen cleared and no going back; Enter
+    takes `default`. Ctrl-C or the end of input raises `Aborted`."""
+    import questionary
+
+    options = [_choice(choice) for choice in choices]
+    start = next((option for option in options if option.value == default), None)
+    answer = questionary.select(
+        message, choices=options, default=start, qmark="◇", style=_style()
+    ).ask()
+    if answer is None:
+        raise Aborted
+    return str(answer)
 
 
 def _enter_ticks(application) -> None:

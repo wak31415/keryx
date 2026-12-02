@@ -51,9 +51,26 @@ To use the package in a project of your own, install it there with `pip install 
 - A Twilio phone number
 - A tunnel so Twilio can reach your machine: Cloudflare Tunnel on Linux, ngrok on macOS
 
-Optional: for your mail, calendar and documents, a Google OAuth client of your own, made
-once in Google Cloud (`keryx setup` shows you how); for Slack, a workspace where you can
-create and install an app.
+Optional: for your mail, calendar and documents, a Google account; for Slack, a workspace
+where you can create and install an app.
+
+Google needs one extra minute the first time. Google's API Terms say "Developer
+credentials may not be embedded in open source projects"
+([section 4(b)](https://developers.google.com/terms)), so Keryx cannot ship a shared
+Google sign-in key, and you make your own. `keryx auth login google` (or `keryx setup`)
+asks one question first, which Google account you will sign in to Keryx with, and shows
+only the steps for your answer:
+
+- **A personal Google account (Gmail or your own domain)** (recommended): Google's
+  Personal mode page makes the key in a few clicks. It works only for the account that
+  made it, so there is no "unverified app" warning and no expiry.
+- **A work or school account, such as a university's**: you will also need a personal
+  Google account, which makes the app in a new project and publishes it, and you sign in
+  to it with the work account.
+
+Not sure? Pick the first. If Google won't let that account create a project, run it
+again and pick the second. Either way, it then asks for the file Google downloads, or the Client
+ID and secret it shows.
 
 ## What it does
 

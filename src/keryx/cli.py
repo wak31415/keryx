@@ -81,12 +81,14 @@ from keryx.restart.watchdog import watch
 from keryx.server import create_app
 from keryx.session import VoiceSession
 from keryx.setup import auth as auth_flow
+from keryx.setup import google as google_setup
 from keryx.setup import profile
 from keryx.setup import service as service_units
 from keryx.setup import slack as slack_setup
 from keryx.setup.agents import is_headless
 from keryx.setup.context import SetupContext, run_command
 from keryx.setup.sections import repo_root
+from keryx.setup.terminal import read_hidden_paste
 from keryx.setup.ui import Aborted
 from keryx.setup.wizard import agent_instructions, run_wizard
 from keryx.tasks.manager import install_default_executor
@@ -1613,6 +1615,27 @@ def _ask_hidden(question: str) -> str:
         raise EOFError from None
 
 
+def _ask_line(question: str, default: str | None = None) -> str:
+    """One question at the terminal, shown as typed; `default` is what Enter takes. Ctrl-C
+    and the end of input are `EOFError`, for the flow that asked, which says what was and
+    was not saved rather than click's bare "Aborted"."""
+    try:
+        if default is None:
+            return typer.prompt(question)
+        return typer.prompt(question, default=default)
+    except typer.Abort:
+        raise EOFError from None
+
+
+def _confirm(question: str, default: bool) -> bool:
+    """One yes or no at the terminal. Ctrl-C and the end of input are `EOFError`, for the
+    flow that asked."""
+    try:
+        return typer.confirm(question, default=default)
+    except typer.Abort:
+        raise EOFError from None
+
+
 def _ask_boxes(question: str, choices) -> list[str]:
     """One list of boxes to tick at the terminal; the values ticked. Ctrl-C and the end
     of input are `EOFError`, for the flow that asked."""
@@ -1620,6 +1643,17 @@ def _ask_boxes(question: str, choices) -> list[str]:
 
     try:
         return ask_checkbox(question, choices)
+    except Aborted:
+        raise EOFError from None
+
+
+def _ask_select(question: str, choices, default: str) -> str:
+    """One list to pick from at the terminal; Enter takes `default`. Ctrl-C and the end
+    of input are `EOFError`, for the flow that asked."""
+    from keryx.setup.ui import Aborted, ask_select
+
+    try:
+        return ask_select(question, choices, default=default)
     except Aborted:
         raise EOFError from None
 
@@ -1644,7 +1678,11 @@ def auth_login(
     ] = None,
     client_file: Annotated[
         Path | None,
-        typer.Option("--client-file", help="google: an OAuth client JSON of your own."),
+        typer.Option(
+            "--client-file",
+            help="google: the OAuth client JSON Google downloaded for you. At a terminal "
+            "with no client on file the login asks for it instead.",
+        ),
     ] = None,
     callback_url: Annotated[
         str | None,
@@ -1709,8 +1747,10 @@ def auth_login(
     google is one sign-in for Gmail, Calendar, Drive, Docs, Sheets and Slides. With a
     browser on this machine it opens the consent screen and finishes by itself; with
     --headless it prints a link for any device and asks for the address the browser lands on.
-    Until a release ships Keryx's own Google app, it needs an OAuth client of yours, given
-    once with --client-file: `keryx setup` shows how to make one.
+    It needs a Google OAuth client of your own, since Google's terms do not let an
+    open-source app ship one: with none on file, it opens Google's Personal mode page, which
+    makes one in a minute, and asks for the path of the file that page downloads. Without a
+    terminal, give that file once with --client-file.
 
     slack at a terminal is one command with no options: it shows a box to tick for each
     thing Keryx may do there, prints the link that creates your Slack app for exactly
@@ -1774,17 +1814,50 @@ def auth_login(
             options=options,
             echo=typer.echo,
             run_login=run_command,
-            ask=typer.prompt if sys.stdin.isatty() else None,
+            ask=_ask_line if sys.stdin.isatty() else None,
             ask_secret=_ask_hidden if sys.stdin.isatty() else None,
             choose=_ask_boxes if sys.stdin.isatty() else None,
+            ask_paste=read_hidden_paste if sys.stdin.isatty() else None,
+            confirm=_confirm if sys.stdin.isatty() else None,
+            select=_ask_select if sys.stdin.isatty() else None,
+            status=_status,
         )
-    except auth_flow.AuthStopped as error:
-        message = str(error)
-        typer.echo(message[0].upper() + message[1:] + ".", err=True)
-        raise typer.Exit(1) from None
     except auth_flow.AuthError as error:
-        typer.echo(f"{name} sign-in failed: {error}", err=True)
-        raise typer.Exit(1) from None
+        if name in auth_flow.GOOGLE_NAMES:
+            # One red line that says it did not work, with the reason it ended.
+            _status(_FAIL, "\u2717 " + google_setup.not_connected(str(error)))
+            raise typer.Exit(1) from None
+        _sign_in_failed(name, error)
+
+
+def _sign_in_failed(name: str, error: Exception) -> None:
+    """How every sign-in but Google's ends when it does not work, as it always has: one
+    the owner left is not called a failure."""
+    said = str(error)
+    # A sentence gets its stop; one that ends on a path on a line of its own does not.
+    stop = "" if said.endswith(".") or "\n" in said else "."
+    if isinstance(error, auth_flow.AuthStopped):
+        typer.echo(said[0].upper() + said[1:] + stop, err=True)
+    else:
+        typer.echo(f"{name[0].upper()}{name[1:]} sign-in failed: {said}{stop}", err=True)
+    raise typer.Exit(1) from None
+
+
+#: The kind of a line that says a sign-in did not work: red, on standard error.
+_FAIL = "fail"
+#: How each kind of status line is styled, on a terminal that takes colour.
+_STYLES = {"ok": {"fg": "green", "bold": True}, "warn": {"fg": "yellow"},
+           _FAIL: {"fg": "red", "bold": True}}
+
+
+def _status(kind: str, line: str) -> None:
+    """A line that says how a sign-in ended, in colour only where colour is wanted: a
+    terminal, and no `NO_COLOR` (https://no-color.org: set and not empty). Elsewhere it
+    is the same words, with its mark, and no escape codes."""
+    err = kind == _FAIL
+    stream = sys.stderr if err else sys.stdout
+    color = stream.isatty() and not os.environ.get("NO_COLOR")
+    typer.secho(line, err=err, color=color, **_STYLES.get(kind, {}))
 
 
 @auth_app.command("logout")

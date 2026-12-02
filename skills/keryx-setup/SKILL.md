@@ -98,11 +98,22 @@ A plugin's secret is never a `--set`: the billing admin keys are
 it), and email, the two calendar plugins and `find_document` need the Google sign-in,
 `keryx auth login google` (the sign-ins step of the instructions; the same sign-in gives
 the agents Calendar, Drive, Docs, Sheets and Slides, and the address they paste back goes
-in on standard input, never into the command). Until a release ships Keryx's own Google
-app, that sign-in first needs a Google OAuth client of their own, made once in Google
-Cloud: the instructions say where the steps are, and the file goes in once with
-`--client-file`. A plugin installed before its service is connected is refused with the
-reason, and loads by itself once the sign-in includes it.
+in on standard input, never into the command). That sign-in first needs a Google OAuth
+client of their own, because Google's terms do not let an open-source app ship one. The
+best way is theirs to run at a terminal: `keryx auth login google` with no client on file
+first asks which Google account they will sign in to Keryx with, then shows only that
+way's steps and asks them for the downloaded file or the Client ID. A personal Google
+account (Gmail or their own domain) is the recommended answer (Google's Personal mode
+page); a work or school account, such as a university's, is the second (an app made with
+a personal Google account in a new project, External, published, and signed in to with
+the work one). Not sure? The first; if Google won't let that account create a project,
+they run it again and pick the second.
+Never answer that question for them. Without a terminal, relay the page (the refusal names
+it, and the guide it names has both ways). Once they give you the path of the file Google downloaded, pass it with
+`--client-file`; if they copied a Client ID and secret instead, `keryx config set
+GOOGLE_OAUTH_CLIENT_ID ID`, and the secret is theirs to type with `keryx config set
+GOOGLE_OAUTH_CLIENT_SECRET --stdin`. A plugin installed before its service is connected is
+refused with the reason, and loads by itself once the sign-in includes it.
 
 Slack is a sign-in too, and it turns `slack_report` on by itself (it was called
 `send_to_slack`; a machine that installed it under that name needs nothing done):
