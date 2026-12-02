@@ -274,10 +274,12 @@ def test_what_the_owner_unticked_is_not_connected_and_is_said(client):
     assert result.connected == ("gmail", "drive", "docs", "sheets", "slides")
     assert result.missing == ("calendar",)
     assert account.read_token(client).scopes == tuple(scopes)  # exactly what was granted
-    assert google.summary(result) == [
-        "Signed in as ada@example.com. Connected: Gmail, Drive, Docs, Sheets and Slides.",
-        "Not connected: Calendar, not granted on Google's screen; `keryx auth login google` "
-        "again to add it.",
+    # A partial grant still reads as connected, with what is not named plainly.
+    assert google.status_lines(result) == [
+        ("ok", "\u2713 Google connected as ada@example.com"),
+        ("plain", "  Connected: Gmail, Drive, Docs, Sheets and Slides."),
+        ("warn", "  Not connected: Calendar, not granted on Google's screen; `keryx auth login "
+                 "google` again to add it."),
     ]
 
 
@@ -290,8 +292,8 @@ def test_leaving_drive_unticked_takes_the_document_services_with_it_and_says_why
     )
 
     assert result.connected == ("gmail", "calendar")
-    assert google.summary(result)[1] == (
-        "Not connected: Drive, Docs, Sheets and Slides, not granted on Google's screen "
+    assert google.status_lines(result)[2][1] == (
+        "  Not connected: Drive, Docs, Sheets and Slides, not granted on Google's screen "
         "(Docs, Sheets and Slides need Drive as well); `keryx auth login google` again to "
         "add them."
     )
@@ -300,9 +302,19 @@ def test_leaving_drive_unticked_takes_the_document_services_with_it_and_says_why
 def test_everything_granted_is_one_line(client):
     result = finish_signin(client, redirect(start_signin(client)), post=FakePost())
 
-    assert google.summary(result) == [
-        "Signed in as ada@example.com. Connected: Gmail, Calendar, Drive, Docs, Sheets and Slides."
+    assert google.status_lines(result) == [
+        ("ok", "\u2713 Google connected as ada@example.com"),
+        ("plain", "  Connected: Gmail, Calendar, Drive, Docs, Sheets and Slides."),
     ]
+
+
+def test_a_sign_in_that_ends_without_one_says_so_in_one_line():
+    assert google.not_connected("the browser did not come back within 5 minutes") == (
+        "Google not connected: the browser did not come back within 5 minutes.")
+    assert google.not_connected("Google refused the client.") == (
+        "Google not connected: Google refused the client.")
+    assert google.not_connected("make one, the steps are in\n  /a/guide.md") == (
+        "Google not connected: make one, the steps are in\n  /a/guide.md")
 
 
 def test_nothing_usable_granted_fails_and_keeps_no_token(client):

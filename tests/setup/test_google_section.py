@@ -75,9 +75,10 @@ def test_every_service_gets_a_line(make_ctx, world):
 
     google.run_section(ctx)
 
-    assert "Google: signed in as sam@example.com" in (
-        ctx.ui.lines("success")
-    )
+    # The section ends on the line that says it worked, then a line per service: green
+    # for what is connected, and what is not said plainly beneath it.
+    assert [kind for kind, _ in ctx.ui.said[-7:]] == ["success"] * 3 + ["warn"] * 4
+    assert ctx.ui.said[-7] == ("success", "Google connected as sam@example.com")
     assert [line for line in ctx.ui.lines("success") if line.endswith("a call")] == [
         "Gmail: connected — agents read, label, draft and send mail, and email answers on a call",
         "Calendar: connected — agents see your calendars and create or change events, and "
@@ -403,7 +404,8 @@ def test_a_wrong_answer_is_said_with_the_steps_still_on_screen(make_ctx, world, 
 
     google.run_section(ctx)
 
-    errors = ctx.ui.lines("error")
+    *errors, last = ctx.ui.lines("error")
+    assert last == "Google not connected: nothing was saved."
     assert "not a Google OAuth client file" in errors[0]
     assert "Keryx needs a Desktop app client" in errors[1]
     assert errors[2] == f"There is no file at {tmp_path / 'nothing.json'}."
@@ -479,7 +481,9 @@ def test_nothing_pasted_is_said_and_asked_again(make_ctx, world):
 
     google.run_section(ctx)
 
-    assert ctx.ui.lines("error") == ["Nothing was pasted."] and not installed(ctx).exists()
+    assert ctx.ui.lines("error") == ["Nothing was pasted.",
+                                     "Google not connected: nothing was saved."]
+    assert not installed(ctx).exists()
 
 
 def test_a_page_that_does_not_open_says_to_open_the_link(make_ctx, world):
@@ -705,7 +709,8 @@ def test_a_blank_address_offers_another_way_and_leaves_no_verifier_behind(make_c
 
     google.run_section(ctx)
 
-    assert ctx.ui.done() and not ctx.ui.lines("error")
+    assert ctx.ui.done()
+    assert ctx.ui.lines("error") == ["Google not connected: nothing was saved."]
     assert world.calls == [] and account.read_token(ctx.settings) is None
     assert not (ctx.settings.data_dir / "google_signin.json").exists()
 
@@ -722,7 +727,10 @@ def test_a_sign_in_that_fails_can_be_tried_the_other_way_or_left(make_ctx, world
     assert ctx.ui.done()
     assert [call[0] for call in world.calls] == ["google_browser", "google_finish",
                                                  "google_browser"]
-    assert len(ctx.ui.lines("error")) == 3 and account.read_token(ctx.settings) is None
+    assert len(ctx.ui.lines("error")) == 4 and account.read_token(ctx.settings) is None
+    # It ends on one red line, with the reason the last try ended.
+    assert ctx.ui.said[-1] == (
+        "error", "Google not connected: the browser did not come back within 5 minutes.")
 
 
 def test_no_client_after_all_is_said_not_raised(make_ctx, world, monkeypatch):
@@ -735,7 +743,8 @@ def test_no_client_after_all_is_said_not_raised(make_ctx, world, monkeypatch):
     monkeypatch.setattr(google, "offer", refuse)
     google.run_section(ctx)
 
-    assert ctx.ui.lines("error") == ["there is no Google OAuth client to sign in with"]
+    assert ctx.ui.lines("error") == [
+        "Google not connected: there is no Google OAuth client to sign in with."]
 
 
 # --- the address, and the agents' tools ---------------------------------------------------
@@ -766,7 +775,8 @@ def test_an_unexpected_account_is_turned_down_by_default_and_nothing_is_saved(ma
     assert ctx.settings.user_google_email == "old@example.com"
     assert ConfigStore().stored().get("GOOGLE_WORKSPACE_MCP") is None
     assert world.calls[-1] == ("google_discard", "sam@example.com")
-    assert any("Nothing was saved" in line for line in ctx.ui.lines("note"))
+    assert ctx.ui.said[-1] == ("error", "Google not connected: the sign-in as sam@example.com "
+                                        "was given up, and nothing was saved.")
 
 
 def test_esc_at_that_question_leaves_nothing_half_saved(make_ctx, world):
@@ -801,7 +811,8 @@ def test_a_sign_in_that_cannot_be_saved_is_said_and_saves_no_settings(
 
     google.run_section(ctx)
 
-    assert ctx.ui.lines("error") == ["could not save the sign-in (No space left on device)"]
+    assert ctx.ui.lines("error") == [
+        "Google not connected: could not save the sign-in (No space left on device)."]
     assert ConfigStore().stored().get("GOOGLE_WORKSPACE_MCP") is None
 
 
@@ -976,7 +987,8 @@ def test_a_failure_the_probe_hands_back_is_said(make_ctx, world):
     ctx.probes = dataclasses.replace(ctx.probes, google_browser_signin=fail)
     google.run_section(ctx)
 
-    assert ctx.ui.lines("error") == ["could not listen on 127.0.0.1"]
+    assert ctx.ui.lines("error") == ["could not listen on 127.0.0.1",
+                                     "Google not connected: could not listen on 127.0.0.1."]
 
 
 def test_a_client_on_file_google_refuses_can_be_replaced_from_the_retry(make_ctx, world):
@@ -1027,7 +1039,10 @@ def test_the_retry_after_a_refusal_never_touches_the_client_on_file(make_ctx, wo
     google.run_section(ctx)
 
     assert json.loads(old_file.read_text()) == CLIENT
-    assert ctx.ui.lines("error")[-1].endswith("It was not saved: give the client again.")
+    assert ctx.ui.lines("error")[-2].endswith("It was not saved: give the client again.")
+    assert ctx.ui.lines("error")[-1] == (
+        "Google not connected: Google refused the client (invalid_client): its Client ID or "
+        "Client Secret is wrong.")
     assert not google.staged_client_path(ctx.settings).exists()
 
 

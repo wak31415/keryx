@@ -59,7 +59,9 @@ SIGN_INS = {
 #: The names the two older Google sign-ins had: still accepted by `login`, and still
 #: reported by `status`, for one release.
 GOOGLE_ALIASES = ("gmail", "google-workspace")
-LOGINS = ("claude", "codex", "google", *GOOGLE_ALIASES, "slack")
+#: Every name a Google sign-in answers to.
+GOOGLE_NAMES = ("google", *GOOGLE_ALIASES)
+LOGINS = ("claude", "codex", *GOOGLE_NAMES, "slack")
 #: What `logout` can end: a grant Keryx holds, and the files a sign-in left.
 LOGOUTS = ("google", "slack")
 #: Sign-ins Keryx runs without: `doctor` calls each optional, with a soft check that is
@@ -198,6 +200,7 @@ def login(
     ask_paste: Callable[[str], str] | None = None,
     confirm: Callable[[str, bool], bool] | None = None,
     select: Callable[[str, Sequence[Any], str], str] | None = None,
+    status: Callable[[str, str], None] | None = None,
 ) -> None:
     """Do the one sign-in `name` names; raises `AuthError` with what went wrong.
 
@@ -210,7 +213,9 @@ def login(
     `EOFError` or `KeyboardInterrupt` when the person leaves the question. `choose` shows
     a list of boxes to tick and answers with the ones ticked, for what Slack may do, and
     `select` a list to pick one from, with what Enter takes, for which kind of Google
-    account a client is made for.
+    account a client is made for. `status(kind, line)` says the lines a kept Google
+    sign-in ends on (`google.status_lines`), so the command can colour them; without it
+    they are echoed plain.
     """
     if name in BACKENDS:
         _agent_login(name, settings, options=options, echo=echo, run_login=run_login)
@@ -218,11 +223,11 @@ def login(
     if name == "slack":
         _slack(settings, store, options=options, echo=echo, ask=ask_secret, choose=choose)
         return
-    if name == "google" or name in GOOGLE_ALIASES:
+    if name in GOOGLE_NAMES:
         try:
             _google(settings, store, options=options, echo=echo, post=post, ask=ask,
                     ask_secret=ask_secret, ask_paste=ask_paste, confirm=confirm,
-                    select=select)
+                    select=select, status=status or (lambda kind, line: echo(line)))
         except google.GoogleStopped as exc:
             raise AuthStopped(str(exc)) from None
         except google.GoogleSetupError as exc:
@@ -361,6 +366,7 @@ def _google(
     ask_paste: Callable[[str], str] | None = None,
     confirm: Callable[[str, bool], bool] | None = None,
     select: Callable[[str, Sequence[Any], str], str] | None = None,
+    status: Callable[[str, str], None] | None = None,
 ) -> None:
     """Google's sign-in, with the owner's client.
 
@@ -409,10 +415,14 @@ def _google(
         google.drop_staged_client(settings)  # a sign-in with another client was kept
     # What the sign-in implies is saved before anything is said about it.
     notes = _keep(settings, store, result)
-    for line in [*google.summary(result), *notes]:
+    for line in notes:
         echo(line)
     if hint := google.api_hint(result):
         echo(hint)
+    # Last, so the sign-in ends on one line that says it worked.
+    say = status or (lambda kind, line: echo(line))
+    for kind, line in google.status_lines(result):
+        say(kind, line)
 
 
 def _staged_or_on_file(
@@ -460,9 +470,17 @@ def _sign_in(
         echo(line)
     if not options.headless:
         announce = _announcer(echo, given=given, on_file=on_file, asks=ask is not None)
-        return google.browser_signin(
-            settings, chosen, announce=announce, account=account, post=post,
-        )
+        try:
+            return google.browser_signin(
+                settings, chosen, announce=announce, account=account, post=post,
+            )
+        except KeyboardInterrupt:
+            # Ctrl-C at the wait, the one way out of a page Google never sends back from:
+            # said like any other ending, never click's bare "Aborted".
+            raise google.GoogleStopped(
+                f"stopped before the browser came back; the sign-in was not saved, and "
+                f"{_kept(given=given, on_file=on_file)}: run `keryx auth login google` again"
+            ) from None
     echo("Open this link on any device and approve it:\n")
     echo(google.start_signin(settings, chosen))
     echo("\n" + google.BLOCKED_NOTE)
@@ -482,14 +500,18 @@ def _sign_in(
         address = ask(f"{landed}Paste its whole address here")
     except (EOFError, KeyboardInterrupt):
         google.discard_pending(settings)
-        kept = ("the client you gave is kept for next time, and the one on file is unchanged"
-                if given and on_file else
-                "the client you gave is kept for next time" if given else
-                "the Google client on file is unchanged")
         raise google.GoogleStopped(
-            f"the sign-in was not saved, and {kept}: run `keryx auth login google --headless` "
-            "again") from None
+            f"the sign-in was not saved, and {_kept(given=given, on_file=on_file)}: run "
+            "`keryx auth login google --headless` again") from None
     return google.finish_signin(settings, address, account=account, post=post)
+
+
+def _kept(*, given: bool, on_file: bool) -> str:
+    """What a sign-in stopped part way leaves of the client."""
+    if given:
+        return ("the client you gave is kept for next time, and the one on file is unchanged"
+                if on_file else "the client you gave is kept for next time")
+    return "the Google client on file is unchanged"
 
 
 def _use_client(settings: Settings, store: ConfigStore, path: Path, echo: Echo) -> Settings:

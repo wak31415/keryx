@@ -137,16 +137,48 @@ def test_google_is_one_command_with_a_browser_on_this_machine(client, browser):
     assert [chosen.services for chosen in browser] == [ALL]
     assert "https://accounts.google.com/o/oauth2/v2/auth?x" in lines
     assert any("Your browser is opening" in line for line in lines)
-    assert (
-        "Signed in as ada@example.com. Connected: Gmail, Calendar, Drive, Docs, Sheets and Slides."
-        in lines
-    )
+    # It ends on one line that says it worked, then what is connected.
+    assert lines[-2:] == [
+        "\u2713 Google connected as ada@example.com",
+        "  Connected: Gmail, Calendar, Drive, Docs, Sheets and Slides.",
+    ]
     assert ConfigStore().stored() == {
         "USER_GOOGLE_EMAIL": "ada@example.com",
         "GOOGLE_WORKSPACE_MCP": True,
     }
     assert "USER_GOOGLE_EMAIL is now ada@example.com." in lines
     assert any("keryx config set GOOGLE_WORKSPACE_MCP false" in line for line in lines)
+
+
+def test_the_lines_a_kept_sign_in_ends_on_go_to_status_with_their_kind(client, monkeypatch):
+    """So the command can colour them: green for connected, yellow for what is not."""
+    def signin(settings, chosen, *, announce, account=None, post=None):
+        return result(("gmail",), missing=("calendar",))
+
+    monkeypatch.setattr(google, "browser_signin", signin)
+    said, lines = [], []
+
+    auth.login("google", client, ConfigStore(), options=LoginOptions(), echo=lines.append,
+               run_login=None, status=lambda kind, line: said.append((kind, line)))
+
+    assert [kind for kind, _ in said] == ["ok", "plain", "warn"]
+    assert said[0][1] == "\u2713 Google connected as ada@example.com"
+    assert not any("Google connected" in line for line in lines)  # said once, as status
+
+
+def test_ctrl_c_at_the_wait_is_a_stop_that_says_what_was_kept(settings, page, monkeypatch):
+    def interrupted(settings, chosen, *, announce, account=None, post=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(google, "browser_signin", interrupted)
+
+    with pytest.raises(auth.AuthStopped) as raised:
+        at_a_terminal(settings, [str(downloaded())])
+
+    assert str(raised.value) == (
+        "stopped before the browser came back; the sign-in was not saved, and the client "
+        "you gave is kept for next time: run `keryx auth login google` again")
+    assert google.staged_offer(settings) is not None
 
 
 @pytest.mark.parametrize("name", ["gmail", "google-workspace"])
@@ -277,8 +309,8 @@ def test_headless_at_a_terminal_is_still_one_command(client, monkeypatch):
     assert len(asked) == 1 and "Paste its whole address here" in asked[0]
     assert finished == ["http://localhost:1/?state=s&code=c"]
     assert not any("--callback-url" in line for line in lines)
-    assert "Signed in as ada@example.com. Connected: Gmail." in lines
-    assert any(line.startswith("Not connected: Calendar") for line in lines)
+    assert lines[-3:-1] == ["\u2713 Google connected as ada@example.com", "  Connected: Gmail."]
+    assert lines[-1].startswith("  Not connected: Calendar")
 
 
 def test_headless_without_a_terminal_is_two_commands(client, monkeypatch):
@@ -292,7 +324,7 @@ def test_headless_without_a_terminal_is_two_commands(client, monkeypatch):
     second = login("google", client, callback_url="http://localhost:1/?state=s&code=c")
 
     assert finished == ["http://localhost:1/?state=s&code=c"]
-    assert "Signed in as ada@example.com. Connected: Gmail." in second
+    assert "\u2713 Google connected as ada@example.com" in second
     assert ConfigStore().stored()["GOOGLE_WORKSPACE_MCP"] is True
 
 
@@ -395,7 +427,7 @@ def test_with_no_client_the_login_makes_one_and_goes_on_to_sign_in(settings, bro
         "google_client_secret.json")
     assert "Select all" in text and "**" not in text  # the consent steps, as plain text
     assert [chosen.client.client_id for chosen in browser] == ["made"]
-    assert "Signed in as ada@example.com. Connected: " in text
+    assert "\u2713 Google connected as ada@example.com" in text
 
 
 def test_nothing_downloaded_offers_the_downloads_folder_and_a_folder_takes_its_newest(

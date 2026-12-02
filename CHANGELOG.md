@@ -9,6 +9,10 @@ the version starts with 0.
 
 ### Changed
 
+- **A Google sign-in ends on one line that says whether it worked**: "✓ Google connected
+  as …" in green, with what is connected beneath it and anything not granted in yellow,
+  or "✗ Google not connected: …" in red with the reason, in `keryx auth login google` and
+  in `keryx setup` alike. Colour only on a terminal, and never with `NO_COLOR` set.
 - **`keryx auth login google` makes your Google client with you, in the same command.**
   With none on file, it says in a sentence why you need one, then asks one question:
   which Google account you will sign in to Keryx with. A personal Google account (Gmail or

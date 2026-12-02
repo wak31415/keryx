@@ -1338,19 +1338,35 @@ def keep(settings: Settings, grant: Grant) -> SignInResult:
     )
 
 
-def summary(result: SignInResult) -> list[str]:
-    """One or two lines for the owner: who signed in, what is connected, and what is not."""
-    lines = [f"Signed in as {result.email}. Connected: {labels(result.connected)}."]
+#: How a sign-in ends, said last: kept (`OK`, with what it connected, `WARN` for what it
+#: did not), or not (`not_connected`). The command colours them on a terminal.
+OK, PLAIN, WARN = "ok", "plain", "warn"
+
+
+def status_lines(result: SignInResult) -> list[tuple[str, str]]:
+    """The last lines of a kept sign-in: that Google is connected and as whom, what is
+    connected, and what was not granted, each with its kind. A partial grant is still
+    connected: what is missing is named, not counted as a failure."""
+    lines = [(OK, f"\u2713 Google connected as {result.email}"),
+             (PLAIN, f"  Connected: {labels(result.connected)}.")]
     if result.missing:
         # A document service is not connected without Drive, whatever was ticked for it.
         built_on = [n for n in result.missing if set(SERVICES[n].needs) & set(result.missing)]
-        lines.append(
-            f"Not connected: {labels(result.missing)}, not granted on Google's screen"
+        lines.append((WARN,
+            f"  Not connected: {labels(result.missing)}, not granted on Google's screen"
             + (f" ({labels(built_on)} need{'s' * (len(built_on) == 1)} Drive as well)"
                if built_on else "")
             + f"; {SIGN_IN} again to add {'it' if len(result.missing) == 1 else 'them'}."
-        )
+        ))
     return lines
+
+
+def not_connected(reason: str) -> str:
+    """The last line of a sign-in that ended without one, with the reason it ended."""
+    said = reason.strip()
+    if "\n" not in said:  # one that ends on a path on a line of its own gets no stop
+        said = said.rstrip(".") + "."
+    return f"Google not connected: {said}"
 
 
 #: The services a Cloud project made by the older guide has no API enabled for.
@@ -1440,6 +1456,7 @@ def connect(ctx: "SetupContext") -> None:
     if client is None:
         given = _own_client(ctx)
         if given is None:
+            _not_connected(ctx, NOTHING_SAVED)
             return
     elif staged := staged_client(settings):
         # A client given last time that has not signed in waits beside the one on file:
@@ -1458,13 +1475,19 @@ def connect(ctx: "SetupContext") -> None:
             break
         given = _own_client(ctx, again=True)
         if given is None:
+            _not_connected(ctx, NOTHING_SAVED)
             return
-    if not isinstance(grant, Grant) or not _admitted(ctx, grant):
+    if isinstance(grant, Ended):
+        _not_connected(ctx, grant.reason)
+        return
+    assert isinstance(grant, Grant)
+    if not _admitted(ctx, grant):
+        _not_connected(ctx, f"the sign-in as {grant.email} was given up, and nothing was saved")
         return
     try:
         result = keep(signing, grant)
     except GoogleSetupError as exc:
-        ui.error(str(exc))
+        _not_connected(ctx, str(exc))
         return
     if given is None:
         drop_staged_client(ctx.settings)  # a sign-in with another client is what was kept
@@ -1475,10 +1498,27 @@ def connect(ctx: "SetupContext") -> None:
         if ctx.settings.google_oauth_client_id and ctx.settings.google_oauth_client_secret:
             ui.note(PAIR_FIRST)
     _keep(ctx, result)
-    ui.success(f"Google: signed in as {result.email}")
-    _show(ctx, result.connected, [*result.connected, *result.missing])
     if hint := api_hint(result):
         ui.note(hint)
+    # Last, so the section ends on one line that says it worked, and what it connected.
+    ui.success(f"Google connected as {result.email}")
+    _show(ctx, result.connected, [*result.connected, *result.missing])
+
+
+#: Why a sign-in ended when the owner left it at a question.
+NOTHING_SAVED = "nothing was saved"
+
+
+@dataclass(frozen=True)
+class Ended:
+    """A sign-in in the wizard that ended without a grant, and the reason it ended."""
+
+    reason: str
+
+
+def _not_connected(ctx: "SetupContext", reason: str) -> None:
+    """The wizard's last line for a sign-in that did not work: red, with the reason."""
+    ctx.ui.error(not_connected(reason))
 
 
 def _admitted(ctx: "SetupContext", grant: Grant) -> bool:
@@ -1496,7 +1536,6 @@ def _admitted(ctx: "SetupContext", grant: Grant) -> bool:
     ):
         return True
     ctx.probes.google_discard(ctx.settings, grant)
-    ui.note(f"Nothing was saved, and the sign-in as {grant.email} was given up.")
     return False
 
 
@@ -1644,9 +1683,10 @@ CLIENT_AGAIN = "client"
 
 def _sign_in(
     ctx: "SetupContext", settings: Settings, *, given: bool, on_file: bool
-) -> Grant | str | None:
+) -> "Grant | str | Ended":
     """Run the sign-in the way that fits this machine; another way, or none, if it fails.
-    What comes back is a grant in memory: nothing is saved until it is admitted and kept.
+    What comes back is a grant in memory: nothing is saved until it is admitted and kept;
+    or, when the owner leaves it, `Ended` with the last reason it did not work.
     A failure may also go back to the client question (`CLIENT_AGAIN`): to give the client
     again (`given`, one given in this walk) or another one (the client on file), and does
     by default when Google refused the client. A blank address is a failure too, so a
@@ -1657,9 +1697,9 @@ def _sign_in(
     try:
         chosen = offer(settings)
     except GoogleSetupError as exc:
-        ui.error(str(exc))
-        return None
+        return Ended(str(exc))
     way = ELSEWHERE if ctx.probes.headless() else HERE
+    reason = NOTHING_SAVED
     try:
         while True:
             # Each probe hands a failure back as a value, never raises it: a result is
@@ -1693,6 +1733,8 @@ def _sign_in(
                 ui.error(sentence(refused_advice(result, on_file=on_file, wizard=True)))
             elif result is not None:
                 ui.error(str(result))
+            if result is not None:
+                reason = str(result)
             way = ui.select(
                 "Try the sign-in again?",
                 [
@@ -1707,7 +1749,7 @@ def _sign_in(
                 default=CLIENT_AGAIN if isinstance(result, ClientRefused) else ELSEWHERE,
             )
             if way in (SKIP, CLIENT_AGAIN):
-                return None if way == SKIP else CLIENT_AGAIN
+                return Ended(reason) if way == SKIP else CLIENT_AGAIN
     finally:
         # Finished or given up, nothing of a pasted-back sign-in waits on disk.
         discard_pending(settings)

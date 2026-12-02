@@ -81,6 +81,7 @@ from keryx.restart.watchdog import watch
 from keryx.server import create_app
 from keryx.session import VoiceSession
 from keryx.setup import auth as auth_flow
+from keryx.setup import google as google_setup
 from keryx.setup import profile
 from keryx.setup import service as service_units
 from keryx.setup import slack as slack_setup
@@ -1819,18 +1820,44 @@ def auth_login(
             ask_paste=read_hidden_paste if sys.stdin.isatty() else None,
             confirm=_confirm if sys.stdin.isatty() else None,
             select=_ask_select if sys.stdin.isatty() else None,
+            status=_status,
         )
-    except auth_flow.AuthStopped as error:
-        message = str(error)
-        # A sentence gets its stop; one that ends on a path on a line of its own does not.
-        stop = "" if message.endswith(".") or "\n" in message else "."
-        typer.echo(message[0].upper() + message[1:] + stop, err=True)
-        raise typer.Exit(1) from None
     except auth_flow.AuthError as error:
-        said = str(error)
-        stop = "" if said.endswith(".") or "\n" in said else "."
+        if name in auth_flow.GOOGLE_NAMES:
+            # One red line that says it did not work, with the reason it ended.
+            _status(_FAIL, "\u2717 " + google_setup.not_connected(str(error)))
+            raise typer.Exit(1) from None
+        _sign_in_failed(name, error)
+
+
+def _sign_in_failed(name: str, error: Exception) -> None:
+    """How every sign-in but Google's ends when it does not work, as it always has: one
+    the owner left is not called a failure."""
+    said = str(error)
+    # A sentence gets its stop; one that ends on a path on a line of its own does not.
+    stop = "" if said.endswith(".") or "\n" in said else "."
+    if isinstance(error, auth_flow.AuthStopped):
+        typer.echo(said[0].upper() + said[1:] + stop, err=True)
+    else:
         typer.echo(f"{name[0].upper()}{name[1:]} sign-in failed: {said}{stop}", err=True)
-        raise typer.Exit(1) from None
+    raise typer.Exit(1) from None
+
+
+#: The kind of a line that says a sign-in did not work: red, on standard error.
+_FAIL = "fail"
+#: How each kind of status line is styled, on a terminal that takes colour.
+_STYLES = {"ok": {"fg": "green", "bold": True}, "warn": {"fg": "yellow"},
+           _FAIL: {"fg": "red", "bold": True}}
+
+
+def _status(kind: str, line: str) -> None:
+    """A line that says how a sign-in ended, in colour only where colour is wanted: a
+    terminal, and no `NO_COLOR` (https://no-color.org: set and not empty). Elsewhere it
+    is the same words, with its mark, and no escape codes."""
+    err = kind == _FAIL
+    stream = sys.stderr if err else sys.stdout
+    color = stream.isatty() and not os.environ.get("NO_COLOR")
+    typer.secho(line, err=err, color=color, **_STYLES.get(kind, {}))
 
 
 @auth_app.command("logout")

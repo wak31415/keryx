@@ -340,7 +340,9 @@ def test_auth_login_google_without_a_terminal_prints_a_link_then_finishes_with_t
                  input=f"http://localhost:1/?state={query['state'][0]}&code=c\n")
 
     assert second.exit_code == 0, second.output
-    assert "Signed in as ada@example.com. Connected: Gmail and Calendar." in second.output
+    assert second.output.endswith(
+        "\u2713 Google connected as ada@example.com\n  Connected: Gmail and Calendar.\n")
+    assert "\x1b[" not in second.output  # not a terminal: the words and the mark, no colour
     assert (tmp_path / "keryx" / "google_token.json").is_file()
     assert (tmp_path / "keryx" / "google" / "ada@example.com.json").is_file()
     stored = home.stored()
@@ -410,7 +412,7 @@ def test_auth_login_google_with_a_browser_here_is_one_command(home, monkeypatch)
     assert result.exit_code == 0, result.output
     assert asked == [("gmail", "calendar", "drive", "docs", "sheets", "slides")]
     assert "https://accounts.google.com/x" in result.output
-    assert "Signed in as ada@example.com." in result.output
+    assert "\u2713 Google connected as ada@example.com" in result.output
 
 
 def test_auth_login_google_at_a_terminal_asks_which_account_and_ctrl_c_there_saves_nothing(
@@ -436,9 +438,64 @@ def test_auth_login_google_at_a_terminal_asks_which_account_and_ctrl_c_there_sav
                       ["personal", "published"], "personal")]
     said = capsys.readouterr()
     assert raised.value.exit_code == 1
-    assert "No Google client was saved: run `keryx auth login google` again" in said.err
+    assert said.err.startswith(
+        "\u2717 Google not connected: no Google client was saved: run `keryx auth login google` "
+        "again")
     assert "failed" not in said.err
     assert home.stored() == {}
+
+
+def test_a_google_sign_in_that_fails_ends_on_one_line_that_says_so(home, monkeypatch):
+    from keryx.setup import google
+
+    home.set({"GOOGLE_OAUTH_CLIENT_ID": "cid", "GOOGLE_OAUTH_CLIENT_SECRET": "cs"})
+
+    def refuse(settings, chosen, *, announce, account=None, post=None):
+        raise google.GoogleSetupError("the browser did not come back within 5 minutes")
+
+    monkeypatch.setattr(google, "browser_signin", refuse)
+
+    result = run("auth", "login", "google", "--browser")
+
+    assert result.exit_code == 1
+    assert result.output.splitlines()[-1] == (
+        "\u2717 Google not connected: the browser did not come back within 5 minutes.")
+    assert "sign-in failed" not in result.output
+
+
+@pytest.mark.parametrize(
+    "kind, err, look",
+    [("ok", False, "\x1b[32m\x1b[1m"), ("warn", False, "\x1b[33m"), ("fail", True, "\x1b[31m")],
+)
+def test_a_status_line_is_coloured_on_a_terminal(monkeypatch, capsys, kind, err, look):
+    from keryx import cli
+
+    stream = cli.sys.stderr if err else cli.sys.stdout
+    monkeypatch.setattr(stream, "isatty", lambda: True, raising=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+
+    cli._status(kind, "\u2713 Google connected as ada@example.com")
+
+    said = capsys.readouterr()
+    shown = said.err if err else said.out
+    assert shown.startswith(look) and "Google connected as ada@example.com" in shown
+
+
+@pytest.mark.parametrize("terminal, no_color", [(True, "1"), (False, None)])
+def test_a_status_line_has_no_colour_with_no_color_or_off_a_terminal(
+    monkeypatch, capsys, terminal, no_color
+):
+    from keryx import cli
+
+    monkeypatch.setattr(cli.sys.stdout, "isatty", lambda: terminal, raising=False)
+    if no_color is None:
+        monkeypatch.delenv("NO_COLOR", raising=False)
+    else:
+        monkeypatch.setenv("NO_COLOR", no_color)
+
+    cli._status("ok", "\u2713 Google connected as ada@example.com")
+
+    assert capsys.readouterr().out == "\u2713 Google connected as ada@example.com\n"
 
 
 def test_auth_login_google_with_nothing_on_standard_input_says_so(home):
