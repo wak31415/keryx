@@ -1,4 +1,4 @@
-"""`keryx restart` and the watchdog it arms (`restart-watch`)."""
+"""`keryx restart`, the watchdog it arms (`restart-watch`), and `keryx upgrade`."""
 
 import asyncio
 import contextlib
@@ -10,8 +10,23 @@ from typing import Annotated, Any
 import typer
 
 from keryx.cli.apps import app
-from keryx.cli.common import _configure_readonly, _load_settings_optional, _restart_store
+from keryx.cli.common import (
+    _configure_readonly,
+    _load_settings_optional,
+    _owner_only,
+    _restart_store,
+)
 from keryx.config import Settings
+from keryx.config.settings import SOURCE_ROOT
+from keryx.install import (
+    DISTRIBUTION,
+    INSTALL_COMMAND,
+    Install,
+    find_uv,
+    how_installed,
+    keryx_command,
+    release,
+)
 from keryx.logging_util import mask_number
 from keryx.restart.health import health_probe
 from keryx.restart.logscan import errors_since
@@ -170,12 +185,57 @@ def restart(
     typer.echo("if the call never comes: keryx restart --status")
 
 
+@app.command()
+def upgrade() -> None:
+    """Update Keryx to the latest release, and restart the service onto it."""
+    _owner_only("upgrade Keryx")
+    kind = how_installed()
+    if kind is Install.CLONE:
+        typer.echo(f"this Keryx runs from a clone ({SOURCE_ROOT}): pull there, then "
+                   "`keryx restart`", err=True)
+        raise typer.Exit(1)
+    if kind is Install.PIP:
+        typer.echo(f"this Keryx was installed with pip: `pip install --upgrade {DISTRIBUTION}`, "
+                   "then `keryx restart`", err=True)
+        raise typer.Exit(1)
+    uv = find_uv()
+    if uv is None:
+        typer.echo(f"could not find what installed Keryx; run the installer again:\n  "
+                   f"{INSTALL_COMMAND}", err=True)
+        raise typer.Exit(1)
+    before = release()
+    typer.echo("checking for a newer Keryx…")
+    if subprocess.run([uv, "tool", "upgrade", "--quiet", DISTRIBUTION], check=False).returncode:
+        typer.echo("the upgrade failed; Keryx is unchanged", err=True)
+        raise typer.Exit(1)
+    # Asked of the new code, which also proves it runs before the service is moved onto it.
+    check = subprocess.run([*keryx_command(), "--version"], capture_output=True, text=True,
+                           check=False)
+    if check.returncode != 0:
+        typer.echo(f"the new version does not start, so the service was left as it is:\n"
+                   f"{check.stderr.strip()}", err=True)
+        raise typer.Exit(1)
+    after = check.stdout.split()[-1]
+    if after == before:
+        typer.echo(f"keryx {before} is the latest")
+        return
+    typer.echo(f"keryx {before} → {after}")
+    if resolve_target(_load_settings_optional(), from_outside=True) is None:
+        return
+    restarted = subprocess.run(
+        [*keryx_command(), "restart", "--reason", f"upgraded to {after}"], check=False
+    )
+    raise typer.Exit(restarted.returncode)
+
+
 @app.command("restart-watch", hidden=True)
 def restart_watch() -> None:
-    """Watch a pending restart from outside the service; started by the restart itself.
+    """Watch a pending restart from outside the service, as a unit an older build armed.
 
-    Not for hand use — `keryx restart` arms this, in a unit of its own so the restart
-    cannot kill it (see `keryx.restart.service.watch_command`). Deliberately without
+    Not for hand use. A restart now arms `python -m keryx.restart.watchdog` instead, which
+    does not import this module and so survives a change that breaks it (see
+    `keryx.restart.service.watch_command`); this stays for the restart that loads that
+    change, whose watchdog the build before it armed. Deliberately without
     `_add_file_logging`: its output belongs in `logs/restart-watch.log`, and writing its
     own "the restart never came back" into `keryx.log` would leave the next restart
     scanning that line back as a fault of Keryx's.

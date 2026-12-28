@@ -19,7 +19,7 @@ def test_ollama_over_a_llama_server_removes_its_unit(make_ctx, world):
 
     ran = [argv for kind, argv in (c[:2] for c in world.calls if c[0] == "script")]
     assert ran[0] == ["ollama", "pull", ENTRY.ollama]
-    assert ran[1][1:] == ["--llm", "--uninstall"]
+    assert ran[1][3:] == ["--llm", "--uninstall"]
     assert ctx.refresh().agent_server_model is None
     assert any("Ollama serves the model now" in line for line in ctx.ui.lines("note"))
 

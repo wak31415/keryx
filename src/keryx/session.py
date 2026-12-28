@@ -22,7 +22,8 @@ Shape of a session:
   because a session that never ends holds its channel open for nobody: the silence
   timer is armed from session start (not just from the first response), the goodbye it
   asks for is itself backstopped, and an opening that cannot even be sent ends the
-  session on the spot.
+  session on the spot. The one hurried ending is `call_ended()`: the carrier has said
+  nobody is on the line, so there is no goodbye to finish and nothing left to wait for.
 
 Send failures (a socket that dropped between two awaits) are swallowed everywhere:
 the provider reports the drop as a `Disconnected` event, which is where reconnects are
@@ -84,7 +85,27 @@ OPENING_MESSAGE = "[session opened] Greet the user briefly."
 RECONNECT_MESSAGE = "[system] The connection was reset; briefly apologize and continue."
 SILENCE_MESSAGE = "[system] The user has been silent; say a brief goodbye."
 WRAP_UP_MESSAGE = "[system] The call will end in 30 seconds; wrap up."
-ANNOUNCE_INSTRUCTIONS = "Briefly tell the user about this in one or two sentences."
+#: How an announcement is to be said. It rides in the note itself, never as the response's
+#: own `instructions`: the Realtime API's per-response instructions *replace* the session's,
+#: so the whole voice prompt — the persona, and the line that says to call mark_reported on a
+#: result from a "[system]" note — was gone for exactly the turn that needed it (#82).
+ANNOUNCE_INSTRUCTIONS = "Tell them about this briefly, in one or two sentences."
+#: Added when the note is a finished task this call may stamp: told only in the system
+#: prompt, the stamp was missed on every mid-call result in the logs, and the owner heard
+#: each again at the top of the next call.
+ANNOUNCE_REPORT_INSTRUCTIONS = (
+    "In the same turn, call mark_reported with task_ids [{task_id}]; that call is what "
+    "records they heard it, and saying so does not, so never tell them you have. The id is "
+    "for that call only: never say a task number, and call the work by what they asked for."
+)
+#: Handed over with the PIN when this call heard a result before it and so could not stamp
+#: it then. Without it the result was in the digest the PIN let in, as news, and they were
+#: told it a second time straight after giving the PIN.
+HEARD_BEFORE_PIN_MESSAGE = (
+    "[system] They already heard what finished earlier on this call, before the PIN: do "
+    "not tell them again. Call mark_reported with task_ids [{ids}] in your next turn, along "
+    "with whatever else you do, and say nothing about it."
+)
 
 # What the model is told about a PIN typed on the keypad. Never the digits themselves.
 PIN_LOCKOUT_MESSAGE = (
@@ -230,6 +251,7 @@ class VoiceSession:
         keypad: Keypad | None = None,
         pin_guard: PinGuard | None = None,
         opening_task_id: int | None = None,
+        call_sid: str | None = None,
     ) -> None:
         self._transport = transport
         self._provider = provider
@@ -249,6 +271,9 @@ class VoiceSession:
         self.session_id = session_id or secrets.token_hex(4)
         self.channel: str = transport.channel
         self.caller: str | None = transport.caller
+        #: The carrier's own name for this phone call, which is what its status callback
+        #: names when it says the call is over (`SessionRegistry.for_call`). None off the phone.
+        self.call_sid = call_sid or None
         self.authorized = authorized
         #: True when this call is one Keryx placed to the owner's own number, proved by
         #: the stream token Keryx minted for it and by nothing else (`keryx.trust`).
@@ -257,12 +282,16 @@ class VoiceSession:
         #: (a call-back, a restart's confirmation). Set only from a token Keryx minted, and
         #: the one task `mark_reported` may stamp before the PIN: the call opened by saying it.
         self.opening_task_id = opening_task_id
+        #: Results this call was told before it could stamp them; the PIN asks for those.
+        self._heard_before_pin: set[int] = set()
 
         self._state = SessionState.NEW
         self._finish_now = asyncio.Event()
         self._end_reason: str | None = None
         self._end_after_response: str | None = None  # reason to end on the next response
         self._grace_expired = False
+        #: The carrier said nobody is on the line (`call_ended`), whatever the transport thinks.
+        self._call_over = False
 
         self._response_active = False
         self._current_item_id: str | None = None
@@ -416,7 +445,9 @@ class VoiceSession:
             await self._stop_tasks([*pumps, finish], report=True)
             await self._teardown()
 
-    async def announce(self, text: str, *, needs: TrustLevel = TrustLevel.FULL) -> bool:
+    async def announce(
+        self, text: str, *, needs: TrustLevel = TrustLevel.FULL, task_id: int | None = None
+    ) -> bool:
         """Speak an out-of-band message. False when this call has not earned it.
 
         `needs` is what the announcement itself requires, because they are not alike. A
@@ -428,6 +459,10 @@ class VoiceSession:
         The False matters as much as the True: it is what stops a call counting as having
         told them, so the call-back or the text that would otherwise be skipped still goes
         out (`keryx.notify.deliver`).
+
+        `task_id` is the finished task the note is about. A call that may stamp it (the
+        same `POSSESSION` bar `mark_reported` holds a task outside its digest to) is asked
+        to, in the same turn; the stamp stays the model's to make, after it has spoken.
         """
         if not self.is_live or self.trust < needs:
             return False
@@ -435,12 +470,14 @@ class VoiceSession:
             # Only news gets this far, and the owner has said a stranger may not hear it.
             return False
         log.info("session %s announcing: %s", self.session_id, text)
-        return await self._safe_call(
-            self._provider.inject_message,
-            f"[system] {text}",
-            respond=True,
-            response_instructions=ANNOUNCE_INSTRUCTIONS,
-        )
+        note = f"[system] {text}\n{ANNOUNCE_INSTRUCTIONS}"
+        may_stamp = self.trust >= TrustLevel.POSSESSION
+        if task_id is not None and may_stamp:
+            note += " " + ANNOUNCE_REPORT_INSTRUCTIONS.format(task_id=task_id)
+        spoken = await self._safe_call(self._provider.inject_message, note, respond=True)
+        if spoken and task_id is not None and not may_stamp:
+            self._heard_before_pin.add(task_id)
+        return spoken
 
     def request_end(self, reason: str = "user") -> None:
         """Ask for the session to end once the response that is speaking has finished."""
@@ -451,6 +488,32 @@ class VoiceSession:
         self._cancel_silence_timer()
         log.info("session %s ending (%s)", self.session_id, reason)
         self._maybe_finish()
+
+    def call_ended(self, reason: str) -> None:
+        """The carrier says the call is over: end now, as a hangup, whatever is being said.
+
+        The transport normally says so itself (`Hangup`). But a media socket can outlive
+        the call it carried: the stream breaks, no `stop` arrives on it, and our end closes
+        many seconds later. For all that time the session was live with nobody on it, and a
+        result that finished then was announced down a dead line, "said", and stamped as
+        told — the one loss nothing recovers, because a stamped task leaves the digest.
+
+        So everything that matters has happened by the time this returns. The session is
+        not live, so `announce` answers False and whoever asked falls back to the digest,
+        the call-back and Slack; no tool the model calls from here is run (`_run_tool`);
+        and teardown is on its way, without waiting out a response nobody hears or
+        draining playback nobody will acknowledge. A `stop` or a closed socket that turns
+        up afterwards finds its pump already stopped. Idempotent, and nothing at all once
+        the session has ended.
+        """
+        if self._call_over or self._state is SessionState.ENDED:
+            return
+        self._call_over = True
+        log.info("session %s: the call is over (%s)", self.session_id, reason)
+        self._end_reason = self._end_reason or "hangup"
+        self._state = SessionState.ENDING
+        self._cancel_silence_timer()
+        self._finish_now.set()
 
     def authorize(self) -> None:
         """Mark the caller as authorized for destructive work (PIN accepted)."""
@@ -588,6 +651,9 @@ class VoiceSession:
         No nudge when the call already had its digest (`BRIEFING_BEFORE_PIN`, or a call
         Keryx placed). It was spoken at the greeting; nudging again is Keryx telling them
         the same news twice, which is the one thing the wording everywhere else forbids.
+        For the same reason a result announced into this call before the PIN is not news
+        either: it is left out of the nudge, and the stamp it could not have then is asked
+        for instead (`HEARD_BEFORE_PIN_MESSAGE`).
         """
         if self._state is not SessionState.RUNNING:
             return
@@ -596,9 +662,13 @@ class VoiceSession:
         await self._safe_call(
             self._provider.update_instructions, self._build_config().instructions
         )
-        nudge = "" if already_told else self._briefing.after_pin_nudge()
+        heard = sorted(self._heard_before_pin)
+        nudge = "" if already_told else self._briefing.after_pin_nudge(heard)
         if nudge:
             await self._safe_call(self._provider.inject_message, nudge, respond=False)
+        if heard:
+            note = HEARD_BEFORE_PIN_MESSAGE.format(ids=", ".join(map(str, heard)))
+            await self._safe_call(self._provider.inject_message, note, respond=False)
 
     def _opening_message(self) -> str:
         """The message that opens the session, plus the nudge about anything unreported.
@@ -677,6 +747,7 @@ class VoiceSession:
         expected = self._settings.pin
         if self._asks_for_the_pin(digit):
             self._pin_entry = not self._pin_entry
+            self._dtmf_buffer = ""  # a PIN begun before the switch is not finished after it
             log.info(
                 "session %s: the keypad is now for %s",
                 self.session_id,
@@ -685,8 +756,12 @@ class VoiceSession:
             note = PIN_ENTRY_MESSAGE if self._pin_entry else PIN_ENTRY_CANCELLED_MESSAGE
             self._spawn_task(self._tell_model(note), name="pin-entry")
             return
+        # A PIN begun before the menu was read out finishes as a PIN, or its digits answer it.
+        mid_pin = bool(self._dtmf_buffer) and (
+            time.monotonic() - self._dtmf_last <= DTMF_RESET_SECONDS
+        )
         if self._keypad is not None and (
-            self.authorized or (self._keypad_armed() and not self._keying_pin())
+            self.authorized or (self._keypad_armed() and not self._keying_pin() and not mid_pin)
         ):
             # The PIN is behind us — or a menu has been read out on a call Keryx placed
             # and the caller has not asked for the keypad back — so this digit is somebody
@@ -962,7 +1037,15 @@ class VoiceSession:
         else answers a question the caller is waiting on, and still gets its turn — as does a
         `mark_reported` called before the result was given, or the call goes quiet with the
         news half told.
+
+        Nothing runs once the carrier has said the call is over. Teardown is already on
+        its way and cancels what it can, but a call the model made in the gap is answering
+        nobody, and a `mark_reported` among them would record as told a result that was
+        spoken down a dead line.
         """
+        if self._call_over:
+            log.info("session %s: %s not run, the call is over", self.session_id, call.name)
+            return
         ctx = ToolContext(session=self, channel=self.channel, caller=self.caller)
         result = await self._tools.call(call.name, call.arguments, ctx)
         await self._safe_call(
@@ -1057,10 +1140,11 @@ class VoiceSession:
         self._silence_task = self._max_call_task = self._grace_task = None
 
         drain = getattr(self._transport, "drain", None)
-        if drain is not None:
+        if drain is not None and not self._call_over:
             # Both transports queue playback — the speaker locally, Twilio's own buffer on
             # the phone — and the model produces audio faster than either plays it, so
-            # hanging up here would cut off the goodbye.
+            # hanging up here would cut off the goodbye. Not once the carrier has said the
+            # call is over: the transport may not know, and would wait for an ack from no one.
             try:
                 await asyncio.wait_for(
                     drain(DRAIN_TIMEOUT_SECONDS), DRAIN_TIMEOUT_SECONDS + 1.0
@@ -1136,6 +1220,8 @@ class VoiceSession:
         transcripts stamped with the time alone still parse — recall dates those from the
         file's modification time instead.
         """
+        # One line per entry, so no transcribed words can forge a `--- authorized` line.
+        text = " ".join(text.splitlines())
         text = redact_pin(text, self._settings.pin)  # said aloud, it is still never kept
         line = f"[{datetime.now().isoformat(timespec='seconds')}] {text}\n"
         try:
@@ -1151,7 +1237,11 @@ class VoiceSession:
 
 
 class SessionRegistry:
-    """The sessions that are currently live, for announcements."""
+    """The sessions on the line, for announcements and for the call-backs that wait on them.
+
+    A session joins once its provider connects and leaves in `_teardown`, so one that is
+    hanging up is still here; `live()` is the ones that can still speak.
+    """
 
     def __init__(self) -> None:
         self._sessions: list[VoiceSession] = []
@@ -1167,6 +1257,29 @@ class SessionRegistry:
     def live(self) -> list[VoiceSession]:
         """Registered sessions that can still speak, oldest first."""
         return [session for session in self._sessions if session.is_live]
+
+    def on_the_line(self, number: str | None) -> VoiceSession | None:
+        """The phone session `number` is on, live or still saying goodbye, if there is one.
+
+        Registered rather than live on purpose: a session hanging up still holds the line,
+        and it leaves the registry only in `_teardown`, just before it publishes
+        `SessionEnded` — so whoever finds a session here will hear that it ended.
+        """
+        if not number:
+            return None
+        return next(
+            (s for s in self._sessions if s.channel == "phone" and s.caller == number), None
+        )
+
+    def for_call(self, call_sid: str | None) -> VoiceSession | None:
+        """The session of the phone call the carrier calls `call_sid`, if it is still here.
+
+        Registered rather than live, like `on_the_line`: a session saying goodbye is still
+        that call's, and `call_ended` is what decides there is nothing left to tell it.
+        """
+        if not call_sid:
+            return None
+        return next((s for s in self._sessions if s.call_sid == call_sid), None)
 
 
 def _dispatch_agents(schemas: list[dict]) -> list[str]:

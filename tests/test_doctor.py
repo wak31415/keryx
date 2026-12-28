@@ -2,12 +2,14 @@
 
 import dataclasses
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
 import pytest
 from wording import for_the_app
 
+from keryx import doctor as doctor_module
 from keryx import fixes, plugins
 from keryx.agents.registry import BACKENDS
 from keryx.config import Settings, pin_file
@@ -24,7 +26,8 @@ from keryx.doctor import (
     run_doctor_checks,
 )
 from keryx.endpoints import Probe
-from keryx.integrations.gmail import token_path
+from keryx.integrations import google
+from keryx.integrations.gmail import legacy_token_path
 from keryx.issues import GhStatus
 from keryx.logging_util import mask_number
 from keryx.notify.twilio_out import TwilioError
@@ -49,6 +52,25 @@ def every_check_has_a_title(monkeypatch):
     monkeypatch.setattr(Check, "__init__", titled)
 
 
+def sign_in(settings, services=tuple(google.SERVICES)):
+    """A Google sign-in as `keryx auth login google` leaves it: the token and its export."""
+    settings.google_workspace_mcp = True
+    token = google.GoogleToken(
+        refresh_token="rt",
+        client_id="client-id",
+        client_secret="client-secret",
+        scopes=google.requested_scopes(services),
+        email="sam@example.com",
+    )
+    google.write_token(settings, token)
+    google.export_for_mcp(settings, token)
+
+
+def sign_out(settings):
+    google.token_path(settings).unlink()
+    google.mcp_credential_path(settings, "sam@example.com").unlink()
+
+
 @pytest.fixture
 def healthy(tmp_path, monkeypatch, every_agent_installed):
     """Settings + environment where every check passes, so tests can break one at a time."""
@@ -57,11 +79,6 @@ def healthy(tmp_path, monkeypatch, every_agent_installed):
     monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
     # The service is installed. Asked of a fake: the real question goes to `systemctl`.
     monkeypatch.setattr("keryx.restart.service.is_installed", lambda target: True)
-
-    credentials = tmp_path / "keryx" / "google"
-    credentials.mkdir(parents=True, mode=0o700)
-    (credentials / "sam@example.com.json").write_text("{}")
-    (credentials / "sam@example.com.json").chmod(0o600)
 
     settings = Settings(
         _env_file=None,
@@ -79,8 +96,11 @@ def healthy(tmp_path, monkeypatch, every_agent_installed):
         owner_name="Sam",
         projects_root=tmp_path / "projects",
         slack_bot_token="xoxb-test",
+        slack_app_token="xapp-test",
+        slack_user_token="xoxp-test",
         openai_admin_key="sk-admin-test",
     )
+    sign_in(settings)
     # As every entry point does before running anything — it is what makes `data_dir`
     # owner-only, which the privacy check then looks at.
     settings.ensure_dirs()
@@ -90,8 +110,15 @@ def healthy(tmp_path, monkeypatch, every_agent_installed):
     # only when a tool is called).
     with_agent(monkeypatch, "claude", cli="/bin/claude")
     for name, values in {
-        "send_to_slack": {"channel_id": "D123"},
+        "slack_report": {"channel_id": "D123", "allow": ["requests", "read", "send"],
+                         "owner_id": "U0OWNER",
+                         "team_id": "T0ACME", "bot_user_id": "U0KERYX"},
+        "slack_read": {},
+        "slack_message": {},
         "check_email": {},
+        "check_calendar": {},
+        "add_calendar_event": {"default_minutes": 45},
+        "find_document": {"effort": "medium"},
         "check_billing": {"monthly_budget": 40},
         "cluster_stats": {"clusters": {"alpha": "gpu"}},
     }.items():
@@ -112,19 +139,6 @@ def test_a_fully_configured_install_passes_every_check(healthy):
 
     failed = [check.name for check in checks if not check.ok]
     assert failed == []
-    assert has_hard_failure(checks) is False
-
-def test_files_under_the_old_name_are_none_of_doctors_business(healthy, monkeypatch):
-    """Keryx never shipped as Jarvis: nothing is left over to move."""
-    (Path.home() / ".jarvis").mkdir(parents=True)
-    (Path.home() / ".jarvis" / "tasks.db").touch()
-    Path(".env").write_text("OPENAI_VOICE=marin\n")
-    monkeypatch.setenv("JARVIS_HOME", "/somewhere")
-
-    checks = run_doctor_checks(healthy)
-
-    assert not {"storage", "old .env"} & set(by_name(checks))
-    assert by_name(checks)["configuration"].ok is True
     assert has_hard_failure(checks) is False
 
 
@@ -274,7 +288,7 @@ def test_codex_is_named_by_its_bundled_binary_and_version(healthy, monkeypatch):
 
     check = by_name(run_doctor_checks(settings))["Codex agent"]
 
-    assert check.hint == "/venv/codex_cli_bin/bin/codex (codex-cli 0.157.1)"
+    assert check.hint == "/venv/codex_cli_bin/bin/codex (codex-cli 0.163.0)"
 
 
 def test_a_second_agent_that_is_not_ready_is_only_a_warning(healthy, monkeypatch):
@@ -297,13 +311,15 @@ def test_a_default_agent_that_is_not_enabled_is_a_hard_failure(healthy):
     assert (check.ok, check.severity) == (False, "hard")
 
 
-def test_codex_without_workspace_mcp_has_no_mailbox_and_says_so(healthy, monkeypatch):
+def test_codex_without_a_google_sign_in_has_no_mailbox_and_says_so(healthy, monkeypatch):
     with_agent(monkeypatch, "codex")
     settings = healthy.model_copy(update={"agents_enabled": ["claude", "codex"]})
+    sign_out(settings)
 
-    check = by_name(run_doctor_checks(settings))["Google for agents"]
+    check = by_name(run_doctor_checks(settings))["Google"]
     assert (check.ok, check.severity, check.state) == (False, "soft", "missing")
-    assert "not set up (optional)" in check.text and "keryx setup" in check.text
+    assert "Codex tasks have no Gmail or Calendar" in check.text
+    assert "`keryx auth login google` signs in with your own Google client" in check.text
 
 
 def test_cloudflared_satisfies_the_tunnel_check(healthy, monkeypatch):
@@ -464,7 +480,7 @@ def test_a_service_manager_with_nothing_installed_is_not_a_tick(healthy, monkeyp
 
     assert (check.ok, check.severity) == (False, "soft")
     assert "not installed" in check.text
-    assert "install-" in check.text  # which installer puts it there
+    assert "keryx service install" in check.hint  # what puts it there
     assert "restart_service" in check.text
 
 
@@ -581,37 +597,106 @@ def test_a_data_dir_that_cannot_be_read_is_reported_not_raised(healthy):
     assert (check.ok, check.severity) == (False, "soft")
 
 
-def test_google_is_reported_as_unused_while_workspace_mcp_is_off(healthy):
-    check = by_name(run_doctor_checks(healthy))["Google for agents"]
+def test_google_says_who_signed_in_and_what_is_connected(healthy):
+    check = by_name(run_doctor_checks(healthy))["Google"]
 
-    assert (check.ok, check.severity) == (True, "soft")
-    assert "connectors" in check.text
+    assert (check.ok, check.severity, check.section) == (True, "soft", "google")
+    assert check.text == (
+        "signed in as sam@example.com; connected: Gmail, "
+        "Calendar, Drive, Docs, Sheets and Slides"
+    )
 
 
-def test_google_credentials_only_warn_when_the_oauth_client_is_configured(healthy, tmp_path):
-    healthy.google_workspace_mcp = True
-    for path in (tmp_path / "keryx" / "google").iterdir():
-        path.unlink()
+def test_google_names_what_is_not_connected_and_how_to_add_it(healthy):
+    sign_in(healthy, ["gmail", "calendar"])
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert check.ok and "connected: Gmail and Calendar; not connected: Drive, Docs" in check.detail
+    assert "`keryx auth login google` adds the rest" in check.hint
+
+
+def test_google_says_when_the_agents_tools_are_switched_off(healthy):
+    healthy.google_workspace_mcp = False
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert check.ok and "Google tools for agents are off" in check.detail
+
+
+def test_google_says_when_the_saved_address_is_not_the_account_that_signed_in(healthy):
+    healthy.user_google_email = "old@example.com"
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert check.ok and "the saved account is still old@example.com" in check.detail
+
+
+def test_google_says_when_a_client_with_no_secret_keeps_the_tools_from_agents(healthy):
+    google.write_token(
+        healthy,
+        google.GoogleToken("rt", "client-id", "", google.requested_scopes(["gmail"]), "a@b.c"),
+    )
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert "agents do not get the Google tools from a client with no secret" in check.detail
+
+
+def test_a_sign_in_that_connected_nothing_is_a_failure(healthy):
+    google.write_token(healthy, google.GoogleToken("rt", "client-id", "cs", ("openid",), "a@b.c"))
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert (check.ok, check.state) == (False, "failed")
+
+
+def test_google_not_signed_in_is_missing_and_never_a_hard_failure(healthy):
+    sign_out(healthy)
 
     checks = run_doctor_checks(healthy)
-    check = by_name(checks)["Google for agents"]
-    assert (check.ok, check.severity) == (False, "soft")
-    assert "keryx auth login google" in check.text
+    check = by_name(checks)["Google"]
+
+    assert (check.ok, check.severity, check.state) == (False, "soft", "missing")
+    assert check.text == (
+        "not signed in (optional) — `keryx auth login google` signs in with your own Google client"
+    )
     assert has_hard_failure(checks) is False
 
 
-def test_google_is_reported_as_not_configured_without_an_oauth_client(healthy):
+def test_google_with_no_client_at_all_points_at_setup(healthy):
+    sign_out(healthy)
     settings = healthy.model_copy(
-        update={
-            "google_workspace_mcp": True,
-            "google_oauth_client_id": None,
-            "google_oauth_client_secret": None,
-        }
+        update={"google_oauth_client_id": None, "google_oauth_client_secret": None}
     )
 
-    check = by_name(run_doctor_checks(settings))["Google for agents"]
-    assert (check.ok, check.severity, check.state) == (False, "soft", "failed")
-    assert "no OAuth client" in check.text
+    check = by_name(run_doctor_checks(settings))["Google"]
+
+    assert check.state == "missing"
+    assert "`keryx auth login google` makes a Google client of your own" in check.hint
+
+
+def test_an_install_that_signed_its_agents_in_the_older_way_is_fine_and_told_so(healthy):
+    sign_out(healthy)
+    older = google.mcp_credentials_dir(healthy) / "sam@example.com.json"
+    older.write_text(
+        '{"refresh_token": "r", "client_id": "c", "client_secret": "s", "scopes": ['
+        f'"{google.GMAIL_MODIFY}", "{google.CALENDAR_FULL}"]}}'
+    )
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert check.ok and "the older way, for agents only (Gmail and Calendar)" in check.text
+    assert "`keryx auth login google` connects everything" in check.text
+
+
+def test_an_older_gmail_only_sign_in_is_fine_and_told_so(healthy):
+    sign_out(healthy)
+    legacy_token_path(healthy).write_text("{}")
+
+    check = by_name(run_doctor_checks(healthy))["Google"]
+
+    assert check.ok and "an older Gmail-only sign-in" in check.text
 
 
 # --- what a stranger needs to know about their own install -----------------
@@ -660,15 +745,133 @@ def test_a_missing_projects_root_only_warns_and_says_where_tasks_go(healthy):
     assert not healthy.projects_root.exists()  # reported, never created
 
 
+def test_slack_says_which_way_subagents_send_when_the_file_names_a_server(
+    healthy, monkeypatch, tmp_path
+):
+    """The file may name an MCP server from before Keryx had an app of its own: with a
+    bot token saved the server is not used, and `doctor` says that, not the file."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    (tmp_path / "claude").mkdir()
+    (tmp_path / "claude" / ".claude.json").write_text(json.dumps({"mcpServers": {"chat": {
+        "env": {"SLACK_BOT_TOKEN": "xoxb-server", "SLACK_CHANNEL_ID": "D999"}}}}))
+    plugins.write_config(healthy, "slack_report", {"mcp_server": "chat"})
+    servers_only = healthy.model_copy(update={"slack_bot_token": None})
+    monkeypatch.setattr(plugins, "current_settings", lambda: servers_only)
+
+    own = by_name(run_doctor_checks(healthy))["slack_report"].text
+    theirs = by_name(run_doctor_checks(servers_only))["slack_report"].text
+
+    assert own == (
+        "on — posts to D123 — subagents send with `keryx slack report` (the chat MCP server "
+        "named in the file is not used while Keryx has an app of its own)")
+    assert theirs.endswith("subagents send through the chat MCP server")
+
+
 def test_every_plugin_on_names_what_it_does(healthy):
     checks = by_name(run_doctor_checks(healthy))
 
-    assert checks["send_to_slack"].text == "on — posts to D123"
-    assert checks["check_email"].text == "on — claude-opus-5-5, low effort"
+    assert checks["slack_report"].text == "on — posts to D123"
+    assert checks["slack_read"].text == (
+        "on — reads Slack as you, only when you ask; claude-sonnet-5-5 answers a question "
+        "about what it read"
+    )
+    assert checks["check_email"].text == "on — claude-sonnet-5-5, low effort"
+    assert checks["check_calendar"].text == (
+        "on — reads every calendar ticked in Google Calendar, up to 25 events an answer"
+    )
+    assert checks["add_calendar_event"].text == (
+        "on — one event on your own calendar, 45 minutes when no end is said, nobody invited"
+    )
+    assert checks["find_document"].text == "on — claude-opus-5-5, medium effort"
     assert checks["check_billing"].text == "on — auto, budget $40"
     assert checks["cluster_stats"].text == "on — alpha through the built-in guard"
     assert all(checks[name].section == "plugins" for name in plugins.PLUGINS)
     assert "xoxb-test" not in str(checks)
+
+
+def test_each_slack_workspace_has_a_check_that_says_what_is_on_and_what_it_lacks(settings):
+    settings = settings.model_copy(update={
+        "slack_bot_token": "xoxb-first-secret",
+        "slack_workspace_tokens": {"work": {"bot": "xoxb-work-secret", "app": "xapp-work-secret"}},
+    })
+    plugins.write_config(settings, "slack_report", {
+        "channel_id": "U0OWNER", "allow": ["requests"], "owner_id": "U0OWNER", "team": "Acme",
+        "team_id": "T0ACME", "bot_user_id": "U0KERYX",
+        "workspaces": {"work": {"allow": ["requests"], "channel_id": "U0WORK",
+                                "owner_id": "U0WORK", "bot_user_id": "U0WORKBOT"}},
+    })
+    plugins.install(settings, "slack_report")
+
+    checks = {check.name: check for check in doctor_module.plugin_checks(settings)}
+
+    first, work = checks["slack_report: default"], checks["slack_report: work"]
+    assert (first.state, first.severity, first.section) == ("failed", "soft", "plugins")
+    on_and_off = ("on: sending you reports and files, acting on what you type to the app; "
+                  "off: reading Slack as you, sending messages as you")
+    assert first.text == (
+        f"Acme, {on_and_off}; but without its app token — `keryx auth login slack`"
+    )
+    # Nothing says which workspace it is, so no message could be held to it: not heard.
+    assert not work.ok and work.text == (
+        f"{on_and_off}; but without the workspace's id — "
+        "`keryx auth login slack --workspace work`"
+    )
+    assert not any("secret" in check.text for check in checks.values())
+    # In plain words: no level, no option, and no name out of the code.
+    for check in (first, work):
+        assert not any(word in check.text for word in (
+            "converse", "announce", "level", "--access", "--allow", "requests"))
+
+
+def test_an_install_from_before_the_boxes_is_one_workspace_with_none_ticked_and_fine(settings):
+    settings = settings.model_copy(update={"slack_bot_token": "xoxb-first-secret"})
+    settings.custom_tools_dir.mkdir(parents=True, exist_ok=True)
+    plugins.config_path(settings, "slack_report").write_text('channel_id = "D123"\n')
+    plugins.install(settings, "slack_report")
+
+    checks = {check.name: check for check in doctor_module.plugin_checks(settings)}
+
+    assert checks["slack_report"].detail == "on — posts to D123"
+    assert checks["slack_report: default"].ok
+    assert checks["slack_report: default"].text == (
+        "posts to D123; on: sending you reports and files; off: acting on what you type "
+        "to the app, reading Slack as you, sending messages as you; no owner on file yet "
+        "(it was connected before Keryx asked for a user token) — `keryx auth login slack` "
+        "adds one"
+    )
+
+
+def test_a_workspace_with_no_owner_on_file_is_said_in_one_line_and_never_fails(settings):
+    """An install from before user tokens goes on posting: nothing it does needs an
+    owner, so doctor says how to add one and passes."""
+    settings = settings.model_copy(update={"slack_bot_token": "xoxb-first-secret"})
+    settings.custom_tools_dir.mkdir(parents=True, exist_ok=True)
+    plugins.config_path(settings, "slack_report").write_text('channel_id = "D123"\n')
+    plugins.install(settings, "slack_report")
+
+    older = {check.name: check for check in doctor_module.plugin_checks(settings)}
+    plugins.write_config(settings, "slack_report", {"owner_id": "U0OWNER"})
+    with_owner = {check.name: check for check in doctor_module.plugin_checks(settings)}
+
+    assert older["slack_report: default"].ok and older["slack_report: default"].state == "ok"
+    assert older["slack_report: default"].detail.count("\n") == 0
+    assert "no owner on file" not in with_owner["slack_report: default"].detail
+    assert with_owner["slack_report: default"].detail == (
+        "posts to D123; on: sending you reports and files; off: acting on what you type "
+        "to the app, reading Slack as you, sending messages as you")
+
+
+def test_slack_workspaces_that_cannot_be_read_are_said_not_raised(settings, monkeypatch):
+    from keryx import doctor
+
+    def broken(settings, values):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr("keryx.plugins.slack.workspaces", broken)
+
+    [check] = doctor.slack_workspace_checks(settings, {})
+
+    assert not check.ok and check.text == "could not be read — no"
 
 
 def test_a_plugin_that_is_off_is_optional_and_says_how(healthy):
@@ -694,13 +897,14 @@ def test_a_plugin_that_is_on_and_refused_says_why(healthy):
 @pytest.mark.parametrize(
     ("name", "says"),
     [
-        ("send_to_slack", "SLACK_BOT_TOKEN is set but send_to_slack is off, so PIN-lockout "
+        ("slack_report", "SLACK_BOT_TOKEN is set but slack_report is off, so PIN-lockout "
                           "alerts are not going to Slack"),
         ("check_billing", "OPENAI_ADMIN_KEY is set but check_billing is off"),
-        ("check_email", "a Google sign-in is set but check_email is off"),
+        ("check_email", "an older Gmail-only sign-in is set but check_email is off"),
     ],
 )
 def test_a_secret_set_for_a_plugin_that_is_off_is_a_warning(healthy, name, says):
+    legacy_token_path(healthy).write_text("{}")
     plugins.remove(healthy, name)
 
     check = by_name(run_doctor_checks(healthy))[name]
@@ -710,24 +914,107 @@ def test_a_secret_set_for_a_plugin_that_is_off_is_a_warning(healthy, name, says)
     assert f"keryx plugins install {name}" in check.text
 
 
-def test_email_signed_in_without_the_claude_cli_is_refused_with_how(healthy, monkeypatch):
-    with_agent(monkeypatch, "claude", cli=None)
+def test_slack_that_was_never_connected_is_pointed_at_its_sign_in(healthy):
+    """`plugins install slack_report` has no token and nowhere to send; the sign-in gets both."""
+    bare = healthy.model_copy(update={"slack_bot_token": None})
+    for name in ("slack_report", "check_billing"):
+        plugins.remove(bare, name)
+        plugins.off_path(bare, name).unlink()
+
+    checks = by_name(run_doctor_checks(bare))
+
+    slack = checks["slack_report"]
+    assert (slack.state, slack.severity) == ("missing", "soft")
+    assert slack.text == "off (optional) — `keryx setup` → Plugins, or `keryx auth login slack`"
+    assert "`keryx plugins install check_billing`" in checks["check_billing"].hint
+
+
+def test_a_slack_voice_tool_that_is_off_is_pointed_at_the_one_command_that_turns_it_on(
+    healthy,
+):
+    """It named two commands, a login and then an install, whatever was ticked: with the
+    box ticked the login changes nothing (the tool was turned off by hand), and without
+    it the login, and ticking it there, is all it takes."""
+    for name in ("slack_read", "slack_message"):
+        plugins.remove(healthy, name)
+        plugins.off_path(healthy, name).unlink()
+
+    ticked = by_name(run_doctor_checks(healthy))
+    plugins.write_config(healthy, "slack_report", {"allow": ["requests"]})
+    unticked = by_name(run_doctor_checks(healthy))
+
+    assert ticked["slack_read"].text == (
+        "off (optional) — `keryx setup` → Plugins, or `keryx plugins install slack_read`")
+    assert ticked["slack_message"].text.endswith("`keryx plugins install slack_message`")
+    assert unticked["slack_read"].text == (
+        "off (optional) — `keryx setup` → Plugins, or `keryx auth login slack`, and tick "
+        "reading Slack as you")
+    assert unticked["slack_message"].text.endswith(
+        "`keryx auth login slack`, and tick sending messages as you")
+    said = unticked["slack_read"].text + unticked["slack_message"].text
+    assert "and then" not in said and "--access" not in said and "level" not in said
+
+
+def test_a_google_sign_in_does_not_nag_about_email_answers_being_off(healthy):
+    """The sign-in is the agents' as well: having it says nothing about wanting the plugin."""
+    plugins.remove(healthy, "check_email")
 
     check = by_name(run_doctor_checks(healthy))["check_email"]
+
+    assert check.state == "missing" and "off (optional)" in check.detail
+
+
+def test_a_calendar_plugin_reading_only_their_own_says_so(healthy):
+    plugins.write_config(healthy, "check_calendar", {"calendars": "primary", "max_events": 5})
+
+    check = by_name(run_doctor_checks(healthy))["check_calendar"]
+
+    assert check.detail == "on — reads your own calendar, up to 5 events an answer"
+
+
+def test_a_calendar_plugin_on_without_calendar_in_the_sign_in_says_which(healthy):
+    sign_in(healthy, ("gmail",))
+
+    checks = by_name(run_doctor_checks(healthy))
+
+    for name in ("check_calendar", "add_calendar_event"):
+        assert (checks[name].ok, checks[name].state, checks[name].severity) == (
+            False, "failed", "soft",
+        )
+        assert checks[name].text == (
+            "on, but it does not load — refused: Calendar is not part of your Google sign-in: "
+            "`keryx auth login google`"
+        )
+
+
+def test_a_google_sign_in_does_not_nag_about_calendar_answers_being_off(healthy):
+    plugins.remove(healthy, "check_calendar")
+
+    check = by_name(run_doctor_checks(healthy))["check_calendar"]
+
+    assert check.state == "missing" and "off (optional)" in check.detail
+
+
+@pytest.mark.parametrize("name", ["check_email", "find_document"])
+def test_signed_in_without_the_claude_cli_is_refused_with_how(healthy, monkeypatch, name):
+    with_agent(monkeypatch, "claude", cli=None)
+
+    check = by_name(run_doctor_checks(healthy))[name]
 
     assert (check.ok, check.severity) == (False, "soft")
     assert "uv sync --extra claude" in check.text
 
 
-def test_settings_a_plugin_replaced_point_at_the_one_command(healthy):
-    ConfigStore().config_path.parent.mkdir(parents=True, exist_ok=True)
-    ConfigStore().config_path.write_text('SLACK_MCP_SERVER = "chat"\n\n[CLUSTERS]\na = "b"\n')
+def test_documents_on_without_drive_in_the_sign_in_says_which(healthy):
+    sign_in(healthy, ("gmail", "calendar"))
 
-    check = by_name(run_doctor_checks(healthy))["retired settings"]
+    check = by_name(run_doctor_checks(healthy))["find_document"]
 
-    assert (check.ok, check.severity, check.section) == (False, "soft", "plugins")
-    assert "CLUSTERS, SLACK_MCP_SERVER" in check.text
-    assert "keryx plugins install --from-settings" in check.text
+    assert (check.ok, check.state) == (False, "failed")
+    assert check.text == (
+        "on, but it does not load — refused: Drive is not part of your Google sign-in: "
+        "`keryx auth login google`"
+    )
 
 
 # --- formatting ------------------------------------------------------------
@@ -750,7 +1037,6 @@ def test_a_formatted_check_carries_its_name_and_detail():
 
 
 def test_a_loose_secret_file_is_named_and_fix_tightens_only_modes(healthy):
-    from keryx.config.store import ConfigStore
     from keryx.doctor import fix_permissions
 
     store = ConfigStore()
@@ -764,13 +1050,16 @@ def test_a_loose_secret_file_is_named_and_fix_tightens_only_modes(healthy):
     assert (check.ok, check.severity) == (False, "soft")
     assert str(store.secrets_path) in check.text and "0644" in check.text
     # After the checks: loading the email plugin tightens its token by itself.
-    token_path(healthy).chmod(0o640)
+    google.token_path(healthy).chmod(0o640)
+    exported = google.mcp_credential_path(healthy, "sam@example.com")
+    exported.chmod(0o644)
 
     changed = fix_permissions(healthy, store)
 
-    assert len(changed) == 2
+    assert len(changed) == 3
     assert store.secrets_path.stat().st_mode & 0o777 == 0o600
-    assert token_path(healthy).stat().st_mode & 0o777 == 0o600
+    assert google.token_path(healthy).stat().st_mode & 0o777 == 0o600
+    assert exported.stat().st_mode & 0o777 == 0o600
     assert store.secrets_path.read_text() == before
     assert by_name(run_doctor_checks(healthy, store=store))[
         "secret files private"
@@ -778,7 +1067,6 @@ def test_a_loose_secret_file_is_named_and_fix_tightens_only_modes(healthy):
 
 
 def test_a_config_inside_a_git_work_tree_warns(healthy, tmp_path, monkeypatch):
-    from keryx.config.store import ConfigStore
 
     (tmp_path / "repo" / ".git").mkdir(parents=True)
     store = ConfigStore(tmp_path / "repo" / "keryx-home")
@@ -791,7 +1079,6 @@ def test_a_config_inside_a_git_work_tree_warns(healthy, tmp_path, monkeypatch):
 
 def test_a_relative_config_path_that_steps_out_of_a_work_tree_does_not_warn(healthy):
     """`fresh/../jh` is not inside `fresh`, even before it exists."""
-    from keryx.config.store import ConfigStore
 
     (Path("fresh") / ".git").mkdir(parents=True)
     store = ConfigStore(Path("fresh/../jh"))
@@ -801,7 +1088,6 @@ def test_a_relative_config_path_that_steps_out_of_a_work_tree_does_not_warn(heal
 
 def test_a_secret_written_into_config_toml_by_hand_warns(healthy):
     from keryx.config.files import dump_toml, write_private
-    from keryx.config.store import ConfigStore
 
     store = ConfigStore()
     write_private(store.config_path, dump_toml({"TWILIO_AUTH_TOKEN": "tok"}))
@@ -814,7 +1100,6 @@ def test_a_secret_written_into_config_toml_by_hand_warns(healthy):
 
 def test_a_protected_key_unlocked_by_hand_is_reported(healthy):
     from keryx.config.files import dump_toml, write_private
-    from keryx.config.store import ConfigStore
 
     store = ConfigStore()
     write_private(store.config_path, dump_toml({"service_writable": {"PORT": True}}))
@@ -825,6 +1110,7 @@ def test_a_protected_key_unlocked_by_hand_is_reported(healthy):
 
     assert (check.ok, check.severity) == (False, "soft")
     assert "PORT" in check.text
+
 
 # --- the Twilio webhook -----------------------------------------------------------
 
@@ -950,7 +1236,7 @@ def test_a_check_named_by_a_setting_takes_that_settings_title(healthy):
 
 def test_an_older_key_names_the_same_setting():
     assert check_title("KERYX_PIN") == "Phone PIN"
-    assert check_title("FAKE_AGENTS") == "Demo mode"
+    assert check_title("SUBAGENT_MODEL") == check_title("CLAUDE_MODEL")
 
 
 @pytest.mark.parametrize(
@@ -971,7 +1257,6 @@ def test_any_other_check_is_its_name_in_sentence_case(name, title):
 def test_a_plugin_check_takes_the_plugins_title():
     for name, plugin in plugins.PLUGINS.items():
         assert check_title(name) == plugin.title
-    assert check_title("send_to_slack") == "Slack"
 
 
 @pytest.mark.parametrize(
@@ -1214,7 +1499,7 @@ def _plugin_refused(healthy):
 
 
 def _email_signed_out(healthy):
-    token_path(healthy).unlink()
+    sign_out(healthy)
     return run_doctor_checks(healthy)
 
 
@@ -1233,11 +1518,6 @@ def _projects_root_gone(healthy):
     healthy.projects_root.rmdir()
     return run_doctor_checks(healthy)
 
-
-def _google_signed_out(healthy):
-    for path in (healthy.data_dir / "google").iterdir():
-        path.unlink()
-    return run_doctor_checks(healthy.model_copy(update={"google_workspace_mcp": True}))
 
 def _secret_in_config(healthy):
     from keryx.config.files import dump_toml, write_private
@@ -1276,13 +1556,11 @@ FIXED = [
     (_with(owner_name=None), "owner name", "setting:OWNER_NAME"),
     (_with(service_manager="none"), "background process", "setting:SERVICE_MANAGER"),
     (_secret_in_config, "config.toml", "secret:TWILIO_AUTH_TOKEN"),
-    (_google_signed_out, "Google for agents", "signin:google"),
-    (_with(google_workspace_mcp=True, google_oauth_client_id=None,
-           google_oauth_client_secret=None), "Google for agents", "integration:google"),
+    (_email_signed_out, "Google", "signin:google"),
     (_projects_root_gone, "projects root", "setting:PROJECTS_ROOT"),
     (_plugin_refused, "cluster_stats", "plugin:cluster_stats"),
     (_email_signed_out, "check_email", "signin:google"),
-    (_slack_unconnected, "send_to_slack", "integration:slack"),
+    (_slack_unconnected, "slack_report", "integration:slack"),
     (_with(issue_reporting=True, keryx_checkout=Path("/nowhere")), "issue reports",
      "setting:KERYX_CHECKOUT"),
     (_with(voice_mode_explicit="here", voice_llm="here"), "voice", "voice:llm"),
@@ -1325,17 +1603,17 @@ def test_a_service_not_installed_is_installed_from_the_app(healthy, monkeypatch)
 
     check = by_name(run_doctor_checks(healthy))["background process"]
 
-    assert check.fix == "service:install" and "install-" in check.hint
+    assert check.fix == "service:install" and "service install" in check.hint
 
 
 def test_a_plugin_that_is_off_or_half_set_up_is_turned_on_from_the_app(healthy):
     plugins.remove(healthy, "cluster_stats")
-    plugins.remove(healthy, "send_to_slack")
+    plugins.remove(healthy, "slack_report")
 
     checks = by_name(run_doctor_checks(healthy))
 
     assert checks["cluster_stats"].fix == "plugin:cluster_stats"
-    assert checks["send_to_slack"].fix == "plugin:send_to_slack"
+    assert checks["slack_report"].fix == "plugin:slack_report"
 
 
 def test_issue_reports_without_gh_have_nothing_the_app_can_do(healthy, monkeypatch):
@@ -1431,7 +1709,7 @@ def test_a_config_toml_that_does_not_parse_is_mended_by_hand(healthy):
 
     assert checks["config.toml"].state == "failed" and checks["config.toml"].fix is None
     assert "fix it by hand" in checks["config.toml"].hint
-    assert checks["protected settings"].ok and checks["retired settings"].ok
+    assert checks["protected settings"].ok
 
 
 def test_a_malformed_pin_in_the_environment_is_the_terminals_to_mend(healthy):
@@ -1440,12 +1718,11 @@ def test_a_malformed_pin_in_the_environment_is_the_terminals_to_mend(healthy):
     assert (check.ok, check.fix) == (False, None) and "6-8 digits" in check.detail
 
 
-def test_google_signed_in_says_so_and_where_in_the_hint(healthy):
-    check = by_name(run_doctor_checks(
-        healthy.model_copy(update={"google_workspace_mcp": True})))["Google for agents"]
+def test_google_signed_in_says_so_with_nothing_left_to_do(healthy):
+    check = by_name(run_doctor_checks(healthy))["Google"]
 
-    assert (check.ok, check.detail) == (True, "signed in")
-    assert check.hint == str(healthy.data_dir / "google" / "sam@example.com.json")
+    assert check.ok and check.hint is None and check.fix is None
+    assert check.detail.startswith("signed in as sam@example.com; connected: Gmail")
 
 
 def test_the_terminal_still_reads_the_command_after_the_detail(healthy):

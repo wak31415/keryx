@@ -4,7 +4,6 @@ wording helpers."""
 
 import json
 import logging
-import logging.handlers
 import sys
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -27,11 +26,10 @@ from keryx.config.settings import ConfigFileError, tolerate_broken_files
 from keryx.config.store import FROM_ENV, ConfigError, ConfigStore
 from keryx.doctor import Check, EndpointReach, run_doctor_checks
 from keryx.localmodels import server
+from keryx.logging_util import configure_logging
 from keryx.notify.twilio_out import TwilioAdmin
 from keryx.restart.store import RECORD_NAME, RestartStore
-from keryx.setup.sections import repo_root
 
-LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 #: How much of a task description fits in the `tasks list` table.
 MAX_DESCRIPTION_CHARS = 60
 
@@ -84,7 +82,7 @@ def _configure(**overrides: object) -> Settings:
     if overrides:
         settings = settings.model_copy(update=overrides)
     settings.ensure_dirs()
-    logging.basicConfig(level=settings.log_level.upper(), format=LOG_FORMAT)
+    configure_logging(settings.log_level.upper())
     return settings
 
 
@@ -171,7 +169,7 @@ def _configure_readonly(
     level = logging.getLevelNamesMapping().get(settings.log_level.upper(), logging.INFO)
     if quiet and level != logging.DEBUG:
         level = max(level, logging.WARNING)
-    logging.basicConfig(level=level, format=LOG_FORMAT)
+    configure_logging(level)
     return settings
 
 
@@ -224,10 +222,9 @@ def _install_units(
     _owner_only(verb)
     settings = _configure_readonly()
     outcome = units.install(settings=settings, llm=llm_unit, voice=voice_unit,
-                            voice_llm=voice_llm_unit, uninstall=uninstall, root=repo_root(),
-                            run=units.run_captured)
+                            voice_llm=voice_llm_unit, uninstall=uninstall, run=units.run_captured)
     if outcome.code != 0:
-        if as_json and outcome.detail is not None:  # units another KERYX_HOME rendered
+        if as_json and outcome.detail is not None:
             typer.echo(json.dumps({"ok": False, "message": outcome.message,
                                    "detail": outcome.detail}, indent=2))
         else:
@@ -238,7 +235,7 @@ def _install_units(
     if as_json:
         typer.echo(json.dumps({"ok": True, "message": outcome.message}, indent=2))
     else:
-        typer.echo(outcome.message)
+        typer.echo(outcome.detail or outcome.message)
 
 
 def _twilio_admin(settings: Settings) -> TwilioAdmin | None:

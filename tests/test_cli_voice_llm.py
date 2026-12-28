@@ -53,7 +53,7 @@ class Machine:
         return self.codes.get(tail, 0)
 
     def flags(self) -> list[list[str]]:
-        return [argv[1:] for argv in self.scripts if argv[0].endswith(".sh")]
+        return [argv[3:] for argv in self.scripts if argv[:3] == voice.INSTALLER]
 
 
 def on_disk(settings: Settings, entry) -> None:
@@ -66,10 +66,6 @@ def on_disk(settings: Settings, entry) -> None:
 @pytest.fixture
 def machine(monkeypatch, tmp_path, every_agent_installed):
     found = Machine()
-    scripts = tmp_path / "checkout" / "scripts"  # `keryx.cli.repo_root`, the suite's own
-    scripts.mkdir(parents=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (scripts / name).write_text("#!/bin/sh\n")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-owner")
     monkeypatch.setattr(voice, "PLATFORM", "darwin")
     monkeypatch.setattr(voice, "run_detached", found.run)

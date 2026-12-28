@@ -9,7 +9,6 @@ import signal
 from pathlib import Path
 
 import pytest
-from cli_patch import patch_cli
 from typer.testing import CliRunner
 from wording import for_the_app
 
@@ -34,12 +33,6 @@ def told(event: dict) -> str:
 
 def events_of(result) -> list[dict]:
     return [json.loads(line) for line in result.stdout.splitlines()]
-
-
-def checkout(root) -> None:
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (root / "scripts" / name).write_text("#!/bin/sh\n")
 
 
 class Machine:
@@ -67,7 +60,6 @@ class Machine:
 @pytest.fixture
 def machine(monkeypatch, tmp_path):
     found = Machine()
-    checkout(tmp_path / "checkout")
     monkeypatch.setattr(voice, "PLATFORM", "darwin")
     monkeypatch.setattr(runtimes, "llama_server", lambda cache, **_: found.llama)
     monkeypatch.setattr(runtimes, "ollama", lambda: found.ollama)
@@ -92,10 +84,6 @@ def chosen() -> Settings:
     with path.open("wb") as out:
         out.truncate(CODER.size)
     return settings
-
-
-def installer(tmp_path) -> str:
-    return str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
 
 
 # --- keryx service -------------------------------------------------------------------------
@@ -149,7 +137,7 @@ def test_installs_run_the_checkouts_installer(machine, tmp_path, argv, flags, sa
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {"ok": True, "message": said}
-    assert machine.scripts == [[installer(tmp_path), *flags]]
+    assert machine.scripts == [[*voice.INSTALLER, *flags]]
 
     words = runner.invoke(app, argv)
     assert words.exit_code == 0 and said in words.stdout
@@ -163,15 +151,6 @@ def test_a_failed_install_exits_1_with_the_scripts_last_error_line(machine):
     assert result.exit_code == 1
     assert result.stdout == ""
     assert "PUBLIC_HOST is not set: run keryx setup" in result.stderr
-
-
-def test_no_checkout_is_exit_2(machine, monkeypatch, tmp_path):
-    patch_cli(monkeypatch, "repo_root", lambda: tmp_path / "not-a-checkout")
-
-    result = runner.invoke(app, ["service", "install", "--json"])
-
-    assert result.exit_code == 2 and result.stdout == ""
-    assert "from a clone of Keryx" in result.stderr and machine.scripts == []
 
 
 @pytest.mark.parametrize(("flags", "named"), [
@@ -414,7 +393,7 @@ def test_start_streams_its_steps_and_ends_with_the_served_model(machine, tmp_pat
     assert [e["step"] for e in events if e["event"] == "step"] == [
         "runtime", "unit", "start", "check"]
     assert events[-1] == {"event": "done", "url": URL, "served_model": CODER.key}
-    assert machine.scripts == [[installer(tmp_path), "--llm"]]
+    assert machine.scripts == [[*voice.INSTALLER, "--llm"]]
 
 
 def test_start_installs_llama_cpp_when_it_is_missing_and_tells_the_download(
@@ -530,11 +509,6 @@ def _not_downloaded(monkeypatch, machine, tmp_path):
     ConfigStore().set({"AGENT_SERVER_MODEL": CODER.key})
 
 
-def _no_checkout(monkeypatch, machine, tmp_path):
-    chosen()
-    patch_cli(monkeypatch, "repo_root", lambda: tmp_path / "not-a-checkout")
-
-
 def _never_up(monkeypatch, machine, tmp_path):
     chosen()
     machine.wait_problem = "could not reach 127.0.0.1 (ConnectError)"
@@ -577,10 +551,9 @@ def _unexpected(monkeypatch, machine, tmp_path):
     [(_done, "done", 0, None),
      (_not_chosen, "error", 2, "Choose and download a model first."),
      (_not_downloaded, "error", 2, "Choose and download a model first."),
-     (_no_checkout, "error", 2, "from a clone of Keryx"),
      (_never_up, "error", 1, "did not come up"),
      (_another_model, "error", 1, "serves someone-elses"),
-     (_unit_failed, "error", 1, "--llm exited with 4"),
+     (_unit_failed, "error", 1, "installer exited with 4"),
      (_service, "error", 1, "only the owner may"),
      (_cancelled, "cancelled", 130, None),
      (_unexpected, "error", 1, "the installer is not executable")],
@@ -616,8 +589,8 @@ def test_a_server_that_never_comes_up_leaves_no_unit_behind(machine, tmp_path):
     result = runner.invoke(app, ["models", "start", "--json"])
 
     assert result.exit_code == 1
-    assert machine.scripts == [[installer(tmp_path), "--llm"],
-                               [installer(tmp_path), "--llm", "--uninstall"]]
+    assert machine.scripts == [[*voice.INSTALLER, "--llm"],
+                               [*voice.INSTALLER, "--llm", "--uninstall"]]
     assert "its service was removed" in events_of(result)[-1]["message"]
     assert "keryx-llm.err.log" in events_of(result)[-1]["detail"]
 

@@ -32,7 +32,6 @@ from keryx.localmodels import (
     voice,
     voice_llm,
 )
-from keryx.setup.sections import repo_root
 
 
 def _key(entry: catalog.ModelEntry | None) -> str | None:
@@ -241,9 +240,9 @@ def _models_start(settings: Settings, runtime: str, report: server.StartReport, 
                          detail="--voice-llm takes no --runtime ollama: an Ollama of yours "
                                 "is `keryx voice llm remote http://127.0.0.1:11434 --model M`")
             return voice.REFUSED
-        return voice_llm.start(settings, server.machine(), report, root=repo_root())
+        return voice_llm.start(settings, server.machine(), report)
     return server.start(settings, server.machine(), report, runtime=runtime,
-                        save=_saver(ConfigStore(), settings, report), root=repo_root())
+                        save=_saver(ConfigStore(), settings, report))
 
 
 @models_app.command("stop")

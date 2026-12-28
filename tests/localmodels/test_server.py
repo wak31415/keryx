@@ -12,6 +12,7 @@ from keryx.endpoints import Endpoint
 from keryx.localmodels import server, voice
 from keryx.localmodels.catalog import by_key
 from keryx.localmodels.hardware import Hardware
+from keryx.localmodels.voice import INSTALLER
 
 MACHINE = Hardware("metal", "Apple silicon", 0.0, 36.0)
 ENTRY = by_key("gpt-oss-20b")
@@ -65,13 +66,6 @@ class Recorder:
             return problem
 
         return wait_for
-
-
-def checkout(root: Path) -> Path:
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (root / "scripts" / name).write_text("#!/bin/sh\n")
-    return root
 
 
 # --- llama.cpp -----------------------------------------------------------------------------
@@ -128,47 +122,47 @@ def test_a_release_download_that_fails_is_a_sentence(tmp_path):
 
 
 def test_the_unit_is_installed_and_the_server_waited_for(tmp_path):
-    log, root = Recorder(), checkout(tmp_path / "checkout")
+    log = Recorder()
     settings = Settings(agent_server_port=8091)
 
     ok = server.serve_here(settings, log, run_script=log.script(0), wait_for_server=log.wait(),
-                           root=root, platform="darwin")
+                           platform="darwin")
 
     assert ok is True
     assert log.lines == [
         ("step", "unit", "Installing the model server's service"),
-        ("script", [str(root / "scripts" / "install-launchd.sh"), "--llm"]),
+        ("script", [*INSTALLER, "--llm"]),
         ("step", "start", "Loading the model into llama.cpp at http://127.0.0.1:8091/v1"),
         ("wait", "models", "http://127.0.0.1:8091/v1", server.LLM_START_S),
     ]
 
 
 def test_a_unit_that_will_not_install_is_said_and_not_waited_for(tmp_path):
-    log, root = Recorder(), checkout(tmp_path / "checkout")
+    log = Recorder()
 
     ok = server.serve_here(Settings(), log, run_script=log.script(3), wait_for_server=log.wait(),
-                           root=root, platform="linux")
+                           platform="linux")
 
     assert ok is False
     assert log.of("error") == [("The model server's service could not be installed.",
-                                "install-systemd.sh --llm exited with 3", None)]
+                                "Keryx's installer exited with 3", None)]
     assert not log.of("wait")
     # Its installer writes the unit before loading it: what it left is removed, and said.
-    script = str(root / "scripts" / "install-systemd.sh")
-    assert log.of("script")[-1] == ([script, "--llm", "--uninstall"],)
+    script = INSTALLER
+    assert log.of("script")[-1] == ([*script, "--llm", "--uninstall"],)
     left = ("The model server's service is still installed: it could not be removed, and "
             "may start again at the next login.")
     assert log.of("warn") == [(left,)]
-    assert log.details == [(left, "its service could not be removed: install-systemd.sh "
-                                  "--llm --uninstall exited with 3")]
+    assert log.details == [
+        (left, "its service could not be removed: Keryx's installer exited with 3")]
     assert log.kinds().index("warn") < log.kinds().index("error")
 
 
 @pytest.mark.parametrize("removal", [0, 4, OSError("gone")])
 def test_a_cancel_while_the_unit_installs_removes_it(tmp_path, removal):
     """…whatever the removal then says: the Cancel goes on."""
-    log, root = Recorder(), checkout(tmp_path / "checkout")
-    script = str(root / "scripts" / "install-launchd.sh")
+    log = Recorder()
+    script = INSTALLER
 
     def run(argv) -> int:
         log.lines.append(("script", list(argv)))
@@ -180,10 +174,10 @@ def test_a_cancel_while_the_unit_installs_removes_it(tmp_path, removal):
 
     with pytest.raises(KeyboardInterrupt):
         server.serve_here(Settings(), log, run_script=run, wait_for_server=log.wait(),
-                          root=root, platform="darwin")
+                          platform="darwin")
 
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--llm"], [script, "--llm", "--uninstall"]]
+        [*script, "--llm"], [*script, "--llm", "--uninstall"]]
     assert not log.of("error") and not log.of("wait")
 
 
@@ -203,15 +197,15 @@ class CancelledAt(Recorder):
 
 
 def test_a_cancel_as_the_start_is_told_still_removes_the_unit(tmp_path):
-    log, root = CancelledAt("start"), checkout(tmp_path / "checkout")
-    script = str(root / "scripts" / "install-launchd.sh")
+    log = CancelledAt("start")
+    script = INSTALLER
 
     with pytest.raises(KeyboardInterrupt):
         server.serve_here(Settings(), log, run_script=log.script(0), wait_for_server=log.wait(),
-                          root=root, platform="darwin")
+                          platform="darwin")
 
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--llm"], [script, "--llm", "--uninstall"]]
+        [*script, "--llm"], [*script, "--llm", "--uninstall"]]
     assert not log.of("wait")
 
 
@@ -223,29 +217,28 @@ def test_a_cancel_as_the_check_is_told_still_removes_the_unit(chosen, tmp_path):
     with pytest.raises(KeyboardInterrupt):
         start(chosen, machine, log, tmp_path)
 
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    script = INSTALLER
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--llm"], [script, "--llm", "--uninstall"]]
+        [*script, "--llm"], [*script, "--llm", "--uninstall"]]
 
 
-def test_no_installer_here_is_said(tmp_path):
+def test_a_machine_with_no_service_manager_is_said(tmp_path):
     log = Recorder()
 
     ok = server.serve_here(Settings(), log, run_script=log.script(), wait_for_server=log.wait(),
-                           root=tmp_path, platform="darwin")
+                           platform="win32")
 
-    assert ok is False and log.of("error")[0][0] == voice.NO_CHECKOUT
-    assert "is not here" in log.of("error")[0][1]
+    assert ok is False and "launchd or systemd" in log.of("error")[0][0]
     assert not log.of("script")
 
 
 def test_a_server_that_does_not_come_up_points_at_its_log(tmp_path):
-    log, root = Recorder(), checkout(tmp_path / "checkout")
+    log = Recorder()
     settings = Settings()
 
     ok = server.serve_here(settings, log, run_script=log.script(),
                            wait_for_server=log.wait("could not reach 127.0.0.1 (ConnectError)"),
-                           root=root, platform="darwin")
+                           platform="darwin")
 
     assert ok is False
     [(message, detail, where)] = log.of("error")
@@ -365,8 +358,7 @@ def start(settings, machine, log, tmp_path, *, platform="darwin", runtime="llama
         saved.update(values)
         return True
 
-    return server.start(settings, machine, log, runtime=runtime, save=save,
-                        root=checkout(tmp_path / "checkout"), platform=platform)
+    return server.start(settings, machine, log, runtime=runtime, save=save, platform=platform)
 
 
 def endings(log: Run) -> list[tuple]:
@@ -396,15 +388,6 @@ def test_no_model_chosen_or_downloaded_is_refused_before_anything(model, tmp_pat
     [(kind, message, detail, where)] = log.lines
     assert (kind, message, where) == ("error", server.NOT_READY, None)
     assert detail  # which: not chosen, not downloaded, or no file there
-
-
-def test_no_installer_is_refused_before_anything(chosen, tmp_path):
-    log = Run()
-
-    code = server.start(chosen, Machine(log), log, save=lambda values: True, root=tmp_path,
-                        platform="darwin")
-
-    assert code == 2 and log.kinds() == ["error"]
 
 
 def test_llama_cpp_missing_is_downloaded_with_its_progress(chosen, tmp_path):
@@ -459,9 +442,9 @@ def test_a_server_that_does_not_come_up_removes_its_unit_first(chosen, tmp_path)
     code = start(chosen, Machine(log, wait="could not reach 127.0.0.1"), log, tmp_path)
 
     assert code == 1
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    script = INSTALLER
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--llm"], [script, "--llm", "--uninstall"]]
+        [*script, "--llm"], [*script, "--llm", "--uninstall"]]
     assert log.kinds()[-1] == "error" and log.kinds()[-2] == "script"
     [(_, message, detail, where)] = endings(log)
     assert message == "The model server did not come up, so its service was removed."
@@ -495,7 +478,7 @@ def test_a_unit_that_cannot_be_removed_says_so(chosen, tmp_path):
 
     assert start(chosen, machine, log, tmp_path) == 1
     assert endings(log)[0][1].endswith("and its service could not be removed.")
-    assert "could not be removed: install-launchd.sh --llm --uninstall exited with 4" in \
+    assert "could not be removed: Keryx's installer exited with 4" in \
         endings(log)[0][2]
 
 
@@ -562,11 +545,10 @@ def test_the_machine_asks_through_each_module_when_asked(monkeypatch, tmp_path):
     assert fetched and fetched[0].keywords["progress"] is not None
 
 
-def test_a_unit_with_no_installer_left_cannot_be_removed(tmp_path):
-    said = server.remove_unit(lambda argv: pytest.fail("nothing to run"), root=tmp_path,
-                              platform="darwin")
+def test_a_unit_on_a_machine_with_no_service_manager_cannot_be_removed():
+    said = server.remove_unit(lambda argv: pytest.fail("nothing to run"), platform="win32")
 
-    assert said.startswith("its service could not be removed: scripts/install-launchd.sh")
+    assert said.startswith("its service could not be removed: Keryx runs its servers under")
 
 
 def test_the_terminal_hears_the_steps_and_the_ending_but_no_progress_bar():
@@ -591,9 +573,9 @@ def test_a_cancel_while_the_server_loads_or_is_checked_removes_its_unit(chosen, 
     with pytest.raises(KeyboardInterrupt):
         start(chosen, machine, log, tmp_path)
 
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    script = INSTALLER
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--llm"], [script, "--llm", "--uninstall"]]
+        [*script, "--llm"], [*script, "--llm", "--uninstall"]]
     assert not endings(log)  # the cancel is the caller's to tell
 
 
@@ -620,28 +602,27 @@ def test_ollama_over_an_installed_llama_server_removes_its_unit(tmp_path):
                  runtime="ollama", saved=saved)
 
     assert code == 0 and saved == server.ollama_values(ENTRY)
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    script = INSTALLER
     assert log.of("script") == [(["ollama", "pull", ENTRY.ollama],),
-                                ([script, "--llm", "--uninstall"],)]
+                                ([*script, "--llm", "--uninstall"],)]
     assert log.kinds()[-1] == "done"
 
 
 def test_ollama_whose_old_unit_will_not_go_says_so_and_still_ends_done(tmp_path):
     log = Run()
     machine = Machine(log, ollama="/o", listed=[ENTRY.ollama], unit=True,
-                      codes={"install-launchd.sh": 3})
+                      codes={Path(INSTALLER[0]).name: 3})
 
     assert start(Settings(agent_server_model=ENTRY.key), machine, log, tmp_path,
                  runtime="ollama", saved={}) == 0
     assert any("could not be removed" in line[0] for line in log.of("warn"))
-    assert any("install-launchd.sh" in detail for _, detail in log.details)
+    assert any("installer exited with 3" in detail for _, detail in log.details)
 
 
 def test_retire_llama_runs_only_when_there_is_a_unit(tmp_path):
-    root = checkout(tmp_path / "checkout")
     assert server.retire_llama(lambda argv: pytest.fail("no unit"), installed=False,
-                               root=root, platform="darwin") is None
-    assert server.retire_llama(lambda argv: 0, installed=True, root=root,
+                               platform="darwin") is None
+    assert server.retire_llama(lambda argv: 0, installed=True,
                                platform="darwin") == server.REMOVED
 
 
@@ -717,9 +698,9 @@ def test_a_new_model_that_does_not_come_up_puts_the_old_one_back(chosen, tmp_pat
     code = start(chosen, _switching(log, waits=["no answer", None]), log, tmp_path, saved=saved)
 
     assert code == 1
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
+    script = INSTALLER
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--llm"], [script, "--llm", "--uninstall"], [script, "--llm"]]
+        [*script, "--llm"], [*script, "--llm", "--uninstall"], [*script, "--llm"]]
     assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}
     [(_, message, detail, _where)] = endings(log)
     assert message.endswith(f"The model it had, {ENTRY.title}, is running again.")
@@ -746,8 +727,8 @@ def test_a_cancel_over_a_working_model_puts_it_back_and_stays_a_cancel(chosen, t
     with pytest.raises(KeyboardInterrupt):
         start(chosen, _switching(log, waits=[KeyboardInterrupt()]), log, tmp_path, saved=saved)
 
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
-    assert log.of("script")[-1] == ([script, "--llm"],)
+    script = INSTALLER
+    assert log.of("script")[-1] == ([*script, "--llm"],)
     assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}
     assert not endings(log)
 
@@ -761,6 +742,6 @@ def test_a_cancel_while_the_old_model_loads_again_leaves_its_unit(chosen, tmp_pa
         start(chosen, _switching(log, waits=["no answer", KeyboardInterrupt()]), log, tmp_path,
               saved=saved)
 
-    script = str(tmp_path / "checkout" / "scripts" / "install-launchd.sh")
-    assert log.of("script")[-1] == ([script, "--llm"],)
+    script = INSTALLER
+    assert log.of("script")[-1] == ([*script, "--llm"],)
     assert saved == {"AGENT_SERVER_MODEL": ENTRY.key, "LOCAL_AGENT_MODEL": ENTRY.key}

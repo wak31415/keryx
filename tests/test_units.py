@@ -9,16 +9,9 @@ import pytest
 
 from keryx import units
 from keryx.config import Settings
+from keryx.localmodels.voice import INSTALLER
 from keryx.restart import service
 from keryx.restart.service import ServiceTarget
-
-
-def checkout(root):
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (root / "scripts" / name).write_text("#!/bin/sh\n")
-    return root
-
 
 # --- what is installed, and running ------------------------------------------------------
 
@@ -101,28 +94,27 @@ class Script:
     (False, True, True, ["--voice", "--uninstall"], "removed dev.keryx.voice"),
     (True, True, False, ["--llm", "--voice"], "installed dev.keryx.llm, dev.keryx.voice"),
 ])
-def test_the_installer_is_run_with_its_flags(tmp_path, llm, voice, uninstall, flags, said):
-    root, script = checkout(tmp_path / "checkout"), Script(out="loaded\n")
+def test_the_installer_is_run_with_its_flags(llm, voice, uninstall, flags, said):
+    script = Script(out="loaded\n")
 
-    outcome = units.install(llm=llm, voice=voice, uninstall=uninstall, root=root,
+    outcome = units.install(llm=llm, voice=voice, uninstall=uninstall,
                             platform="darwin", run=script)
 
-    assert outcome == units.Outcome(0, said)
-    assert script.ran == [[str(root / "scripts" / "install-launchd.sh"), *flags]]
+    assert outcome == units.Outcome(0, said, "loaded")
+    assert script.ran == [[*INSTALLER, *flags]]
 
 
-@pytest.mark.parametrize(("platform", "script", "said"), [
-    ("darwin", "install-launchd.sh", "removed dev.keryx.voice-llm"),
-    ("linux", "install-systemd.sh", "removed keryx-voice-llm.service"),
+@pytest.mark.parametrize(("platform", "said"), [
+    ("darwin", "removed dev.keryx.voice-llm"), ("linux", "removed keryx-voice-llm.service"),
 ])
-def test_the_voice_llms_unit_is_removed_through_the_installer(tmp_path, platform, script, said):
-    root, run = checkout(tmp_path / "checkout"), Script()
+def test_the_voice_llms_unit_is_removed_through_the_installer(platform, said):
+    run = Script()
 
-    outcome = units.install(voice_llm=True, uninstall=True, root=root, platform=platform,
+    outcome = units.install(voice_llm=True, uninstall=True, platform=platform,
                             run=run)
 
     assert outcome == units.Outcome(0, said)
-    assert run.ran == [[str(root / "scripts" / script), "--voice-llm", "--uninstall"]]
+    assert run.ran == [[*INSTALLER, "--voice-llm", "--uninstall"]]
 
 
 def test_the_units_table_is_the_one_list_of_units():
@@ -139,26 +131,22 @@ def test_the_units_table_is_the_one_list_of_units():
     assert units.FLAGS == {"--llm": "llm", "--voice": "voice", "--voice-llm": "voice_llm"}
 
 
-def test_a_failed_install_says_the_scripts_last_error_line(tmp_path):
-    root = checkout(tmp_path / "checkout")
+def test_a_failed_install_says_the_installers_last_error_line():
     failing = Script(code=1, err="warning: x\nPUBLIC_HOST is not set: keryx setup\n\n")
 
-    outcome = units.install(root=root, platform="linux", run=failing)
+    outcome = units.install(platform="linux", run=failing)
 
-    assert outcome == units.Outcome(1, "PUBLIC_HOST is not set: keryx setup")
-    silent = units.install(llm=True, uninstall=True, root=root, platform="linux",
+    assert outcome == units.Outcome(1, "PUBLIC_HOST is not set: keryx setup", "warning: x")
+    silent = units.install(llm=True, uninstall=True, platform="linux",
                            run=Script(code=5))
-    assert silent == units.Outcome(1, "install-systemd.sh --llm --uninstall exited with 5")
+    assert silent == units.Outcome(1, "Keryx's installer exited with 5")
 
 
-def test_no_checkout_or_no_service_manager_is_a_refusal(tmp_path):
+def test_an_install_with_no_service_manager_is_a_refusal():
     script = Script()
 
-    gone = units.install(root=tmp_path, platform="darwin", run=script)
-    windows = units.install(root=checkout(tmp_path / "c"), platform="win32", run=script)
+    windows = units.install(platform="win32", run=script)
 
-    assert gone.code == 2 and "is not here" in gone.message
-    assert "from a clone of Keryx" in gone.message
     assert windows.code == 2 and "neither" in windows.message
     assert script.ran == []
 
@@ -200,8 +188,8 @@ def test_an_installer_that_hangs_is_stopped_with_everything_it_started(tmp_path,
         pytest.fail("the installer's own child outlived it")
 
 
-def test_a_renamed_agent_unit_is_the_one_named(tmp_path):
-    outcome = units.install(settings=Settings(service_unit="mine"), root=checkout(tmp_path / "c"),
+def test_a_renamed_agent_unit_is_the_one_named():
+    outcome = units.install(settings=Settings(service_unit="mine"),
                             platform="darwin", run=Script())
 
     assert outcome.message == "installed mine, dev.keryx.tunnel"
@@ -215,10 +203,9 @@ def test_an_installer_that_hangs_is_stopped_and_said(tmp_path, monkeypatch):
 
     code, _out, err = units.run_captured([str(script)])
 
-    assert code != 0 and err == "s.sh did not finish within 0.2 s"
-    outcome = units.install(root=checkout(tmp_path / "c"), platform="darwin",
-                            run=lambda argv: (code, "", err))
-    assert outcome == units.Outcome(1, "s.sh did not finish within 0.2 s")
+    assert code != 0 and err == "Keryx's installer did not finish within 0.2 s"
+    outcome = units.install(platform="darwin", run=lambda argv: (code, "", err))
+    assert outcome == units.Outcome(1, "Keryx's installer did not finish within 0.2 s")
 
 
 # --- stopping and starting them ----------------------------------------------------------
@@ -682,15 +669,15 @@ def test_only_the_units_a_command_drives_are_judged():
     ({"voice_llm": True, "uninstall": True}, "dev.keryx.voice-llm"),
 ])
 def test_an_install_or_removal_of_units_another_home_rendered_runs_no_installer(
-    tmp_path, kwargs, unit
+    kwargs, unit
 ):
-    root, script = checkout(tmp_path / "checkout"), Script()
+    script = Script()
     if unit == "dev.keryx.tunnel":
         rendered(unit, None)  # alone: the default home's, which is not this one
     else:
         plist = rendered(unit)
 
-    outcome = units.install(root=root, platform="darwin", run=script, **kwargs)
+    outcome = units.install(platform="darwin", run=script, **kwargs)
 
     assert outcome.code == 2 and script.ran == []
     assert outcome.message == service.FOREIGN_UNITS
@@ -698,18 +685,17 @@ def test_an_install_or_removal_of_units_another_home_rendered_runs_no_installer(
         assert f"(in {plist})" in outcome.detail
 
 
-def test_the_installers_own_refusal_is_said_without_a_path(tmp_path):
+def test_the_installers_own_refusal_is_said_without_a_path():
     """Only the installer saw it (its check reads what this one cannot). The
     app leads with the message, so the installer's path-laden lines go in the detail."""
-    root = checkout(tmp_path / "checkout")
     said = (f"These units belong to KERYX_HOME={OWNER_HOME}; this command runs with "
             f"KERYX_HOME={ours()}.\nrendered in /x/dev.keryx.agent.plist\n")
     script = Script(code=2, err=said)
 
-    outcome = units.install(root=root, platform="darwin", run=script)
+    outcome = units.install(platform="darwin", run=script)
 
     assert outcome == units.Outcome(2, service.FOREIGN_UNITS, " ".join(said.split("\n")[:2]))
     # Any other exit 2 (a usage error) is said as before.
-    usage = units.install(root=root, platform="darwin",
-                          run=Script(code=2, err="usage: install-launchd.sh [--llm]\n"))
-    assert usage == units.Outcome(1, "usage: install-launchd.sh [--llm]")
+    usage = units.install(platform="darwin",
+                          run=Script(code=2, err="usage: keryx.setup.service [--llm]\n"))
+    assert usage == units.Outcome(1, "usage: keryx.setup.service [--llm]")

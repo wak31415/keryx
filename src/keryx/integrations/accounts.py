@@ -2,12 +2,12 @@
 section show them: one card each, connected or not.
 
 Not a client, unlike the rest of this package: it reads what already says whether each is
-connected and connects nothing. Google is its one sign-in's token (`gmail.token_path`,
-which `keryx auth status` reads too), a key is whether the settings hold it (never its
-value), and GitHub is `ISSUE_REPORTING` plus `issues.gh_status` — asked only while reports
-are on, as `doctor` asks it, so the page costs what `keryx auth status` does without
-`--smoke`. Google's card also edits `GOOGLE_WORKSPACE_MCP`, which signing in never turns
-on: it gives every agent the workspace-mcp server, a choice of its own.
+connected and connects nothing. Google is its one sign-in's token (`google.read_token`),
+Slack the workspaces Keryx has an app of its own in (`plugins.slack.on_file`), a key is
+whether the settings hold it (never its value), and GitHub is `ISSUE_REPORTING` plus
+`issues.gh_status` — asked only while reports are on, as `doctor` asks it, so the page costs
+what `keryx auth status` does without `--smoke`. `accounts` is who each sign-in is as, and
+what was granted there: Google's services, or what is ticked for a Slack workspace.
 
 Connecting and disconnecting are the commands that exist already (`config set KEY --stdin`,
 `config unset`, `auth login`, `auth logout`); `secrets`, `settings` and `signin` say which a
@@ -17,16 +17,19 @@ card uses. `why` is for a card with those buttons on it: a sentence, never a com
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from keryx import issues, plugins
 from keryx.config import Settings, field_for, field_title
+from keryx.integrations import google
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from keryx.plugins.slack import SlackWorkspace
 
 GhProbe = Callable[[], "issues.GhStatus"]
 State = tuple[bool, str | None]
 
 NOT_SIGNED_IN = "Not signed in."
-NO_CLIENT = "Needs a Google OAuth client file first."
 
 
 @dataclass(frozen=True)
@@ -53,14 +56,15 @@ INTEGRATIONS: dict[str, Integration] = {
     for one in (
         Integration(
             "google", "Google", "Google",
-            "Gmail and Calendar for Email answers and for agents' tasks.",
+            "Gmail, Calendar and Drive, for answers on a call and for agents' tasks.",
             settings=("GOOGLE_WORKSPACE_MCP", "USER_GOOGLE_EMAIL"), signin="google",
             google_client=True,
         ),
         Integration(
             "slack", "Slack", "Slack",
-            "A Slack bot that sends you direct messages when you ask on a call.",
-            secrets=("SLACK_BOT_TOKEN",),
+            "Sends you reports and files. It can also read and send messages as you, if you "
+            "allow it.",
+            signin="slack",
         ),
         Integration(
             "github", "GitHub", "GitHub",
@@ -88,15 +92,41 @@ def _is_set(settings: Settings, key: str) -> bool:
 
 
 def _google(settings: Settings, gh: GhProbe, spec: Integration) -> State:
-    from keryx.integrations.gmail import legacy_token, token_path
+    from keryx.integrations.gmail import legacy_token_path
 
-    if token_path(settings) is not None:
+    token = google.read_token(settings)
+    if token is not None and token.connected:
         return True, None
-    if settings.google_oauth_client() is None:
-        return False, f"Not signed in. {NO_CLIENT}"
-    if legacy_token(settings).is_file():
-        return False, "Sign in again: Gmail and Calendar are one sign-in now."
+    if token is not None:
+        return False, "Signed in, but nothing was allowed. Sign in again."
+    if legacy_token_path(settings).is_file():
+        return False, "Only email is connected. Sign in again to add Calendar and Drive."
+    if google.mcp_server(settings) is not None:
+        return False, "Only agents are connected. Sign in again to use it on a call."
     return False, NOT_SIGNED_IN
+
+
+def _slack_workspaces(settings: Settings) -> "list[SlackWorkspace]":
+    """The workspaces Keryx has an app of its own in, whether or not a plugin uses it."""
+    from keryx.integrations.slack import BOT
+    from keryx.plugins.slack import DEFAULT, TOOL, on_file
+
+    values = plugins.read_config(settings, TOOL)
+    found = [on_file(settings, name, values) for name in (DEFAULT, *values["workspaces"])]
+    return [each for each in found if each.token(BOT)]
+
+
+def _slack(settings: Settings, gh: GhProbe, spec: Integration) -> State:
+    try:
+        found = _slack_workspaces(settings)
+    except plugins.PluginConfigError:
+        return False, "Its settings file does not load; see Diagnostics."
+    if not found:
+        return False, NOT_SIGNED_IN
+    lacking = next((each for each in found if each.missing), None)
+    if lacking is None:
+        return True, None
+    return True, f"{lacking.label} still needs {' and '.join(lacking.missing)}. Sign in again."
 
 
 def _secrets(missing: str) -> Callable[[Settings, GhProbe, Integration], State]:
@@ -124,7 +154,7 @@ def _github(settings: Settings, gh: GhProbe, spec: Integration) -> State:
 
 _STATES: dict[str, Callable[[Settings, GhProbe, Integration], State]] = {
     "google": _google,
-    "slack": _secrets("No bot token yet."),
+    "slack": _slack,
     "github": _github,
     "openai-admin": _secrets("No admin key yet."),
     "anthropic-admin": _secrets("No admin key yet."),
@@ -134,6 +164,34 @@ _STATES: dict[str, Callable[[Settings, GhProbe, Integration], State]] = {
 def _state(settings: Settings, name: str, gh_status: GhProbe | None) -> State:
     probe = gh_status if gh_status is not None else issues.gh_status
     return _STATES[name](settings, probe, INTEGRATIONS[name])
+
+
+def _signed_in_as(settings: Settings, name: str) -> list[dict[str, Any]]:
+    """Each account or workspace the sign-in `name` is connected to, and what it may do."""
+    if name == "google":
+        token = google.read_token(settings)
+        if token is None:
+            return []
+        return [_account(token.email, token.email, [
+            (key, service.label, key in token.connected)
+            for key, service in google.SERVICES.items()])]
+    if name == "slack":
+        from keryx.setup.slack import app_of, choices
+
+        try:
+            found = _slack_workspaces(settings)
+        except plugins.PluginConfigError:
+            return []
+        app = app_of(settings)
+        return [_account(each.name, each.label, [
+            (box.value, box.label, box.checked) for box in choices(app, each.allowed)])
+            for each in found]
+    return []
+
+
+def _account(name: str, title: str, grants: list[tuple[str, str, bool]]) -> dict[str, Any]:
+    return {"name": name, "title": title, "grants": [
+        {"id": key, "title": label, "granted": granted} for key, label, granted in grants]}
 
 
 def used_by(name: str) -> list[str]:
@@ -163,12 +221,20 @@ def integrations(
             ],
             "settings": list(spec.settings),
             "signin": spec.signin,
+            "accounts": _signed_in_as(settings, name),
             "used_by": used_by(name),
-            # So the app knows to ask for the client file without reading `why`.
-            "client_saved": (settings.google_oauth_client() is not None
-                             if spec.google_client else None),
+            # So the app knows to ask for the client without reading `why`.
+            "client_saved": google_client_saved(settings) if spec.google_client else None,
         })
     return rows
+
+
+def google_client_saved(settings: Settings) -> bool:
+    """Whether a Google sign-in has a client to use: the one on file, or one given last
+    time that no sign-in has worked with yet."""
+    from keryx.setup.google import staged_client
+
+    return google.resolve_client(settings) is not None or staged_client(settings) is not None
 
 
 def connected(

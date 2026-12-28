@@ -36,6 +36,7 @@ from typing import Any
 
 from keryx.config import Settings
 from keryx.continuity.transcripts import read_tail
+from keryx.install import newest_release, upgrade_steps
 from keryx.logging_util import mask_number
 from keryx.notify.callback import (
     CALLBACK_TOKEN_TTL_S,
@@ -106,12 +107,12 @@ RESTART_CONTEXT = (
     "more work."
 )
 #: The clause that names the work a restart was loading, for the context above.
-LOADING_TASK = ", to load the work from task {task_id}"
+LOADING_TASK = ", to load work they had asked for"
 #: The other opening context: a restart the *work itself* asked for, where the call is
 #: both "here is what came of it" and "and here is whether it is running". Two calls a
 #: minute apart about the same piece of work is what this exists to avoid.
 RESTART_WITH_TASK_CONTEXT = (
-    "You are calling the user back about task {task_id}, which they asked you for earlier and "
+    "You are calling the user back about work they asked you for earlier, "
     "which has now finished — and about the restart it needed, because the work changed "
     "your own code and you have just restarted to load it. What they asked for: "
     "{request}. Result: {detail}. Restart: {status}.{history} In your first turn — do not stop "
@@ -119,8 +120,9 @@ RESTART_WITH_TASK_CONTEXT = (
     "is about, tell them what came of the work, and then say whether the change is actually "
     "running. If the restart line mentions errors in the log, or says the checkout did not "
     "change, that is the headline: say plainly that the update may not have taken, say what "
-    "the error was, and offer to put Claude on it. Call mark_reported for task {task_id} once "
-    "you have told them. Keep it short. This is a new call: they may have to give the PIN "
+    "the error was, and offer to put Claude on it. Call mark_reported with task_ids "
+    "[{task_id}] once you have told them; that id is for the tool call only, so never say a "
+    "task number out loud. Keep it short. This is a new call: they may have to give the PIN "
     "again before you can start more work."
 )
 #: The same confirmation as a text, when no call can be placed.
@@ -161,6 +163,19 @@ FOREIGN_MESSAGE = (
 STOPPED_MESSAGE = "Tell them Keryx is being stopped, so it was not restarted."
 #: Why a restart was abandoned when its record stayed locked.
 LOCKED_ERROR = "its record stayed locked, so it was not restarted"
+UPGRADE_MESSAGE = (
+    "Tell them, in one sentence, that you are installing your newest release now, will "
+    "restart onto it once this call ends, and will ring them back to say which version you "
+    "are on."
+)
+UP_TO_DATE_MESSAGE = (
+    "Tell them, in one sentence, that you are already on {version}, your newest release, so "
+    "there is nothing to upgrade."
+)
+UPGRADE_UNSUPPORTED_MESSAGE = (
+    "Tell them, in one sentence, that you cannot upgrade yourself: this copy of you was not "
+    "installed with the Keryx installer, so it is upgraded at their terminal."
+)
 
 # --- the coordinator --------------------------------------------------------
 
@@ -212,6 +227,7 @@ class RestartCoordinator:
         origin_session_id: str | None = None,
         task_id: int | None = None,
         force: bool = False,
+        upgrade: bool = False,
     ) -> dict:
         """Schedule a restart of this service. Never raises; the status says what happened.
 
@@ -223,6 +239,11 @@ class RestartCoordinator:
         `task_id` is the work this restart exists to load, when it exists to load any. It
         turns the confirmation from "the process came back" into "the change you asked for
         is running", and it is what licenses the version check in `status_summary`.
+
+        `upgrade` installs the newest release first (`install.upgrade_steps`), in the
+        background while the call goes on, so a failure is said on it and nothing restarts.
+        When PyPI says the running version is the newest, it is `up_to_date` and nothing
+        is written; when PyPI cannot say, the upgrade goes ahead.
         """
         target = resolve_target(self._settings)
         if target is None:
@@ -236,6 +257,12 @@ class RestartCoordinator:
             return {"status": "unsupported", "message": FOREIGN_MESSAGE}
         if self._deferred is not None and not self._deferred.done():
             return {"status": "already_pending", "message": ALREADY_PENDING_MESSAGE}
+        steps = upgrade_steps() if upgrade else []
+        if steps is None:
+            return {"status": "unsupported", "message": UPGRADE_UNSUPPORTED_MESSAGE}
+        version = await asyncio.to_thread(loaded_version, self._settings.state_dir)
+        if steps and version and version == await asyncio.to_thread(newest_release):
+            return {"status": "up_to_date", "message": UP_TO_DATE_MESSAGE.format(version=version)}
 
         callback_number = number or self._settings.owner_number
         record = RestartRecord(
@@ -245,7 +272,7 @@ class RestartCoordinator:
             origin_channel=origin_channel,
             origin_session_id=origin_session_id,
             target=target.describe(),
-            version=await asyncio.to_thread(loaded_version, self._settings.state_dir),
+            version=version,
             task_id=task_id,
             log_marks=await asyncio.to_thread(marks, self._settings.state_dir),
         )
@@ -257,13 +284,18 @@ class RestartCoordinator:
             # Without the record the new process has no idea it should call anyone, and a
             # restart that goes quiet is worse than one that does not happen.
             return {"status": "failed", "message": "Tell them the restart could not be set up."}
-        asked = record.requested_at
 
         message = RESTARTING_MESSAGE if self._can_call_back(record) else NO_CALLBACK_MESSAGE
+        if steps:
+            self._deferred = asyncio.create_task(
+                self._restart_when_quiet(target, steps), name="restart"
+            )
+            return {"status": "deferred", "message": UPGRADE_MESSAGE, "target": target.describe()}
         if await self._blocker() is not None and not force:
             log.info("holding the restart until the line is clear")
-            self._deferred = asyncio.create_task(self._restart_when_quiet(target, asked),
-                                                 name="restart")
+            self._deferred = asyncio.create_task(
+                self._restart_when_quiet(target), name="restart"
+            )
             return {"status": "deferred", "message": DEFERRED_MESSAGE, "target": target.describe()}
 
         self._deferred = asyncio.create_task(self._execute(target), name="restart")
@@ -292,15 +324,30 @@ class RestartCoordinator:
         record = self._store.load()
         return record is not None and record.state == STOPPED
 
-    async def _restart_when_quiet(self, target: ServiceTarget, asked: str) -> None:
-        """Wait for the machine to be idle, then restart. Give up rather than cut work off."""
-        if not await self._wait_until_idle(DEFER_TIMEOUT_S):
-            await self._write(self._store.clear_if_pending, asked)
+    async def _restart_when_quiet(
+        self, target: ServiceTarget, steps: Sequence[tuple[str, Sequence[str]]] = ()
+    ) -> None:
+        """Run `steps`, wait for the machine to be idle, then restart. Give up rather than
+        cut work off, and restart nothing when a step fails: the old version keeps running."""
+        for failure, command in steps:
+            try:
+                code = await self._spawn(command)
+            except Exception:
+                log.exception("could not run %s", command[0])
+                code = -1
+            if code:
+                await self._failed(failure)
+                return
+        blocker = await self._wait_until_idle(DEFER_TIMEOUT_S)
+        if blocker is not None:
+            # Failed, not cleared: a cleared record reads as success, and the call-back a
+            # task handed to this restart would be lost with it.
+            await self._failed(f"gave up after {DEFER_TIMEOUT_S / 60:.0f} min: {blocker}")
             return
         await self._execute(target)
 
-    async def _wait_until_idle(self, timeout: float) -> bool:
-        """Poll until no call is live *and* no task is running; False if `timeout` passes.
+    async def _wait_until_idle(self, timeout: float) -> str | None:
+        """Poll until no call is live *and* no task is running; the blocker if `timeout` passes.
 
         Both, because a restart kills every subagent it finds and nothing resumes them: the
         task that is running is work they asked for minutes ago, and the restart would end it
@@ -312,10 +359,10 @@ class RestartCoordinator:
         while (blocker := await self._blocker()) is not None:
             if waited >= timeout:
                 log.warning("abandoning the restart: %s for %ss", blocker, timeout)
-                return False
+                return blocker
             await self._sleep(QUIET_POLL_S)
             waited += QUIET_POLL_S
-        return True
+        return None
 
     async def _blocker(self) -> str | None:
         """What a restart would interrupt right now, or None when it would interrupt nothing."""
@@ -557,8 +604,9 @@ class RestartCoordinator:
             # A restart asked for in order to load a change, running the same checkout it
             # was running before, has loaded nothing. Worth saying: the alternative is a
             # confident "all done" over work that never reached the disk.
+            # Without the task's number: this line is texted and read out as it stands.
             parts.append(
-                f"the checkout did not change, so the work from task {record.task_id} may "
+                "the checkout did not change, so the work this restart was to load may "
                 "not have landed"
             )
 
@@ -654,7 +702,7 @@ class RestartCoordinator:
             return RESTART_CONTEXT.format(
                 when=f"{format_duration(record.age_seconds())} ago",
                 reason=reason,
-                change=LOADING_TASK.format(task_id=record.task_id) if record.task_id else "",
+                change=LOADING_TASK if record.task_id else "",
                 status=status,
             )
         request = task.description

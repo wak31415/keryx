@@ -30,7 +30,6 @@ from keryx.cli.serve import LOG_BACKUP_COUNT, LOG_MAX_BYTES
 from keryx.cli.tasks import MAX_REPORT_CHARS
 from keryx.config import Settings, config_file
 from keryx.config.settings import ConfigFileError
-from keryx.config.store import ConfigStore
 from keryx.continuity.memory import memory_path
 from keryx.realtime.base import AudioDelta, Transcript
 from keryx.restart.service import ServiceTarget
@@ -89,15 +88,6 @@ def test_version_prints_the_installed_package_version():
     assert result.output.strip() == f"keryx {importlib.metadata.version('keryx-voice')}"
 
 
-def test_there_is_no_migration_from_an_older_name():
-    """Keryx shipped under its own name: no `migrate` command, no `jarvis` script."""
-    assert runner.invoke(app, ["migrate", "--help"]).exit_code == 2
-    assert runner.invoke(app, ["config", "import-env", "--help"]).exit_code == 2
-    scripts = importlib.metadata.distribution("keryx-voice").entry_points.select(
-        group="console_scripts")
-    assert [script.name for script in scripts] == ["keryx"]
-
-
 def test_help_documents_version():
     assert "--version" in runner.invoke(app, ["--help"]).output
 
@@ -108,7 +98,7 @@ def test_serve_help_documents_its_switches():
     assert result.exit_code == 0
     for option in ("--demo", "--host", "--port"):
         assert option in result.output
-    assert "--no-phone" not in result.output and "--no-wakeword" not in result.output
+    assert "--no-phone" not in result.output
     assert "fake" not in result.output.lower()
 
 
@@ -120,18 +110,91 @@ def test_loopback_help_documents_its_switches():
         assert option in result.output
 
 
+def test_plugins_help_names_the_calendar_and_documents_beside_the_rest():
+    result = runner.invoke(app, ["plugins", "--help"], terminal_width=200)
+
+    assert result.exit_code == 0
+    # The box wraps where the runner's terminal says, whatever width is asked for.
+    words = " ".join(result.output.replace("│", " ").split())
+    assert "Slack, email, the calendar, documents, billing, cluster stats" in words
+
+
+def test_plugins_install_help_shows_the_clusters_table_by_its_name():
+    # Rich reads a bare `[clusters]` as markup and drops it, leaving "the whole  table".
+    result = runner.invoke(app, ["plugins", "install", "--help"], terminal_width=200)
+
+    assert result.exit_code == 0
+    # The box wraps where the runner's terminal says, whatever width is asked for.
+    words = " ".join(result.output.replace("│", " ").split())
+    assert "the whole [clusters] table" in words
+
+
+def test_a_question_at_the_terminal_hands_back_its_default_and_leaving_it_is_eof(monkeypatch):
+    import typer
+
+    from keryx.cli import auth as cli
+
+    asked = []
+
+    def prompt(question, **kwargs):
+        asked.append((question, kwargs))
+        if question == "leave":
+            raise typer.Abort
+        return kwargs.get("default", "typed")
+
+    monkeypatch.setattr(typer, "prompt", prompt)
+
+    assert cli._ask_line("path", default="/d") == "/d"
+    assert cli._ask_line("address") == "typed"
+    assert asked == [("path", {"default": "/d"}), ("address", {})]
+    with pytest.raises(EOFError):
+        cli._ask_line("leave")
+
+
+def test_a_yes_or_no_at_the_terminal_and_leaving_it_is_eof(monkeypatch):
+    import typer
+
+    from keryx.cli import auth as cli
+
+    def confirm(question, default):
+        if question == "leave":
+            raise typer.Abort
+        return default
+
+    monkeypatch.setattr(typer, "confirm", confirm)
+
+    assert cli._confirm("Sign in with it?", True) is True
+    with pytest.raises(EOFError):
+        cli._confirm("leave", True)
+
+
+def test_a_list_to_pick_from_at_the_terminal_and_leaving_it_is_eof(monkeypatch):
+    from keryx.cli import auth as cli
+    from keryx.setup import ui
+
+    def ask_select(question, choices, *, default=None):
+        if question == "leave":
+            raise ui.Aborted
+        return default
+
+    monkeypatch.setattr(ui, "ask_select", ask_select)
+
+    assert cli._ask_select("Which?", [], "personal") == "personal"
+    with pytest.raises(EOFError):
+        cli._ask_select("leave", [], "personal")
+
+
+def test_auth_login_help_says_google_needs_a_client_of_your_own_and_makes_one():
+    result = runner.invoke(app, ["auth", "login", "--help"], terminal_width=200)
+
+    assert result.exit_code == 0
+    words = " ".join(result.output.replace("│", " ").split())
+    assert "Google's terms do not let an open-source app ship one" in words
+    assert "it opens Google's Personal mode page" in words
+    assert "give that file once with --client-file" in words
+
+
 # --- serve -----------------------------------------------------------------
-
-
-def test_serve_still_accepts_no_wakeword_from_an_older_unit(settings_stub, monkeypatch):
-    """Units installed before the wake word left `main` pass it; a restart must not fail."""
-    built: dict = {}
-    stub_uvicorn(monkeypatch, built)
-
-    result = runner.invoke(app, ["serve", "--no-wakeword"])
-
-    assert result.exit_code == 0, result.output
-    assert built["served"] is True
 
 
 def test_serve_refuses_to_answer_the_phone_without_signature_checks_behind_a_tunnel(
@@ -179,23 +242,6 @@ def test_serve_refuses_a_default_agent_whose_extra_is_not_installed(settings_stu
     assert "config" not in built
 
 
-def test_files_under_the_old_name_hold_nothing_back(settings_stub, monkeypatch):
-    """Keryx never shipped as Jarvis: a `.env` here or a `~/.jarvis` is somebody else's."""
-    built: dict = {}
-    stub_uvicorn(monkeypatch, built)
-    Path(".env").write_text("OPENAI_API_KEY=sk-old\n")
-    legacy = Path.home() / ".jarvis"
-    legacy.mkdir(parents=True)
-    (legacy / "tasks.db").touch()
-
-    listed = runner.invoke(app, ["tasks", "list"])
-    served = runner.invoke(app, ["serve"])
-
-    assert listed.exit_code == 0, listed.output
-    assert served.exit_code == 0, served.output
-    assert built.get("served")
-
-
 def stub_uvicorn(monkeypatch, built: dict) -> None:
     """Replace `uvicorn.Server` with a stub that records its config instead of listening."""
 
@@ -211,22 +257,6 @@ def stub_uvicorn(monkeypatch, built: dict) -> None:
             built["executor_workers"] = executor._max_workers if executor else 0
 
     monkeypatch.setattr("uvicorn.Server", StubServer)
-
-
-def test_serve_names_settings_a_plugin_replaced_and_starts_anyway(
-    settings_stub, monkeypatch, caplog
-):
-    store = ConfigStore()
-    store.config_path.parent.mkdir(parents=True, exist_ok=True)
-    store.config_path.write_text('SLACK_MCP_SERVER = "chat"\n')
-    built: dict = {}
-    stub_uvicorn(monkeypatch, built)
-
-    with caplog.at_level("WARNING", logger="keryx.cli"):
-        result = runner.invoke(app, ["serve"])
-
-    assert result.exit_code == 0, result.output
-    assert "SLACK_MCP_SERVER" in caplog.text and "--from-settings" in caplog.text
 
 
 def test_serve_prepares_its_directories_and_executor(settings_stub, monkeypatch):
@@ -252,6 +282,48 @@ def test_serve_runs_the_phone_server_on_the_configured_address(settings_stub, mo
     assert (config.host, config.port) == (settings_stub.host, settings_stub.port)
     assert config.log_level == settings_stub.log_level.lower()
     assert "/twilio/media" in {route.path for route in config.app.routes}
+
+
+@pytest.mark.parametrize(
+    ("level", "handed"),
+    [("DEBUG", "info"), ("INFO", "info"), ("WARNING", "warning"), ("ERROR", "error")],
+)
+def test_serve_never_runs_the_phone_server_below_info(settings_stub, monkeypatch, level, handed):
+    """`LOG_LEVEL=DEBUG` is for Keryx's own lines. uvicorn's are every frame of the Twilio
+    media socket, and a frame is a keypad digit of the PIN or the caller's number."""
+    built: dict = {}
+    stub_uvicorn(monkeypatch, built)
+    monkeypatch.setattr(settings_stub, "log_level", level)
+
+    result = runner.invoke(app, ["serve"])
+
+    assert result.exit_code == 0, result.output
+    assert built["config"].log_level == handed
+    # What uvicorn's websocket protocol asks before it logs a frame or a header.
+    assert not logging.getLogger("uvicorn.error").isEnabledFor(logging.DEBUG)
+    assert logging.getLogger("uvicorn.error").isEnabledFor(logging.ERROR)
+
+
+def test_serve_keeps_a_report_links_token_out_of_the_access_log(settings_stub, monkeypatch):
+    """uvicorn's access line is the request's whole address, and `/reports/<id>?t=<token>`
+    is a link whose query is what opens it."""
+    built: dict = {}
+    stub_uvicorn(monkeypatch, built)
+    lines: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            lines.append(record.getMessage())
+
+    result = runner.invoke(app, ["serve"])
+
+    # uvicorn's own handler writes to the stream this run has already closed.
+    access = logging.getLogger("uvicorn.access")
+    monkeypatch.setattr(access, "handlers", [Capture()])
+    access.info('%s - "%s %s HTTP/%s" %d', "203.0.113.9:1", "GET", "/reports/7?t=tok", "1.1", 200)
+
+    assert result.exit_code == 0, result.output
+    assert lines == ['203.0.113.9:1 - "GET /reports/7 HTTP/1.1" 200']
 
 
 def test_serve_takes_the_address_from_the_command_line(settings_stub, monkeypatch):
@@ -280,12 +352,11 @@ def test_serve_wires_the_task_stack_into_the_shared_state(settings_stub, monkeyp
     assert state.store._conn is None  # the store is closed again when serve returns
 
 
-@pytest.mark.parametrize("flag", ["--demo", "--fake-agents"])  # the old name, for a release
-def test_the_demo_swaps_the_subagent_runner(settings_stub, monkeypatch, flag):
+def test_the_demo_swaps_the_subagent_runner(settings_stub, monkeypatch):
     built: dict = {}
     stub_uvicorn(monkeypatch, built)
 
-    result = runner.invoke(app, ["serve", flag])
+    result = runner.invoke(app, ["serve", "--demo"])
 
     assert result.exit_code == 0, result.output
     state = built["config"].app.state.keryx
@@ -905,7 +976,7 @@ def test_restart_without_a_service_manager_says_how_to_install_one(
     result = runner.invoke(app, ["restart"])
 
     assert result.exit_code == 1
-    assert "install-systemd.sh" in result.output
+    assert "keryx service install" in result.output
     assert calls == []
 
 
@@ -1460,6 +1531,16 @@ def test_approvals_refuses_both_switches_at_once(settings_stub):
     assert result.exit_code == 2
 
 
+def test_the_service_may_switch_approvals_off_but_never_back_on(settings_stub, monkeypatch):
+    switch = settings_stub.state_dir / STATE_DIR_NAME / KILL_SWITCH_NAME
+    monkeypatch.setenv("KERYX_ACTOR", "service")
+
+    assert runner.invoke(app, ["approvals", "--disable"]).exit_code == 0
+    result = runner.invoke(app, ["approvals", "--enable"])
+
+    assert result.exit_code == 1
+    assert "only the owner" in result.output
+    assert switch.exists()
 # --- approvals --json -------------------------------------------------------
 
 
@@ -1568,6 +1649,18 @@ def test_forget_deletes_transcripts_when_confirmed(settings_stub):
     assert result.exit_code == 0, result.output
     assert not (settings_stub.data_dir / "calls" / "abc.log").exists()
     assert "removed 1 transcript" in result.output
+
+
+def test_the_service_may_not_forget(settings_stub, monkeypatch):
+    settings_stub.ensure_dirs()
+    (settings_stub.data_dir / "calls" / "abc.log").write_text("user: hello")
+    monkeypatch.setenv("KERYX_ACTOR", "service")
+
+    result = runner.invoke(app, ["forget", "--older-than", "0", "--yes"])
+
+    assert result.exit_code == 1
+    assert "only the owner" in result.output
+    assert (settings_stub.data_dir / "calls" / "abc.log").exists()
 
 
 def test_forget_leaves_task_rows_alone_when_asked(settings_stub):
@@ -1790,15 +1883,113 @@ def test_tools_refuses_a_built_in_name_this_machine_does_not_offer(settings_stub
 # --- plugins -------------------------------------------------------------------------
 
 
-def test_plugins_lists_all_four_off_on_a_fresh_machine(settings_stub):
+def test_plugins_lists_every_one_off_on_a_fresh_machine(settings_stub):
     result = runner.invoke(app, ["plugins", "--json"])
 
     assert result.exit_code == 0, result.output
     found = json.loads(result.output)["plugins"]
     assert [(one["name"], one["on"]) for one in found] == [
-        ("send_to_slack", False), ("check_email", False),
-        ("check_billing", False), ("cluster_stats", False),
+        ("slack_report", False), ("slack_read", False), ("slack_message", False),
+        ("check_email", False),
+        ("check_calendar", False), ("add_calendar_event", False),
+        ("find_document", False), ("check_billing", False), ("cluster_stats", False),
     ]
+
+
+def test_plugins_lists_them_in_columns_whatever_the_longest_name(settings_stub):
+    lines = runner.invoke(app, ["plugins"]).output.splitlines()[1:]
+
+    assert len(lines) == len(plugins.PLUGINS)
+    assert {line.index(" off ") for line in lines} == {len("add_calendar_event") + 1}
+
+
+def test_plugins_says_which_way_subagents_send_when_slack_names_a_server(
+    settings_stub, monkeypatch
+):
+    """Only where the file names one: the line says what is in use, which with a bot
+    token of Keryx's own is the command and not the server."""
+    with_token = settings_stub.model_copy(update={"slack_bot_token": "xoxb-1"})
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: with_token)
+    plugins.write_config(with_token, "slack_report", {"channel_id": "U0OWNER"})
+    plugins.install(with_token, "slack_report")
+
+    plain = runner.invoke(app, ["plugins"]).output
+    plugins.write_config(with_token, "slack_report", {"mcp_server": "chat"})
+    named = runner.invoke(app, ["plugins"]).output
+
+    assert "subagents send" not in plain
+    assert ("subagents send with `keryx slack report` (the chat MCP server named in the "
+            "file is not used while Keryx has an app of its own)") in named
+    assert "xoxb" not in named
+
+
+def test_plugins_says_what_is_on_and_off_in_each_slack_workspace_in_plain_words(
+    settings_stub, monkeypatch
+):
+    """Never a level, an option, or a name out of the code: what Keryx does there."""
+    connected = settings_stub.model_copy(update={
+        "slack_bot_token": "xoxb-1", "slack_app_token": "xapp-1",
+        "slack_workspace_tokens": {"work": {"bot": "xoxb-w", "user": "xoxp-w"}},
+    })
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: connected)
+    monkeypatch.setattr(plugins, "current_settings", lambda: connected)
+    plugins.write_config(connected, "slack_report", {
+        "channel_id": "U0OWNER", "allow": ["requests"], "owner_id": "U0OWNER", "team": "Acme",
+        "team_id": "T0ACME", "bot_user_id": "U0KERYX",
+        "workspaces": {"work": {"allow": ["read", "send"], "channel_id": "U0WORK",
+                                "owner_id": "U0WORK", "team": "Lab"}},
+    })
+    plugins.install(connected, "slack_report")
+
+    listed = runner.invoke(app, ["plugins"]).output
+
+    assert ("Acme: on: sending you reports and files, acting on what you type to the app; "
+            "off: reading Slack as you, sending messages as you") in listed
+    assert ("work (Lab): on: sending you reports and files, reading Slack as you, sending "
+            "messages as you; off: acting on what you type to the app") in listed
+    for word in ("converse", "announce", "level", "--allow", "requests", "xoxb", "xoxp"):
+        assert word not in listed
+
+
+def test_a_slack_table_that_cannot_be_read_is_doctors_to_report_not_the_listings(
+    settings_stub, monkeypatch
+):
+    from keryx.cli import plugins as cli
+
+    def broken(settings, name, values):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr("keryx.plugins.slack.on_file", broken)
+
+    assert cli._slack_said(settings_stub, {"workspaces": {}}) == []
+
+
+def test_plugins_says_nothing_of_boxes_for_slack_that_is_off_or_only_a_servers(
+    settings_stub, monkeypatch
+):
+    monkeypatch.setattr(plugins, "current_settings", lambda: settings_stub)
+    plugins.write_config(settings_stub, "slack_report", {"mcp_server": "chat"})
+
+    assert "sending you reports" not in runner.invoke(app, ["plugins"]).output
+
+
+def test_a_google_plugin_names_the_sign_in_when_given_a_setting_it_lacks(settings_stub):
+    result = runner.invoke(app, ["plugins", "install", "check_calendar", "--set", "token=x"])
+
+    assert result.exit_code == 1
+    assert "check_calendar has no setting 'token'" in result.output
+    assert "its sign-in is `keryx auth login google`" in result.output
+    assert not plugins.tool_path(settings_stub, "check_calendar").exists()
+
+
+def test_a_google_plugin_installed_without_a_sign_in_says_it_is_refused(settings_stub):
+    result = runner.invoke(app, ["plugins", "install", "check_calendar",
+                                 "--set", "calendars=primary"])
+
+    assert result.exit_code == 1
+    assert ("check_calendar is installed but refused: not signed in to Google: "
+            "`keryx auth login google`") in result.output
+    assert plugins.read_config(settings_stub, "check_calendar")["calendars"] == "primary"
 
 
 def test_plugins_install_with_values_turns_one_on(settings_stub):
@@ -1809,26 +2000,110 @@ def test_plugins_install_with_values_turns_one_on(settings_stub):
     assert "check_billing is on, from the next call" in result.output
     assert plugins.read_config(settings_stub, "check_billing")["monthly_budget"] == 40
     listed = runner.invoke(app, ["plugins"]).output
-    assert "check_billing    on" in listed and "monthly_budget=40" in listed
+    assert re.search(r"^check_billing +on ", listed, re.M) and "monthly_budget=40" in listed
 
 
 def test_plugins_install_never_takes_a_secret(settings_stub):
-    result = runner.invoke(app, ["plugins", "install", "send_to_slack",
+    result = runner.invoke(app, ["plugins", "install", "slack_report",
                                  "--set", "SLACK_BOT_TOKEN=xoxb-secret"])
 
     assert result.exit_code == 1
     assert "keryx config set SLACK_BOT_TOKEN --stdin" in result.output
     assert "xoxb-secret" not in result.output
-    assert not plugins.config_path(settings_stub, "send_to_slack").exists()
+    assert not plugins.config_path(settings_stub, "slack_report").exists()
 
 
 def test_plugins_install_says_when_it_is_installed_but_refused(settings_stub):
-    result = runner.invoke(app, ["plugins", "install", "send_to_slack",
+    result = runner.invoke(app, ["plugins", "install", "slack_report",
                                  "--set", "channel_id=D123"])
 
     assert result.exit_code == 1
-    assert "send_to_slack is installed but refused" in result.output
+    assert "slack_report is installed but refused" in result.output
     assert "SLACK_BOT_TOKEN --stdin" in result.output
+
+
+def test_plugins_install_renames_a_pair_installed_under_the_plugins_old_name(
+    settings_stub, monkeypatch
+):
+    """`send_to_slack` became `slack_report`: only this command moves the files."""
+    with_token = settings_stub.model_copy(update={"slack_bot_token": "xoxb-1"})
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: with_token)
+    tools = with_token.custom_tools_dir
+    tools.mkdir(parents=True, exist_ok=True)
+    (tools / "send_to_slack.py").write_text(plugins._template("send_to_slack.py"))
+    (tools / "send_to_slack.toml").write_text('channel_id = "U0OWNER"\n')
+    for path in tools.iterdir():
+        path.chmod(0o600)
+
+    listed = json.loads(runner.invoke(app, ["plugins", "--json"]).output)["plugins"]
+    assert [one["name"] for one in listed].count("slack_report") == 1
+    assert "send_to_slack" not in [one["name"] for one in listed]
+    assert sorted(path.name for path in tools.iterdir() if path.is_file()) == [
+        "send_to_slack.py", "send_to_slack.toml"], "listing moved nothing"
+
+    result = runner.invoke(app, ["plugins", "install", "send_to_slack"])
+
+    assert result.exit_code == 0, result.output
+    assert "send_to_slack is now called slack_report: its files were renamed" in result.output
+    assert "slack_report is on, from the next call" in result.output
+    assert sorted(path.name for path in tools.iterdir() if path.suffix in (".py", ".toml")) == [
+        "slack_report.py", "slack_report.toml"]
+    assert plugins.read_config(with_token, "slack_report")["channel_id"] == "U0OWNER"
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    ["owner_id=U0COLLEAGUE", "allow=send", "access=write", "team_id=T0OTHER",
+     "bot_user_id=U0OTHERBOT", "team=Other", "workspaces=x"],
+)
+def test_plugins_install_cannot_set_what_only_connecting_slack_settles(
+    settings_stub, monkeypatch, assignment
+):
+    """One owner, fixed at connect: `--set owner_id=…` would be an option to change it,
+    and `--set allow=send` a box nobody's tokens were checked for (as `--set access=…`,
+    the level it replaced, would be)."""
+    with_token = settings_stub.model_copy(update={"slack_bot_token": "xoxb-1"})
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: with_token)
+    plugins.write_config(with_token, "slack_report", {
+        "channel_id": "U0OWNER", "allow": ["requests"], "owner_id": "U0OWNER",
+        "team_id": "T0ACME", "bot_user_id": "U0KERYX"})
+    plugins.install(with_token, "slack_report")
+    before = plugins.read_config(with_token, "slack_report")
+
+    for extra in ([], ["--template"]):
+        result = runner.invoke(app, ["plugins", "install", "slack_report",
+                                     "--set", assignment, *extra])
+
+        key = assignment.split("=")[0]
+        assert result.exit_code == 1
+        assert result.output.strip() == (
+            f"{key} is settled by `keryx auth login slack` when the workspace is connected, "
+            "from what Slack says of its tokens, and is never set by hand")
+    assert plugins.read_config(with_token, "slack_report") == before
+
+
+def test_plugins_install_still_sets_where_reports_go_and_the_mcp_server(
+    settings_stub, monkeypatch
+):
+    with_token = settings_stub.model_copy(update={"slack_bot_token": "xoxb-1"})
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: with_token)
+
+    result = runner.invoke(app, ["plugins", "install", "slack_report", "--set",
+                                 "channel_id=C0REPORTS", "--set", "mcp_server=slack"])
+
+    assert result.exit_code == 0, result.output
+    saved = plugins.read_config(with_token, "slack_report")
+    assert (saved["channel_id"], saved["mcp_server"]) == ("C0REPORTS", "slack")
+    assert (saved["owner_id"], saved["allow"]) == ("", [])
+
+
+def test_no_other_plugins_install_can_carry_those_keys_either(settings_stub):
+    for name in plugins.PLUGINS:
+        if name == "slack_report":
+            continue
+        result = runner.invoke(app, ["plugins", "install", name, "--set", "owner_id=U0X"])
+        assert result.exit_code == 1 and "has no setting 'owner_id'" in result.output
+    assert not plugins.config_path(settings_stub, "slack_report").exists()
 
 
 def test_plugins_install_takes_the_clusters_and_the_guard(settings_stub, tmp_path):
@@ -1867,29 +2142,6 @@ def test_a_template_is_written_off_and_activated_once_edited(settings_stub):
     assert not plugins.draft_path(settings_stub, "cluster_stats").exists()
 
 
-def test_from_settings_moves_what_was_offered_and_drops_the_old_keys(settings_stub):
-    store = ConfigStore()
-    store.config_path.parent.mkdir(parents=True, exist_ok=True)
-    store.config_path.write_text(
-        'OPENAI_VOICE = "cedar"\nBILLING_MONTHLY_BUDGET = 55.0\n\n[CLUSTERS]\nalpha = "gpu"\n'
-    )
-
-    result = runner.invoke(app, ["plugins", "install", "--from-settings"])
-
-    assert result.exit_code == 0, result.output
-    assert "check_billing: settings in" in result.output
-    assert "cluster_stats is on, from the next call" in result.output
-    assert plugins.read_config(settings_stub, "check_billing")["monthly_budget"] == 55
-    assert plugins.retired_in(store) == {}
-
-
-def test_from_settings_with_nothing_old_says_so(settings_stub):
-    result = runner.invoke(app, ["plugins", "install", "--from-settings"])
-
-    assert result.exit_code == 0
-    assert "nothing to move" in result.output
-
-
 @pytest.mark.parametrize("argv", [["install"], ["install", "send_fax"], ["remove", "send_fax"]])
 def test_plugins_needs_a_plugin_it_knows(settings_stub, argv):
     result = runner.invoke(app, ["plugins", *argv, "--yes"] if argv[0] == "remove" else
@@ -1908,6 +2160,71 @@ def test_plugins_remove_turns_one_off_and_keeps_its_settings(settings_stub):
     assert "check_billing is off from the next call" in result.output
     assert "was not on" in again.output
     assert plugins.read_config(settings_stub, "check_billing")["monthly_budget"] == 9
+
+
+def test_a_line_from_before_the_boxes_is_never_answered_with_the_level_names(
+    settings_stub, monkeypatch
+):
+    """`keryx doctor`, `keryx plugins` and `keryx auth status`, for a file whose old
+    `access` line was mistyped: each says the line is not understood and what rewrites
+    it, and none lists the four levels a setting that is gone could take."""
+    settings = settings_stub.model_copy(update={"slack_bot_token": "xoxb-1"})
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: settings)
+    plugins.write_config(settings, "slack_report", {"channel_id": "U0OWNER"})
+    plugins.install(settings, "slack_report")
+    path = plugins.config_path(settings, "slack_report")
+    path.write_text('access = "reed"\n' + path.read_text().replace("allow = []\n", ""))
+
+    for command in (["doctor"], ["plugins"], ["auth", "status"]):
+        output = " ".join(runner.invoke(app, command).output.split())
+        assert "the access line is not understood" in output, command
+        assert "`keryx auth login slack` rewrites it" in output, command
+        assert "announce" not in output and "converse" not in output, command
+
+
+def slack_that_reads_and_sends(settings):
+    """A workspace with reading and sending ticked, and all three Slack tools on."""
+    settings = settings.model_copy(update={"slack_bot_token": "xoxb-1",
+                                           "slack_user_token": "xoxp-1"})
+    plugins.write_config(settings, "slack_report", {
+        "channel_id": "U0OWNER", "owner_id": "U0OWNER", "allow": ["read", "send"],
+        "team": "Acme", "team_id": "T0ACME", "bot_user_id": "U0KERYX"})
+    for name in ("slack_report", "slack_read", "slack_message"):
+        plugins.install(settings, name)
+    return settings
+
+
+@pytest.mark.parametrize("name", ["slack_report", "send_to_slack"])
+def test_turning_slack_report_off_turns_off_the_two_that_act_as_the_owner(
+    settings_stub, monkeypatch, name
+):
+    """The off switch its own settings file names. Left on, `slack_read` and
+    `slack_message` would be refused at every call and `keryx tools` would exit 1 until
+    somebody removed them by hand: they go with it, as when the wizard turns it off."""
+    settings = slack_that_reads_and_sends(settings_stub)
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: settings)
+
+    result = runner.invoke(app, ["plugins", "remove", name, "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert f"{name} is off from the next call" in result.output
+    assert "slack_read is off with it, from the next call." in result.output
+    assert "slack_message is off with it, from the next call." in result.output
+    for tool in ("slack_report", "slack_read", "slack_message"):
+        assert not plugins.tool_path(settings, tool).is_file()
+    listed = runner.invoke(app, ["tools"])
+    assert listed.exit_code == 0 and "refused" not in listed.output
+
+
+def test_turning_one_of_the_two_off_leaves_the_others_as_they_are(settings_stub, monkeypatch):
+    settings = slack_that_reads_and_sends(settings_stub)
+    patch_cli(monkeypatch, "load_settings", lambda **overrides: settings)
+
+    result = runner.invoke(app, ["plugins", "remove", "slack_read", "--yes"])
+
+    assert result.exit_code == 0 and "off with it" not in result.output
+    assert plugins.tool_path(settings, "slack_report").is_file()
+    assert plugins.tool_path(settings, "slack_message").is_file()
 
 
 @pytest.mark.parametrize("argv", [["install", "check_billing"], ["remove", "check_billing"]])
@@ -1975,3 +2292,73 @@ def test_tools_json_is_one_document(settings_stub):
         "refused": [],
     }
 
+
+
+# --- keryx serve: hearing Slack starts last ------------------------------------------------
+
+
+class _StartupState:
+    """As much of an `AppState` as the startup sequence touches, recording its order."""
+
+    def __init__(self, *, listening=("default",), restart_error=None, slack_error=None):
+        self.order: list[str] = []
+        state = self
+
+        class Restart:
+            async def resume(self, wait_ready):
+                state.order.append("restart confirmed")
+                if restart_error is not None:
+                    raise restart_error
+
+        class Manager:
+            async def resume_queued(self):
+                state.order.append("queue picked up")
+                return []
+
+        class Inbox:
+            def start(self):
+                state.order.append("slack heard")
+                if slack_error is not None:
+                    raise slack_error
+                return list(listening)
+
+        self.restart, self.manager, self.slack_inbox = Restart(), Manager(), Inbox()
+
+
+async def test_slack_is_heard_only_after_a_restart_is_confirmed_and_the_queue_picked_up(capsys):
+    """A message that started a task sooner would be counted as work the restart interrupted."""
+    from keryx.cli.serve import _settle_then_listen
+
+    state = _StartupState(listening=("default", "work"))
+
+    await _settle_then_listen(state, ready=None)
+
+    assert state.order == ["restart confirmed", "queue picked up", "slack heard"]
+    said = capsys.readouterr().out
+    assert "listening to Slack for your messages in default" in said
+    assert "listening to Slack for your messages in work" in said
+
+
+async def test_startup_housekeeping_that_fails_does_not_leave_slack_unheard(caplog):
+    from keryx.cli.serve import _settle_then_listen
+
+    state = _StartupState(restart_error=RuntimeError("no record"))
+
+    await _settle_then_listen(state, ready=None)
+
+    assert state.order == ["restart confirmed", "slack heard"]
+    assert "the startup housekeeping failed" in caplog.text
+
+
+async def test_slack_that_cannot_be_heard_never_stops_the_server(caplog, capsys):
+    from keryx.cli.serve import _settle_then_listen
+
+    state = _StartupState(slack_error=RuntimeError("no"))
+    await _settle_then_listen(state, ready=None)
+    assert "could not start listening to Slack" in caplog.text
+    assert "listening to Slack" not in capsys.readouterr().out
+
+    silent = _StartupState()
+    silent.slack_inbox = None
+    await _settle_then_listen(silent, ready=None)
+    assert silent.order == ["restart confirmed", "queue picked up"]

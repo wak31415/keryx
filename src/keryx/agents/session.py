@@ -47,6 +47,8 @@ MAX_TOOL_INPUT_CHARS = 200
 #: An MCP server's environment value shorter than this is a flag (`1`, `true`), not a
 #: credential, and redacting it would blank every digit in an error message.
 MIN_SECRET_CHARS = 8
+#: The name the Google MCP server is attached under: its tools are `mcp__google__*`.
+GOOGLE_MCP_SERVER = "google"
 #: What a turn that produced no `Done` at all is reported as.
 NO_DONE_ERROR = "the agent stopped without finishing"
 INTERRUPTED_ERROR = "interrupted"
@@ -127,6 +129,9 @@ class AgentAdapter(Protocol):
 
 # ----------------------------------------------------------------------------- context
 
+#: The environment variable an agent's process finds its task's number in.
+TASK_ID_ENV = "KERYX_TASK_ID"
+
 
 @dataclass(frozen=True)
 class AgentContext:
@@ -137,6 +142,13 @@ class AgentContext:
     model: str | None
     auth: AuthStatus
     mcp_servers: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    #: Reads the credentials an MCP server keeps in a file of its own rather than its
+    #: environment (the Google token): never in `mcp_servers`, and redacted like the rest.
+    #: A reader, not a value, because the server writes a fresh access token into that file
+    #: while the task runs.
+    mcp_secret_source: Callable[[], Sequence[str]] | None = None
+    #: The task this agent is working on, which its process is told in `TASK_ID_ENV`.
+    task_id: int | None = None
 
     @classmethod
     def build(
@@ -148,14 +160,24 @@ class AgentContext:
         model: str | None,
         mcp_servers: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> "AgentContext":
-        from keryx.plugins.slack import slack_route
+        """`mcp_servers` is every server but Google's, which is added here when the owner
+        has signed in and turned it on, so each backend gets it the same way."""
+        from keryx.integrations.google import mcp_server
+        from keryx.plugins.slack import can_read, can_report, can_write, slack_route
 
         slack = slack_route(settings)
+        servers = dict(mcp_servers or {})
+        google = mcp_server(settings)
+        if google is not None:
+            servers[GOOGLE_MCP_SERVER] = google.config
         return cls(
             cwd=workspace_dir(task, settings),
             instructions=render_subagent_suffix(
                 task,
                 slack_mcp_server=slack.mcp_server if slack is not None else None,
+                slack_read=can_read(settings),
+                slack_report=can_report(settings),
+                slack_write=can_write(settings),
                 owner=settings.owner_label,
                 assistant=settings.assistant_name,
                 tools_dir=settings.custom_tools_dir,
@@ -163,8 +185,23 @@ class AgentContext:
             ),
             model=model or None,
             auth=resolve_auth(auth, settings, probe=False),
-            mcp_servers=dict(mcp_servers or {}),
+            mcp_servers=servers,
+            mcp_secret_source=(lambda: google.secrets) if google is not None else None,
+            task_id=task.id,
         )
+
+    @property
+    def task_env(self) -> dict[str, str]:
+        """What says, in the agent's own environment, which task it is: every backend
+        puts it there, so a command of Keryx's that the agent runs can hold it to its own
+        task (`keryx slack report` posts to this task's thread and no other's). Not a
+        secret, and not a wall: an agent has a shell, and can unset a variable."""
+        return {TASK_ID_ENV: str(self.task_id)} if self.task_id is not None else {}
+
+    @property
+    def mcp_secrets(self) -> tuple[str, ...]:
+        """What an MCP server's own credential file holds, as it is now."""
+        return tuple(self.mcp_secret_source()) if self.mcp_secret_source is not None else ()
 
     @property
     def mcp_env(self) -> dict[str, str]:
@@ -179,9 +216,10 @@ class AgentContext:
         """The credential, and every MCP value that could be one.
 
         Paths and URLs are configuration, and short values are flags; everything else an
-        MCP server is handed — a client secret, a bot token — is treated as a secret.
+        MCP server is handed — a bot token, an address — is treated as a secret, and so is
+        what one reads from a credential file Keryx wrote for it (`mcp_secrets`).
         """
-        values = [self.auth.secret or ""]
+        values = [self.auth.secret or "", *self.mcp_secrets]
         values += [
             value
             for value in self.mcp_env.values()
@@ -215,13 +253,23 @@ def progress_line(event: ToolCall | FileEdit) -> str:
 class AdapterSession(AgentSession):
     """The `AgentSession` of every real backend: one adapter, driven event by event."""
 
-    def __init__(self, adapter: AgentAdapter, *, session_id: str | None = None) -> None:
+    def __init__(
+        self,
+        adapter: AgentAdapter,
+        *,
+        session_id: str | None = None,
+        secrets: Callable[[], Sequence[str]] | None = None,
+    ) -> None:
         self._adapter = adapter
         self._session_id = session_id
         self._closed = False
+        #: Credentials that change while the session runs (`AgentContext.secrets`), read
+        #: again whenever something is redacted. The adapter's own are what it was handed.
+        self._secrets = secrets
 
     def _redact(self, text: str) -> str:
-        return redact(text, self._adapter.secrets)
+        live = self._secrets() if self._secrets is not None else ()
+        return redact(text, [*self._adapter.secrets, *live])
 
     def _log_failure(self, what: str, exc: BaseException) -> str:
         """Log `exc` with every credential taken out, and return its redacted one-liner.
@@ -361,4 +409,4 @@ class AdapterRunner(AgentRunner):
             context.cwd,
             resume,
         )
-        return AdapterSession(adapter, session_id=resume)
+        return AdapterSession(adapter, session_id=resume, secrets=lambda: context.secrets)

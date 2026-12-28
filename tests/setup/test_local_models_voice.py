@@ -40,7 +40,7 @@ def test_a_voice_server_that_does_not_come_up_has_its_unit_removed(make_ctx, wor
 
     local_models.run_section(ctx)
 
-    assert [argv[1:] for argv in scripts(world)] == [["--voice"], ["--voice", "--uninstall"]]
+    assert [argv[3:] for argv in scripts(world)] == [["--voice"], ["--voice", "--uninstall"]]
     assert ctx.ui.lines("error")[0].endswith("so its service was removed.")
     assert any(voice.REMOVED in line for line in ctx.ui.lines("note"))
 
@@ -101,7 +101,7 @@ WORDS_QUESTION = "voice's words"
 
 
 def installers(world) -> list[str]:
-    return [argv[1] for argv in scripts(world) if len(argv) > 1]
+    return [argv[3] for argv in scripts(world) if argv[:3] == voice.INSTALLER]
 
 
 def test_a_voice_here_gets_a_model_of_its_own_where_one_fits(make_ctx, world):

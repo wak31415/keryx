@@ -9,14 +9,22 @@ import json
 import tomllib
 
 import pytest
+from google_token import signed_in
 
 from keryx import plugins
 
+#: The two settings of a plugin that has a model read for it.
+READER = {"model": ("string", None), "effort": ("choice", ["low", "medium", "high"])}
 #: Every plugin's fields, by key: the type the app edits it as, and its choices.
 FIELDS = {
-    "send_to_slack": {"channel_id": ("string", None), "mcp_server": ("string", None)},
-    "check_email": {"model": ("string", None),
-                    "effort": ("choice", ["low", "medium", "high"])},
+    "slack_report": {"channel_id": ("string", None), "mcp_server": ("string", None)},
+    "slack_read": READER,
+    "slack_message": {},
+    "check_email": READER,
+    "check_calendar": {"calendars": ("choice", ["selected", "primary"]),
+                       "max_events": ("float", None)},
+    "add_calendar_event": {"default_minutes": ("float", None)},
+    "find_document": READER,
     "check_billing": {"provider": ("choice", ["auto", "openai", "anthropic"]),
                       "monthly_budget": ("float", None),
                       "openai_project_id": ("string", None),
@@ -30,7 +38,7 @@ NOTHING = {"slack": False, "google": False, "openai-admin": False, "anthropic-ad
 
 def described(settings, name, connected=NOTHING):
     status = next(one for one in plugins.status(settings) if one.name == name)
-    return plugins.describe(status, connected)
+    return plugins.describe(settings, status, connected)
 
 
 @pytest.mark.parametrize("name", list(plugins.PLUGINS))
@@ -73,7 +81,9 @@ def test_a_field_shows_the_value_in_its_file(settings):
 
 def test_what_each_needs_is_an_integration(settings):
     assert {name: described(settings, name)["needs"] for name in plugins.PLUGINS} == {
-        "send_to_slack": ["slack"], "check_email": ["google"],
+        "slack_report": ["slack"], "slack_read": ["slack"], "slack_message": ["slack"],
+        "check_email": ["google"], "check_calendar": ["google"],
+        "add_calendar_event": ["google"], "find_document": ["google"],
         "check_billing": ["openai-admin", "anthropic-admin"], "cluster_stats": [],
     }
 
@@ -90,10 +100,18 @@ def test_a_plugin_whose_account_is_not_connected_is_not_ready(settings):
 
 
 def test_a_connected_plugin_with_a_setting_missing_says_which(settings):
-    found = described(settings, "send_to_slack", NOTHING | {"slack": True})
-
-    assert found["ready"] is False and found["why"] == "Needs the ID of your Slack DM channel."
     assert described(settings, "cluster_stats")["why"] == "Needs a cluster host."
+
+
+def test_a_connected_account_without_the_part_a_plugin_reads_says_so(settings):
+    """Its own loader is asked, so a card is ready exactly when turning it on would work."""
+    signed_in(settings, services=("gmail",))
+    google = NOTHING | {"google": True}
+
+    assert described(settings, "check_email", google)["ready"] is True
+    for name in ("check_calendar", "add_calendar_event", "find_document"):
+        found = described(settings, name, google)
+        assert found["ready"] is False and "`" not in found["why"], name
 
 
 def test_settings_that_do_not_load_say_so(settings):
@@ -103,7 +121,7 @@ def test_settings_that_do_not_load_say_so(settings):
 
     assert found["ready"] is False
     assert found["why"].startswith("Its settings file does not load:")
-    assert [f["value"] for f in found["fields"]] == ["claude-opus-5-5", "low"]
+    assert {f["key"]: f["value"] for f in found["fields"]} == plugins.defaults("check_email")
 
 
 def test_an_installed_plugin_the_loader_refuses_says_why_without_a_command(settings,
@@ -120,21 +138,21 @@ def test_an_installed_plugin_the_loader_refuses_says_why_without_a_command(setti
 
 def test_slack_that_loads_is_ready_whatever_keryx_holds(settings):
     """Its token may be read from the MCP server's config, and it loads only with one."""
-    plugins.write_config(settings, "send_to_slack", {"channel_id": "D123"})
-    plugins.install(settings, "send_to_slack")
-    refused = next(one for one in plugins.status(settings) if one.name == "send_to_slack")
+    plugins.write_config(settings, "slack_report", {"channel_id": "D123"})
+    plugins.install(settings, "slack_report")
+    refused = next(one for one in plugins.status(settings) if one.name == "slack_report")
 
-    found = plugins.describe(refused, NOTHING)
+    found = plugins.describe(settings, refused, NOTHING)
     assert found["ready"] is False
     assert found["why"] == "Connect Slack in Integrations first."
     loaded = dataclasses.replace(refused, on=True, refused=None)
-    assert plugins.describe(loaded, NOTHING)["ready"] is True
+    assert plugins.describe(settings, loaded, NOTHING)["ready"] is True
 
 
 def test_a_described_plugin_carries_no_secret(settings):
     settings = settings.model_copy(update={"slack_bot_token": "xoxb-shh"})
 
-    assert "shh" not in json.dumps(described(settings, "send_to_slack", NOTHING))
+    assert "shh" not in json.dumps(described(settings, "slack_report", NOTHING))
 
 
 @pytest.mark.parametrize(
@@ -143,7 +161,7 @@ def test_a_described_plugin_carries_no_secret(settings):
      ("the claude CLI is not installed: `uv sync --extra claude`",
       "The claude CLI is not installed."),
      ("no bot token and channel: `keryx config set SLACK_BOT_TOKEN --stdin`, and channel_id "
-      "in send_to_slack.toml", "No bot token and channel."),
+      "in slack_report.toml", "No bot token and channel."),
      ("the guard /x is not a file (blank it for the built-in)",
       "The guard /x is not a file (blank it for the built-in).")],
 )
@@ -157,7 +175,7 @@ def test_an_installed_plugin_refused_with_no_reason_of_its_own_is_not_ready(sett
     status = next(one for one in plugins.status(settings) if one.name == "check_billing")
     refused = dataclasses.replace(status, on=False, refused=None)
 
-    found = plugins.describe(refused, NOTHING | {"openai-admin": True})
+    found = plugins.describe(settings, refused, NOTHING | {"openai-admin": True})
 
     assert found["ready"] is False and found["why"] == "Keryx can't load it; see Diagnostics."
 

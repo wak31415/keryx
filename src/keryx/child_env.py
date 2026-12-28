@@ -78,8 +78,12 @@ def known_secrets(settings: Settings | None = None) -> tuple[str, ...]:
     found: list[object] = []
     known = settings if settings is not None else _settings_now()
     if known is not None:
-        found += [getattr(known, name) for name, info in Settings.model_fields.items()
-                  if not info.repr]
+        for name, info in Settings.model_fields.items():
+            if not info.repr:
+                value = getattr(known, name)
+                # Every further Slack workspace's tokens are one setting: a table of tables.
+                found += [each for table in value.values() for each in table.values()] if (
+                    isinstance(value, dict)) else [value]
     names = secret_variables() | OPERATIONAL_KEEPS
     found += [value for key, value in list(os.environ.items()) if key.upper() in names]
     unique = {str(value) for value in found if value and str(value) != PLACEHOLDER_KEY}

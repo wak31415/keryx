@@ -23,6 +23,7 @@ from openai_codex import InternalRpcError, InvalidRequestError
 from openai_codex.generated.notification_registry import NOTIFICATION_MODELS
 from openai_codex.models import Notification
 
+from agents.fakes import sign_in_to_google
 from keryx import plugins
 from keryx.agents import codex as codex_module
 from keryx.agents.base import AgentOpenError, SteerUnavailable, TokenUsage
@@ -43,10 +44,10 @@ from keryx.tasks.models import Task, TaskKind
 
 
 def turn_on_slack(settings, server: str) -> None:
-    """The `send_to_slack` plugin on, naming `server` as the subagents' Slack."""
+    """The `slack_report` plugin on, naming `server` as the subagents' Slack."""
     settings.ensure_dirs()
-    plugins.write_config(settings, "send_to_slack", {"mcp_server": server})
-    plugins.install(settings, "send_to_slack")
+    plugins.write_config(settings, "slack_report", {"mcp_server": server})
+    plugins.install(settings, "slack_report")
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -462,19 +463,29 @@ async def test_warnings_that_reach_no_turn_are_logged_redacted(settings, caplog)
 # ---------------------------------------------------------------------------------- MCP
 
 
-async def test_google_is_handed_over_with_its_secrets_by_name(settings):
-    settings.google_workspace_mcp = True
-    settings.google_oauth_client_id = "client-id"
-    settings.google_oauth_client_secret = "client-secret-value"
+async def test_google_is_handed_over_from_the_sign_in_with_no_credential_in_sight(settings):
+    token = sign_in_to_google(settings)
     codex = FakeCodex()
 
     await open_session(settings, codex)
 
     google = codex.started[0]["config"]["mcp_servers"]["google"]
-    assert google["command"] == "uvx"
-    assert "GOOGLE_OAUTH_CLIENT_SECRET" in google["env_vars"]
-    assert codex.env["GOOGLE_OAUTH_CLIENT_SECRET"] == "client-secret-value"
-    assert "client-secret-value" not in json.dumps(codex.started[0])
+    assert google["command"] == "env" and "workspace-mcp==2.6.0" in google["args"]
+    assert google["args"][:2] == ["-u", "GOOGLE_OAUTH_CLIENT_ID"]
+    assert google["env_vars"] == ["USER_GOOGLE_EMAIL", "WORKSPACE_MCP_CREDENTIALS_DIR"]
+    assert codex.env["WORKSPACE_MCP_CREDENTIALS_DIR"] == str(settings.data_dir / "google")
+    # The credential is in a file the server reads: not the config, and not the environment.
+    handed = json.dumps(codex.started[0]) + json.dumps(codex.env)
+    assert token.refresh_token not in handed and token.client_secret not in handed
+
+
+async def test_codex_gets_no_google_server_before_anyone_signs_in(settings):
+    settings.google_workspace_mcp = True
+    codex = FakeCodex()
+
+    await open_session(settings, codex)
+
+    assert not codex.started[0].get("config")
 
 
 async def test_the_slack_server_is_translated_from_the_claude_config(settings, monkeypatch):
@@ -587,7 +598,17 @@ async def test_the_stored_login_blanks_every_credential_it_did_not_choose(settin
 
     await open_session(settings, codex)
 
-    assert codex.env == {"OPENAI_API_KEY": "", "CODEX_API_KEY": "", "CODEX_ACCESS_TOKEN": ""}
+    credentials = {key: value for key, value in codex.env.items() if key != "KERYX_TASK_ID"}
+    assert credentials == {"OPENAI_API_KEY": "", "CODEX_API_KEY": "", "CODEX_ACCESS_TOKEN": ""}
+
+
+async def test_the_app_server_is_told_which_task_it_is_working_on(settings):
+    """So a command of Keryx's that the agent runs can hold it to its own task."""
+    codex = FakeCodex()
+
+    await open_session(settings, codex)
+
+    assert codex.env["KERYX_TASK_ID"].isdigit()
 
 
 async def test_the_token_goes_in_the_environment_and_is_never_persisted(settings):
@@ -811,7 +832,7 @@ def test_the_codex_cli_is_the_one_the_sdk_bundles(monkeypatch):
     import codex_cli_bin
 
     assert codex_cli() == str(codex_cli_bin.bundled_codex_path())
-    assert codex_cli_version() == "codex-cli 0.157.1"
+    assert codex_cli_version() == "codex-cli 0.163.0"
 
     def missing():
         raise FileNotFoundError("no binary")
@@ -947,7 +968,7 @@ async def test_a_local_resume_declares_the_provider_again(settings):
 
 
 async def test_mcp_servers_and_the_local_provider_share_the_config(settings):
-    settings.google_workspace_mcp = True
+    sign_in_to_google(settings)
     codex = FakeCodex()
 
     await open_local(settings, codex)

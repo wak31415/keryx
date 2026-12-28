@@ -132,6 +132,26 @@ def test_keeping_the_assistants_name_saves_nothing_for_it(make_ctx):
     assert "ASSISTANT_NAME" not in ConfigStore().stored()
 
 
+def test_renaming_the_assistant_says_the_slack_app_keeps_its_name_until_its_manifest_is_saved(
+    make_ctx,
+):
+    """The app in Slack carries the assistant's name, and Slack learns it only from the
+    manifest: said once, where the name changes, and only when Slack is connected."""
+    answers = [("assistant be called", "Jarvis"), ("What should Jarvis call you", "Ada"),
+               ("mobile numbers", ""), ("Set the PIN", "call")]
+    plain = make_ctx(answers)
+    sections.run_owner(plain)
+    assert not any("Slack" in line for line in plain.ui.lines("note"))
+
+    ConfigStore().unset(["ASSISTANT_NAME"])
+    connected = make_ctx(answers, review=True)
+    connected.save({"SLACK_BOT_TOKEN": "xoxb-1"})
+    sections.run_owner(connected)
+
+    assert ("Your Slack app keeps the name it has until its manifest is saved again: "
+            "`keryx auth login slack` prints it, named Jarvis.") in connected.ui.lines("note")
+
+
 def test_a_name_of_their_own_is_checked_before_it_is_kept(make_ctx):
     ctx = make_ctx(
         [("assistant be called", "other"), ("Its name", "  friday  "), ("call you", ""),
@@ -330,19 +350,13 @@ def test_the_service_waits_for_the_phone(make_ctx):
     assert any("phone set up first" in line for line in ctx.ui.lines("note"))
 
 
-def test_the_service_installer_runs_on_a_yes(make_ctx, world, tmp_path, monkeypatch):
-    script_dir = tmp_path / "repo" / "scripts"
-    script_dir.mkdir(parents=True)
-    for name in ("install-systemd.sh", "install-launchd.sh"):
-        (script_dir / name).write_text("#!/bin/sh\n")
-    monkeypatch.setattr(sections, "repo_root", lambda: tmp_path / "repo")
+def test_the_service_installer_runs_on_a_yes(make_ctx, world):
     ConfigStore().set({"PUBLIC_HOST": "keryx.example.com"})
     ctx = make_ctx([("Install it now", True)])
 
     sections.run_service(ctx)
 
-    [(kind, argv)] = [call for call in world.calls if call[0] == "script"]
-    assert argv[0].startswith(str(script_dir))
+    assert ("service",) in world.calls
     assert ctx.ui.lines("success") == ["the service is installed and running"]
 
 
@@ -426,23 +440,9 @@ def test_an_installed_service_is_said_and_nothing_asked(make_ctx, monkeypatch):
     assert ctx.ui.lines("success") == ["installed: unit"]
 
 
-def test_the_service_outside_a_clone_says_where_the_installer_is(make_ctx, tmp_path, monkeypatch):
-    monkeypatch.setattr(sections, "repo_root", lambda: tmp_path / "no-clone")
-    ctx = make_ctx([])
-
-    sections.run_service(ctx)
-
-    assert any("from a clone" in line for line in ctx.ui.lines("note"))
-
-
-def test_a_failing_installer_or_a_no_is_said(make_ctx, world, tmp_path, monkeypatch):
-    scripts = tmp_path / "repo" / "scripts"
-    scripts.mkdir(parents=True)
-    for name in ("install-systemd.sh", "install-launchd.sh"):
-        (scripts / name).write_text("")
-    monkeypatch.setattr(sections, "repo_root", lambda: tmp_path / "repo")
+def test_a_failing_installer_or_a_no_is_said(make_ctx, world):
     ConfigStore().set({"PUBLIC_HOST": "j.example.com"})
-    world.script_code = 1
+    world.service_error = "cloudflared is not on PATH"
 
     declined = make_ctx([("Install it now", False)])
     sections.run_service(declined)
@@ -450,7 +450,7 @@ def test_a_failing_installer_or_a_no_is_said(make_ctx, world, tmp_path, monkeypa
     sections.run_service(failed)
 
     assert declined.ui.lines("error") == []
-    assert any("exited with 1" in line for line in failed.ui.lines("error"))
+    assert failed.ui.lines("error") == ["cloudflared is not on PATH"]
 
 
 def test_clearing_a_setting_in_the_manual_walk_unsets_it(make_ctx):
@@ -491,14 +491,8 @@ def test_a_new_pin_says_a_running_keryx_needs_a_restart(make_ctx):
     assert any("keryx restart" in line for line in ctx.ui.lines("note"))
 
 
-def test_a_service_another_home_rendered_is_not_installed_over(make_ctx, world, tmp_path,
-                                                                monkeypatch):
+def test_a_service_another_home_rendered_is_not_installed_over(make_ctx, world, monkeypatch):
     """Its labels are the account's: installing would boot the owner's own Keryx out."""
-    scripts = tmp_path / "repo" / "scripts"
-    scripts.mkdir(parents=True)
-    for name in ("install-systemd.sh", "install-launchd.sh"):
-        (scripts / name).write_text("")
-    monkeypatch.setattr(sections, "repo_root", lambda: tmp_path / "repo")
     monkeypatch.setattr(voice, "PLATFORM", "darwin")
     ConfigStore().set({"PUBLIC_HOST": "j.example.com"})
     plist = Path.home() / "Library" / "LaunchAgents" / "dev.keryx.agent.plist"
@@ -512,4 +506,4 @@ def test_a_service_another_home_rendered_is_not_installed_over(make_ctx, world, 
         "Keryx's background processes here belong to another Keryx settings folder, so this "
         f"command leaves them alone. The units were rendered for KERYX_HOME=/srv/other (in "
         f"{plist}); this command runs with KERYX_HOME={os.environ['KERYX_HOME']}."]
-    assert not any(call[0] == "script" for call in world.calls)
+    assert world.calls == []

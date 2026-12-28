@@ -22,7 +22,7 @@ a broken promise to the app's decoder — and this module is the only place it i
 from keryx.config import env_var_name, field_for
 from keryx.config.settings import is_secret
 
-#: The sign-ins `keryx auth login NAME --json` drives.
+#: The sign-ins that are one press in the app; Slack's asks for more, on its Integrations card.
 SIGNINS = ("claude", "codex", "google")
 #: The ids that take no argument.
 ACTIONS = frozenset({

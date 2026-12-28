@@ -10,7 +10,7 @@ from keryx.cli.apps import app
 from keryx.cli import main, serve, restart, tools, forget, diagnostics  # noqa: F401
 from keryx.cli import integrations, approvals  # noqa: F401
 from keryx.cli import tasks, memory, plugins, models, voice, service, pin, setup  # noqa: F401
-from keryx.cli import config, auth, phone  # noqa: F401
+from keryx.cli import config, auth, slack, phone  # noqa: F401
 # isort: on
 
 __all__ = ["app"]

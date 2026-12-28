@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from keryx.tasks import store as store_module
 from keryx.tasks.models import Task, TaskKind, TaskStatus
 from keryx.tasks.store import (
     _V3_COLUMNS,
@@ -396,6 +397,29 @@ async def test_marking_a_task_reported_twice_keeps_the_first_time(store):
     assert (await store.get(task.id)).reported_at == first_time
 
 
+@pytest.mark.parametrize("status", [TaskStatus.QUEUED, TaskStatus.RUNNING])
+async def test_an_unfinished_task_cannot_be_marked_reported(store, status):
+    """There is no result yet to have told them; a stamp now would hide the one to come."""
+    task = await store.create(_task(status=status))
+
+    assert await store.mark_reported([task.id], when=datetime.now(UTC)) == []
+    assert (await store.get(task.id)).reported_at is None
+
+
+async def test_closing_out_an_interrupted_task_spares_one_that_finished_meanwhile(store):
+    """`resume_queued` reads the `running` rows, then closes them: a task that finished
+    between the two keeps its result rather than reading as interrupted."""
+    stuck = await store.create(_task(status=TaskStatus.RUNNING))
+    finished = await _finished(store, "the real result")
+
+    await store.fail_interrupted([stuck.id, finished.id], "stopped", datetime.now(UTC))
+
+    assert (await store.get(stuck.id)).status is TaskStatus.FAILED
+    assert (await store.get(stuck.id)).summary == "stopped"
+    assert (await store.get(finished.id)).status is TaskStatus.DONE
+    assert (await store.get(finished.id)).summary == "all done"
+
+
 async def test_mark_reported_with_no_ids_is_a_no_op(store):
     assert await store.mark_reported([], when=datetime.now(UTC)) == []
 
@@ -515,6 +539,24 @@ async def test_work_that_finished_before_the_upgrade_counts_as_already_told(tmp_
         await store.close()
 
 
+async def test_a_migration_that_dies_halfway_leaves_nothing_half_done(tmp_path, monkeypatch):
+    """Columns added one at a time and committed each would leave the file "duplicate
+    column" on every later start; the upgrade is all or nothing instead."""
+    path = tmp_path / "tasks.db"
+    _v2_database(path)
+    # The last step fails after every earlier column has been added.
+    monkeypatch.setattr(store_module, "_V6_COLUMNS", ("cost_usd REAL", "cost_usd REAL"))
+    with pytest.raises(sqlite3.OperationalError):
+        TaskStore(path)
+    monkeypatch.undo()
+
+    store = TaskStore(path)
+    try:
+        assert len(await store.list()) == 2
+    finally:
+        await store.close()
+
+
 async def test_migrating_is_idempotent_across_reopens(tmp_path):
     path = tmp_path / "tasks.db"
     _v2_database(path)
@@ -605,6 +647,124 @@ async def test_a_v5_database_gains_tokens_and_cost_and_keeps_its_rows(tmp_path):
         await store.close()
 
 
+async def test_a_v6_database_gains_the_slack_columns_and_keeps_its_rows(tmp_path):
+    """v7 and v8 add where a task lives on Slack. Rows from before live nowhere: NULL."""
+    path = tmp_path / "tasks.db"
+    _v2_database(path)
+    conn = sqlite3.connect(path, isolation_level=None)
+    for column in (*_V3_COLUMNS, *_V4_COLUMNS, *_V5_COLUMNS, *store_module._V6_COLUMNS):
+        conn.execute(f"ALTER TABLE tasks ADD COLUMN {column}")
+    conn.execute("UPDATE schema_version SET version = 6")
+    conn.close()
+
+    store = TaskStore(path)
+    try:
+        tasks = await store.list()
+        assert {task.description for task in tasks} == {"old finished work", "old queued work"}
+        assert {(t.slack_workspace, t.slack_channel, t.slack_thread_ts, t.slack_seen,
+                 t.slack_reruns, t.slack_reruns_on) for t in tasks} == {
+            (None, None, None, None, 0, None)
+        }
+        await store.update(tasks[0].id, slack_workspace="default", slack_channel="D1",
+                           slack_thread_ts="17.000100")
+        found = await store.find_by_slack_thread("default", "D1", "17.000100")
+        assert found is not None and found.id == tasks[0].id
+    finally:
+        await store.close()
+
+
+@pytest.mark.parametrize(
+    ("version", "extra"),
+    [
+        # The cut reviewed first: v7 with a column for the latest message alone.
+        (7, ("slack_last_ts TEXT",)),
+        # The cut after it: v8 with where a task was asked apart from where it is answered.
+        # (Before the team was kept beside the thread: v8 grew while it was unreleased.)
+        (8, ("slack_last_ts TEXT", "slack_asked_channel TEXT", "slack_asked_ts TEXT",
+             "slack_seen TEXT", "slack_reruns INTEGER NOT NULL DEFAULT 0",
+             "slack_reruns_on TEXT")),
+    ],
+)
+async def test_a_database_an_earlier_cut_of_this_branch_touched_is_read_without_complaint(
+    tmp_path, caplog, version, extra
+):
+    """Its dead columns are kept (a build that still writes one must not break) and are
+    passed over without the "newer schema" warning, which would be untrue of them."""
+    from keryx.tasks import models
+
+    path = tmp_path / "tasks.db"
+    _v2_database(path)
+    conn = sqlite3.connect(path, isolation_level=None)
+    for column in (*_V3_COLUMNS, *_V4_COLUMNS, *_V5_COLUMNS, *store_module._V6_COLUMNS,
+                   *store_module._V7_COLUMNS, *extra):
+        conn.execute(f"ALTER TABLE tasks ADD COLUMN {column}")
+    conn.execute("UPDATE schema_version SET version = ?", (version,))
+    conn.close()
+    models._warned_columns.clear()
+
+    store = TaskStore(path)
+    try:
+        [task, _] = await store.list()
+        await store.heard_on_slack(task.id, "17.000100", rerun_on="2026-11-23")
+        assert (await store.get(task.id)).slack_seen == "17.000100"
+        assert await store.count_slack_reruns_on("2026-11-23") == 1
+        # And it has every column of today's v8, the team beside a thread included.
+        made = await store.create(Task(id=None, kind=TaskKind.AGENT, description="x",
+                                       slack_workspace="default", slack_team_id="T0A",
+                                       slack_channel="D1", slack_thread_ts="17.000100"))
+        assert (await store.get(made.id)).slack_team_id == "T0A"
+    finally:
+        await store.close()
+    assert "ignoring task column" not in caplog.text
+
+
+async def test_a_task_remembers_the_last_few_slack_messages_it_acted_on(store):
+    task = await store.create(Task(id=None, kind=TaskKind.AGENT, description="x"))
+
+    for n in range(25):
+        await store.heard_on_slack(task.id, f"1700000000.{n:06d}")
+    await store.heard_on_slack(task.id, "1700000000.000010")  # again: still held once
+
+    seen = (await store.get(task.id)).slack_seen.split()
+    assert len(seen) == 20 and seen.count("1700000000.000010") == 1
+    # Kept in the order of the messages: the oldest is what makes room, always.
+    assert (seen[0], seen[-1]) == ("1700000000.000005", "1700000000.000024")
+    assert seen == sorted(seen)
+    with pytest.raises(KeyError):
+        await store.heard_on_slack(999, "1700000000.000001")
+
+
+async def test_slack_reruns_are_counted_by_the_day_and_start_again_on_a_new_one(store):
+    task = await store.create(Task(id=None, kind=TaskKind.AGENT, description="x"))
+    other = await store.create(Task(id=None, kind=TaskKind.AGENT, description="y"))
+
+    await store.heard_on_slack(task.id, "1.000001", rerun_on="2026-11-23")
+    await store.heard_on_slack(task.id, "1.000002", rerun_on="2026-11-23")
+    await store.heard_on_slack(other.id, "1.000003", rerun_on="2026-11-23")
+    await store.heard_on_slack(other.id, "1.000004")  # heard, and no run of it
+
+    assert await store.count_slack_reruns_on("2026-11-23") == 3
+    await store.heard_on_slack(task.id, "2.000001", rerun_on="2026-11-24")
+    assert await store.count_slack_reruns_on("2026-11-24") == 1
+    assert await store.count_slack_reruns_on("2026-11-23") == 1
+    assert (await store.get(task.id)).slack_reruns == 1
+
+
+async def test_a_task_is_found_by_the_slack_thread_it_lives_in(store):
+    kept = await store.create(Task(id=None, kind=TaskKind.AGENT, description="in a thread",
+                                   slack_workspace="work", slack_channel="D1",
+                                   slack_thread_ts="17.000100"))
+    await store.create(Task(id=None, kind=TaskKind.AGENT, description="housekeeping",
+                            internal=True, slack_workspace="work", slack_channel="D1",
+                            slack_thread_ts="17.000100"))
+
+    assert (await store.find_by_slack_thread("work", "D1", "17.000100")).id == kept.id
+    # The same timestamp in another conversation, or another workspace, is another thread.
+    assert await store.find_by_slack_thread("work", "D2", "17.000100") is None
+    assert await store.find_by_slack_thread("default", "D1", "17.000100") is None
+    assert await store.find_by_slack_thread("work", "D1", "17.000200") is None
+
+
 # --- a database that has run ahead of us -----------------------------------
 
 
@@ -665,3 +825,19 @@ async def test_a_column_we_cannot_model_survives_an_update(tmp_path):
         assert kept == "2026-08-25T22:15:46+00:00"
     finally:
         await store.close()
+
+
+async def test_a_thread_is_found_only_in_the_team_it_was_recorded_in(store):
+    """The name a workspace is connected under can come to mean another team."""
+    task = await store.create(Task(id=None, kind=TaskKind.AGENT, description="x",
+                                   slack_workspace="default", slack_team_id="T0A",
+                                   slack_channel="D1", slack_thread_ts="17.000100"))
+    bare = await store.create(Task(id=None, kind=TaskKind.AGENT, description="y",
+                                   slack_workspace="default", slack_channel="D2",
+                                   slack_thread_ts="17.000100"))
+
+    found = await store.find_by_slack_thread("default", "D1", "17.000100", team_id="T0A")
+    assert found.id == task.id
+    assert await store.find_by_slack_thread("default", "D1", "17.000100", team_id="T0B") is None
+    assert await store.find_by_slack_thread("default", "D1", "17.000100") is None
+    assert (await store.find_by_slack_thread("default", "D2", "17.000100")).id == bare.id

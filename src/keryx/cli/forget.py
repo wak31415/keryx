@@ -8,7 +8,7 @@ import typer
 
 from keryx.app import TASK_DB_NAME
 from keryx.cli.apps import app
-from keryx.cli.common import _configure_readonly
+from keryx.cli.common import _configure_readonly, _owner_only
 from keryx.continuity.retention import cutoff_for, prune_with
 from keryx.tasks.store import TaskStore
 
@@ -42,6 +42,7 @@ def forget(
 
     This is not undoable, and `--older-than 0` really does mean everything.
     """
+    _owner_only("delete transcripts and tasks")
     if transcripts_only and tasks_only:
         typer.echo("pick one of --transcripts-only and --tasks-only")
         raise typer.Exit(code=2)

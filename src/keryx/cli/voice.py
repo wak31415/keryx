@@ -20,7 +20,6 @@ from keryx.cli.common import (
 from keryx.config import Settings, field_for, is_secret
 from keryx.config.store import ConfigStore
 from keryx.localmodels import pull, runtimes, speech, use, voice, voice_llm
-from keryx.setup.sections import repo_root
 
 
 @voice_app.callback(invoke_without_command=True)
@@ -224,12 +223,12 @@ def _voice_here(settings: Settings, name: str | None, report: voice.Report) -> i
         else:
             code = voice_llm.bring_up(settings, pick.key, machine,
                                       voice_llm.Under(report, voice_llm.VOICE_STEP),
-                                      save=_saver(store, settings, report), root=repo_root())
+                                      save=_saver(store, settings, report))
             if code != voice.OK:
                 return code
             settings = _configure_readonly()
     return voice.here(settings, voice.machine(), report, save=_saver(store, settings, report),
-                      root=repo_root(), also_save=also,
+                      also_save=also,
                       choose_voice=lambda: name or voice.current_voice(settings, store))
 
 
@@ -279,7 +278,7 @@ def voice_llm_shared(
 
     def run(settings: Settings, report: voice_llm.Report) -> int:
         return voice_llm.shared(settings, voice_llm.machine(), report,
-                                save=_saver(ConfigStore(), settings, report), root=repo_root())
+                                save=_saver(ConfigStore(), settings, report))
 
     _voice_llm_stream(as_json, "configure", run, "`keryx voice llm shared` again finishes it")
 
@@ -301,7 +300,7 @@ def voice_llm_here(
 
     def run(settings: Settings, report: voice_llm.Report) -> int:
         return voice_llm.here(settings, model, voice_llm.machine(), report,
-                              save=_saver(ConfigStore(), settings, report), root=repo_root())
+                              save=_saver(ConfigStore(), settings, report))
 
     _voice_llm_stream(as_json, voice_llm.STEPS[0], run,
                       "the next `keryx voice llm here` picks up where this stopped")
@@ -345,7 +344,7 @@ def voice_llm_remote(
             key = None
         return voice_llm.remote(settings, url, model, voice_llm.machine(), report, key=key,
                                 new_key=key_stdin or clear_key,
-                                save=_saver(ConfigStore(), settings, report), root=repo_root())
+                                save=_saver(ConfigStore(), settings, report))
 
     _voice_llm_stream(as_json, "check", run, "`keryx voice llm remote` again finishes it")
 

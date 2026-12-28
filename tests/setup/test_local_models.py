@@ -40,9 +40,7 @@ def test_a_model_on_this_machine_is_downloaded_served_and_tried(make_ctx, world)
     # `keryx models pull`'s own steps, never a copy of them.
     assert world.calls.index(("pull", CODER.key)) < world.calls.index(("download", CODER.url))
     assert ctx.ui.progressed[-1] == CODER.size
-    [installer] = scripts(world)
-    assert installer[0].endswith(("install-systemd.sh", "install-launchd.sh"))
-    assert installer[1:] == ["--llm"]
+    assert scripts(world) == [[*voice.INSTALLER, "--llm"]]
     assert ("wait", "models", "http://127.0.0.1:8090/v1") in world.calls
     assert ("smoke", "local") in world.calls
     assert "the local model ran a task" in ctx.ui.lines("success")
@@ -234,7 +232,7 @@ def test_the_voice_on_this_machine_is_installed_voiced_and_only_then_used(make_c
     local_models.run_section(ctx)
 
     assert scripts(world)[0] == s2s_install_argv()
-    assert scripts(world)[1][1:] == ["--voice"]
+    assert scripts(world)[1] == [*voice.INSTALLER, "--voice"]
     settings = ctx.refresh()
     assert settings.voice_server_voice == "bm_george"  # Jarvis's
     assert settings.voice_server_port == 8766
@@ -315,7 +313,7 @@ def test_back_to_openai_and_no_local_agent(make_ctx, world):
     assert settings.voice_mode == "openai" and settings.local_agent_base_url is None
     assert settings.voice_base_url == "http://127.0.0.1:8765/v1"  # kept for the way back
     assert settings.agent_backend == "claude" and settings.enabled_agents == ("claude",)
-    assert any("--uninstall" in line for line in ctx.ui.lines("note"))
+    assert any("keryx models stop" in line for line in ctx.ui.lines("note"))
     assert any("OPENAI_API_KEY" in line for line in ctx.ui.lines("note"))
 
 
@@ -407,18 +405,7 @@ def test_a_failed_brew_install_or_unit_install_is_said(make_ctx, world, monkeypa
                     ("Which model?", "qwen3.5-4b")])
     local_models.run_section(ctx)
     assert ctx.ui.lines("error") == ["The model server's service could not be installed."]
-    assert "install-systemd.sh --llm exited with 3" in ctx.ui.lines("note")
-
-
-def test_no_installer_beside_the_code_is_said(make_ctx, world, monkeypatch, tmp_path):
-    monkeypatch.setattr(local_models, "repo_root", lambda: tmp_path)
-    ctx = make_ctx([("model run", "here"), ("voice on a call", "openai"),
-                    ("Which model?", "qwen3.5-4b")])
-
-    local_models.run_section(ctx)
-
-    assert ctx.ui.lines("error")[0] == voice.NO_CHECKOUT
-    assert any("is not here" in line for line in ctx.ui.lines("note"))
+    assert "Keryx's installer exited with 3" in ctx.ui.lines("note")
 
 
 def test_the_gguf_question_wants_a_gguf_that_is_there(tmp_path):
@@ -472,7 +459,7 @@ def test_the_voice_unit_that_will_not_install_saves_no_voice(make_ctx, world):
     ctx = make_ctx([("model run", "keep"), ("voice on a call", "here"), ("Which voice?", DEFAULT)])
     local_models.run_section(ctx)
     assert ctx.ui.lines("error")[0] == "The voice server's service could not be installed."
-    assert any(line.endswith("--voice exited with 1") for line in ctx.ui.lines("note"))
+    assert any(line == "Keryx's installer exited with 1" for line in ctx.ui.lines("note"))
     assert ctx.refresh().voice_server_voice == "bf_emma"  # the one chosen before is offered
     assert ctx.refresh().voice_base_url is None
 
@@ -530,7 +517,7 @@ def test_a_new_model_that_fails_puts_the_working_one_back(make_ctx, world):
 
     local_models.run_section(ctx)
 
-    assert [argv[1:] for argv in scripts(world)] == [["--llm"], ["--llm", "--uninstall"],
+    assert [argv[3:] for argv in scripts(world)] == [["--llm"], ["--llm", "--uninstall"],
                                                      ["--llm"]]
     settings = ctx.refresh()
     assert settings.agent_server_model == OLD.key and settings.local_agent_model == OLD.key

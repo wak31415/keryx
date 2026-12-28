@@ -11,8 +11,11 @@ from typer.testing import CliRunner
 
 from keryx.cli import app
 from keryx.config.store import ConfigStore
-from keryx.setup import auth_stream
+from keryx.setup import auth_stream, google, slack
 from setup.auth_fakes import SIGN_IN, TOKEN, TOKEN_SHOWN, TYPED, URL, Clock, FakeChild
+from setup.test_auth import PipedSlack, connected_slack
+from setup.test_auth_stream import CLIENT_ID, SECRET
+from setup.test_google import FakePost, ScriptedListener
 
 runner = CliRunner()
 
@@ -70,18 +73,20 @@ def test_the_service_is_refused_as_one_event(child, monkeypatch):
     assert result.exit_code == 1
     assert events(result) == [{"event": "error",
                                "message": "only the owner may sign in, at their own terminal",
-                               "detail": None}]
+                               "detail": None, "reason": None}]
     assert "child" not in made
 
 
 @pytest.mark.parametrize(
     "argv",
-    [["auth", "login", "twitter", "--json"],
-     ["auth", "login", "gmail", "--json", "--callback-url", "http://localhost:1/?code=c"]],
-    ids=["unknown", "two-step"],
+    [["twitter"], ["gmail", "--callback-url", "http://localhost:1/?code=c"],
+     ["claude", "--services", "gmail"], ["google", "--services", "fax"],
+     ["google", "--stdin"], ["google", "--client-id", "x", "--client-file", "y"], ["slack"]],
+    ids=["unknown", "two-step", "another's", "no-such-service", "slack's", "two-clients",
+         "slack-with-nothing"],
 )
 def test_a_wrong_command_line_is_one_error_event_and_exit_2(argv):
-    result = runner.invoke(app, argv)
+    result = runner.invoke(app, ["auth", "login", *argv, "--json"])
 
     assert result.exit_code == 2
     assert [event["event"] for event in events(result)] == ["error"]
@@ -97,4 +102,68 @@ def test_an_unexpected_failure_is_still_one_ending(child, monkeypatch):
 
     assert result.exit_code == 1
     assert events(result) == [{"event": "error", "message": "Something unexpected stopped it.",
-                               "detail": "RuntimeError: boom"}]
+                               "detail": "RuntimeError: boom", "reason": None}]
+
+
+def test_a_google_client_copied_by_hand_has_its_secret_on_stdin(monkeypatch):
+    listener, post = ScriptedListener(), FakePost()
+    monkeypatch.setattr(google, "listen", lambda: listener)
+    monkeypatch.setattr(google.httpx, "post", post)
+
+    result = runner.invoke(
+        app, ["auth", "login", "google", "--json", "--client-id", CLIENT_ID], input=f"{SECRET}\n")
+
+    assert result.exit_code == 0, result.output
+    assert [event["event"] for event in events(result)] == ["open", "done"]
+    assert post.calls[0][1]["client_secret"] == SECRET and SECRET not in result.output
+
+
+def test_slacks_tokens_are_read_from_stdin(monkeypatch):
+    monkeypatch.setattr(slack, "SlackApi", PipedSlack().api)
+
+    result = runner.invoke(
+        app, ["auth", "login", "slack", "--json", "--stdin", "--no-test", "--allow", "none"],
+        input="xoxb-1\nxoxp-1\n")
+
+    assert result.exit_code == 0, result.output
+    assert [event["event"] for event in events(result)] == ["done"]
+
+
+@pytest.mark.parametrize("argv", [["google"], ["slack"], ["slack", "--allow", "requests"]],
+                         ids=" ".join)
+def test_describe_is_one_document_and_saves_nothing(argv, monkeypatch):
+    monkeypatch.setenv("KERYX_ACTOR", "service")  # it only reads, so a task may ask
+
+    result = runner.invoke(app, ["auth", "login", *argv, "--describe", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["name"] == argv[0]
+    assert ConfigStore().stored() == {}
+
+
+@pytest.mark.parametrize("argv", [["claude", "--describe", "--json"], ["google", "--describe"],
+                                  ["slack", "--allow", "fax", "--describe", "--json"]],
+                         ids=" ".join)
+def test_describing_what_cannot_be_is_exit_2(argv):
+    assert runner.invoke(app, ["auth", "login", *argv]).exit_code == 2
+
+
+def test_signing_out_is_one_document():
+    for name in ("google", "slack"):
+        result = runner.invoke(app, ["auth", "logout", name, "--json"])
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == {
+            "name": name, "signed_in": False, "url": None,
+            "message": f"{name.capitalize()} was not "
+                       f"{'signed in' if name == 'google' else 'connected'}."}
+
+
+def test_disconnecting_slack_says_the_app_is_the_owners_to_remove(settings):
+    connected_slack(settings, "requests")
+
+    result = runner.invoke(app, ["auth", "logout", "slack", "--json"])
+
+    said = json.loads(result.stdout)
+    assert said["message"].startswith("Slack is disconnected.") and said["url"] == slack.APPS_URL
+    assert "SLACK_BOT_TOKEN" not in ConfigStore()._secrets()

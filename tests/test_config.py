@@ -372,26 +372,14 @@ def test_skipping_signatures_behind_a_public_host_is_refused(tmp_path):
     assert "\n" not in refusal
 
 
-@pytest.mark.parametrize("name", ["DEMO_MODE", "FAKE_AGENTS"])  # the old name, for a release
-def test_demo_mode_env(monkeypatch, tmp_path, name):
+def test_demo_mode_env(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    monkeypatch.setenv(name, "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "keryx"))
 
     settings = Settings(_env_file=None)
 
     assert settings.demo_mode is True
-
-
-def test_an_old_name_in_the_config_file_is_read_and_the_new_one_wins(tmp_path):
-    store = ConfigStore()
-    store.config_path.parent.mkdir(parents=True, exist_ok=True)
-    store.config_path.write_text("FAKE_AGENTS = true\n")
-
-    assert Settings(_env_file=None, openai_api_key="x").demo_mode is True
-
-    store.config_path.write_text("FAKE_AGENTS = true\nDEMO_MODE = false\n")
-    assert Settings(_env_file=None, openai_api_key="x").demo_mode is False
 
 
 def test_a_pin_in_the_config_file_is_no_pin(tmp_path):
@@ -750,6 +738,7 @@ def test_a_pin_file_that_cannot_be_read_is_no_pin(tmp_path):
 
     assert make(tmp_path).pin is None
 
+
 def test_moving_data_dir_neither_loses_the_pin_nor_opens_the_door(tmp_path):
     """Where the PIN is must not depend on a setting. It used to be `DATA_DIR/pin`, so a
     `DATA_DIR` pointed at an empty directory found no PIN — and no PIN is an open door."""
@@ -760,6 +749,7 @@ def test_moving_data_dir_neither_loses_the_pin_nor_opens_the_door(tmp_path):
     assert moved.pin == "123456"
     assert moved.pin_enrolment_open is False
     assert moved.enrol_pin("654321") is False
+
 
 def test_nothing_of_the_owners_is_read_out_before_a_pin_exists(tmp_path):
     """`BRIEFING_BEFORE_PIN` says when the PIN stops mattering; with none there is no line.

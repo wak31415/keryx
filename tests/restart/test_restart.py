@@ -25,6 +25,9 @@ from keryx.restart.coordinator import (
     EXEC_CONFIRM_S,
     FOREIGN_MESSAGE,
     MAX_CALLBACK_ATTEMPTS,
+    UP_TO_DATE_MESSAGE,
+    UPGRADE_MESSAGE,
+    UPGRADE_UNSUPPORTED_MESSAGE,
     RestartCoordinator,
 )
 from keryx.restart.health import health_probe, wait_until_serving
@@ -653,8 +656,8 @@ async def test_a_live_call_holds_the_restart_until_it_ends(tmp_path):
     assert harness.spawn.commands == [["systemctl", "--user", "restart", SYSTEMD_UNIT]]
 
 
-async def test_a_call_that_never_ends_cancels_the_restart(tmp_path):
-    """Rather than cut somebody off, the restart gives up and leaves no record behind."""
+async def test_a_call_that_never_ends_gives_the_restart_up_as_failed(tmp_path):
+    """Rather than cut somebody off, the restart gives up — and says so, never silently."""
     harness = Harness(make_settings(tmp_path))
     harness.sessions.add(FakeVoiceSession(channel="phone"))
 
@@ -662,7 +665,9 @@ async def test_a_call_that_never_ends_cancels_the_restart(tmp_path):
     await harness.settle()
 
     assert harness.spawn.commands == []
-    assert harness.record() is None
+    record = harness.record()
+    assert record.state == "failed"
+    assert "a session has been live" in record.error
 
 
 async def test_force_restarts_through_a_live_call(tmp_path):
@@ -684,6 +689,79 @@ async def test_a_second_request_does_not_stack(tmp_path):
     result = await harness.coordinator.request()
 
     assert result["status"] == "already_pending"
+
+
+UPGRADE = [("it did not install", ["uv", "tool", "upgrade"]), ("it does not start", ["v"])]
+
+
+@pytest.fixture
+def upgradable(monkeypatch):
+    """An installer install, and PyPI has a newer release than the one running."""
+    monkeypatch.setattr("keryx.restart.coordinator.upgrade_steps", lambda: UPGRADE)
+    monkeypatch.setattr("keryx.restart.coordinator.newest_release", lambda: "v2-def5678")
+
+
+@pytest.mark.parametrize("newest", ["v2-def5678", None])  # None: PyPI could not say
+async def test_an_upgrade_installs_during_the_call_and_restarts_once_it_ends(
+    tmp_path, monkeypatch, upgradable, newest
+):
+    monkeypatch.setattr("keryx.restart.coordinator.newest_release", lambda: newest)
+    harness = Harness(make_settings(tmp_path))
+    session = FakeVoiceSession(channel="phone")
+    harness.sessions.add(session)
+    harness.sleep.hook = lambda calls: session.__setattr__("is_live", False)
+
+    result = await harness.coordinator.request(origin_channel="phone", upgrade=True)
+    await harness.settle()
+
+    assert (result["status"], result["message"]) == ("deferred", UPGRADE_MESSAGE)
+    assert harness.spawn.commands == [
+        ["uv", "tool", "upgrade"], ["v"], ["systemctl", "--user", "restart", SYSTEMD_UNIT],
+    ]
+    assert harness.sleep.calls  # the restart waited for the call, the install did not
+
+
+async def test_an_upgrade_that_fails_restarts_nothing_and_says_why(tmp_path, upgradable):
+    harness = Harness(make_settings(tmp_path), spawn=FakeSpawn(code=1))
+
+    await harness.coordinator.request(upgrade=True)
+    await harness.settle()
+
+    assert harness.spawn.commands == [["uv", "tool", "upgrade"]]
+    record = harness.record()
+    assert (record.state, record.error) == ("failed", "it did not install")
+    assert "it did not install" in harness.twilio.sms[0][1]
+
+
+async def test_an_upgrade_step_that_cannot_run_restarts_nothing(tmp_path, upgradable):
+    harness = Harness(make_settings(tmp_path), spawn=FakeSpawn(error=FileNotFoundError("uv")))
+
+    await harness.coordinator.request(upgrade=True)
+    await harness.settle()
+
+    assert harness.record().error == "it did not install"
+
+
+async def test_an_upgrade_with_nothing_newer_says_so_and_writes_nothing(
+    harness, monkeypatch, upgradable
+):
+    monkeypatch.setattr("keryx.restart.coordinator.newest_release", lambda: VERSION)
+
+    result = await harness.coordinator.request(upgrade=True)
+
+    assert result == {"status": "up_to_date", "message": UP_TO_DATE_MESSAGE.format(version=VERSION)}
+    assert harness.record() is None and harness.spawn.commands == []
+
+
+async def test_an_upgrade_outside_the_installer_is_refused_and_writes_nothing(
+    harness, monkeypatch
+):
+    monkeypatch.setattr("keryx.restart.coordinator.upgrade_steps", lambda: None)
+
+    result = await harness.coordinator.request(upgrade=True)
+
+    assert (result["status"], result["message"]) == ("unsupported", UPGRADE_UNSUPPORTED_MESSAGE)
+    assert harness.record() is None and harness.spawn.commands == []
 
 
 async def test_no_service_manager_refuses_and_writes_nothing(tmp_path):
@@ -964,7 +1042,9 @@ async def test_a_restart_that_loaded_nothing_says_so(tmp_path):
     summary = await harness.coordinator.status_summary(record, phone_up=True)
 
     assert "the checkout did not change" in summary
-    assert "task 7" in summary
+    # Texted and spoken as it stands, so it names no task number (which is internal).
+    assert "the work this restart was to load may not have landed" in summary
+    assert "task 7" not in summary
 
 
 async def test_an_unchanged_checkout_is_only_worth_saying_when_a_task_was_loading(tmp_path):
@@ -1039,7 +1119,7 @@ async def test_a_commit_made_before_the_restart_still_counts_as_loaded(tmp_path,
     assert "did not change" not in summary
 
 
-async def test_the_call_back_names_the_task_the_restart_loaded(harness):
+async def test_the_call_back_says_the_restart_was_loading_work_and_carries_its_id(harness):
     harness.store.save(pending(task_id=12))
 
     await harness.coordinator.resume(wait_ready=lambda: ready())
@@ -1047,7 +1127,8 @@ async def test_the_call_back_names_the_task_the_restart_loaded(harness):
     parameters = stream_parameters(harness.twilio.calls[0]["twiml"])
     info = harness.tokens.redeem(parameters["token"])
     assert info is not None
-    assert "task 12" in info.extra["opening_context"]
+    assert "to load work they had asked for" in info.extra["opening_context"]
+    assert "task 12" not in info.extra["opening_context"]  # not the model's to say
     # So `mark_reported` may stamp it before the PIN: the call opened with its result.
     assert info.extra["task_id"] == 12
 
@@ -1343,7 +1424,7 @@ def test_the_watchdog_runs_this_interpreter_not_whatever_is_on_path(tmp_path):
     )
 
     assert plan is not None
-    assert plan.argv[-4:] == [sys.executable, "-m", "keryx", "restart-watch"]
+    assert plan.argv[-3:] == [sys.executable, "-m", "keryx.restart.watchdog"]
 
 
 def test_the_watchdogs_own_output_goes_somewhere_a_person_can_find(tmp_path):
@@ -1401,7 +1482,7 @@ def test_launchd_needs_no_help_escaping(tmp_path):
     plan = watch_command(make_settings(tmp_path), ServiceTarget("launchd", LAUNCHD_LABEL))
 
     assert plan is not None
-    assert plan.argv == [sys.executable, "-m", "keryx", "restart-watch"]
+    assert plan.argv == [sys.executable, "-m", "keryx.restart.watchdog"]
     assert plan.redirect  # nobody else will point its output anywhere
 
 
@@ -1521,6 +1602,23 @@ async def test_the_restart_goes_ahead_once_the_task_finishes(tmp_path):
     await store.close()
 
 
+async def test_a_task_that_outlasts_the_wait_fails_the_restart_out_loud(tmp_path):
+    """A task may run for hours; giving up must reach the owner, not clear the record."""
+    store = TaskStore(":memory:")
+    await running_task(store)
+    harness = Harness(make_settings(tmp_path), tasks=store)
+
+    await harness.coordinator.request(reason="new code")
+    await harness.settle()
+
+    assert harness.spawn.commands == []
+    record = harness.record()
+    assert record.state == "failed"
+    assert "1 task(s) have been running" in record.error
+    assert harness.twilio.sms and "did not go through" in harness.twilio.sms[0][1]
+    await store.close()
+
+
 async def test_a_queued_task_does_not_hold_a_restart_off(tmp_path):
     """Queued work has not started, so the restart costs it nothing but its place in line."""
     store = TaskStore(":memory:")
@@ -1596,7 +1694,10 @@ async def test_the_call_back_leads_with_the_work_that_asked_for_the_restart(tmp_
     assert "add a recall tool" in context  # what they asked for
     assert "I added the recall tool" in context  # what came back
     assert "back up after" in context  # and whether it is running
-    assert f"mark_reported for task {task.id}" in context
+    # The id is there as a tool argument, with the rule beside it, and nowhere else.
+    assert f"mark_reported with task_ids [{task.id}]" in context
+    assert "never say a task number out loud" in context
+    assert "about task" not in context
     await store.close()
 
 
@@ -1611,7 +1712,7 @@ async def test_a_restart_naming_a_task_that_is_gone_still_confirms_itself(tmp_pa
     parameters = stream_parameters(harness.twilio.calls[0]["twiml"])
     context = harness.tokens.redeem(parameters["token"]).extra["opening_context"]
     assert "restarted" in context
-    assert "task 999" in context
+    assert "to load work they had asked for" in context and "task 999" not in context
     await store.close()
 
 

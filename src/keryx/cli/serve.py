@@ -12,15 +12,14 @@ from typing import Annotated
 import typer
 import uvicorn
 
-from keryx import plugins
 from keryx.app import AppState, build_app_state, shutdown_app_state
 from keryx.cli.apps import app
-from keryx.cli.common import LOG_FORMAT, _configure
+from keryx.cli.common import _configure
 from keryx.config import Settings, secure_dir
 from keryx.config.permissions import ACTOR_ENV, SERVICE
-from keryx.config.store import ConfigStore
 from keryx.continuity.retention import prune
 from keryx.events import EventBus
+from keryx.logging_util import LOG_FORMAT, drop_queries_from_the_access_log, uvicorn_log_level
 from keryx.realtime import make_provider
 from keryx.restart.health import wait_until_serving
 from keryx.restart.version import mark_running, mark_startup_logs
@@ -52,11 +51,6 @@ def _add_file_logging(settings: Settings) -> None:
 
 @app.command()
 def serve(
-    no_wakeword: Annotated[
-        # Accepted and ignored: service units installed before the wake word left `main`
-        # still pass it, and a restart must not fail on an unknown option.
-        bool, typer.Option("--no-wakeword", hidden=True)
-    ] = False,
     demo: Annotated[
         bool,
         typer.Option(
@@ -64,10 +58,6 @@ def serve(
             help="Try the phone before a coding agent is set up: every task comes back with "
             "a sample answer, and no agent tokens are spent.",
         ),
-    ] = False,
-    fake_agents: Annotated[
-        # Its name until 2026-09-29, kept for one release.
-        bool, typer.Option("--fake-agents", hidden=True)
     ] = False,
     host: Annotated[
         str | None, typer.Option("--host", help="Override HOST for the phone server.")
@@ -79,7 +69,7 @@ def serve(
     """Run Keryx: the Twilio phone server."""
     # Only pass overrides that were actually asked for; everything else is the store's.
     overrides: dict[str, object] = {}
-    if demo or fake_agents:
+    if demo:
         overrides["demo_mode"] = True
     if host is not None:
         overrides["host"] = host
@@ -96,14 +86,6 @@ def serve(
         typer.echo(f"keryx cannot start: {refusal}", err=True)
         raise typer.Exit(2)
     _add_file_logging(settings)
-    if leftover := plugins.retired_in(ConfigStore()):
-        # Ignored, never fatal: they are plugin settings now, and the plugin is off until
-        # they are moved into its file.
-        log.warning(
-            "config.toml still holds %s, which are plugin settings now: "
-            "`keryx plugins install --from-settings`",
-            ", ".join(leftover),
-        )
     # Everything this process starts — every subagent — is the service, not the owner, when
     # it runs `keryx config set` (keryx.config.permissions).
     os.environ[ACTOR_ENV] = SERVICE
@@ -139,7 +121,7 @@ async def _serve(settings: Settings) -> None:
     # server is really listening. It is deliberately not one of the `tasks` below: finishing
     # is what it does, and that must not bring the server down with it.
     callback_task = asyncio.create_task(
-        _confirm_then_drain(state, ready=lambda: wait_until_serving(server)),
+        _settle_then_listen(state, ready=lambda: wait_until_serving(server)),
         name="restart-callback",
     )
 
@@ -159,6 +141,29 @@ async def _serve(settings: Settings) -> None:
             await callback_task
         # Subagents outlive a session but not the process: stop them and close the store.
         await shutdown_app_state(state)
+
+
+async def _settle_then_listen(state: AppState, *, ready) -> None:
+    """Confirm a restart and pick the queue back up, and only then start hearing Slack.
+
+    In that order: a message that started a task while a restart was still being confirmed
+    would be counted among the work that restart interrupted. Hearing Slack is a
+    connection outwards per workspace that has it ticked (`keryx.slack_inbox`), and
+    nothing about it may stop the server: a failure here is logged and Slack stays unheard.
+    """
+    try:
+        await _confirm_then_drain(state, ready=ready)
+    except Exception:
+        log.exception("the startup housekeeping failed")
+    if state.slack_inbox is None:
+        return
+    try:
+        listening = state.slack_inbox.start()
+    except Exception:
+        log.exception("could not start listening to Slack")
+        return
+    for name in listening:
+        typer.echo(f"listening to Slack for your messages in {name}")
 
 
 async def _confirm_then_drain(state: AppState, *, ready) -> None:
@@ -187,15 +192,21 @@ def _build_server(state: AppState) -> uvicorn.Server:
 
     `lifespan="off"`: the app has no startup/shutdown hooks, and everything it needs is
     already built in `AppState`.
+
+    uvicorn's own logging is held back twice (`keryx.logging_util`): it is never run below
+    `info`, where it would log the media socket's frames, and its access log loses the
+    query string, which for a report link is the token. The filter goes on after
+    `uvicorn.Config`, which is what sets that logger up.
     """
     settings = state.settings
     config = uvicorn.Config(
         create_app(state),
         host=settings.host,
         port=settings.port,
-        log_level=settings.log_level.lower(),
+        log_level=uvicorn_log_level(settings.log_level),
         lifespan="off",
     )
+    drop_queries_from_the_access_log()
     return uvicorn.Server(config)
 
 

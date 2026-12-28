@@ -67,17 +67,9 @@ def told(event: dict) -> str:
     """An error event's sentence and its detail: everything it says, wherever it says it."""
     return f"{event['message']} {event.get('detail') or ''}"
 
-def checkout(root) -> None:
-    """The installers beside the code (`keryx.cli.repo_root`, the suite's own directory)."""
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (root / "scripts" / name).write_text("#!/bin/sh\n")
-
-
 @pytest.fixture
 def machine(monkeypatch, tmp_path, every_agent_installed):
     found = Machine()
-    checkout(tmp_path / "checkout")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.setattr(runtimes, "speech_to_speech", lambda: found.s2s)
     monkeypatch.setattr(use, "unit_installed", lambda kind, **_: found.unit)
@@ -373,7 +365,7 @@ def test_use_here_streams_its_steps_then_done(machine):
     assert events[-1] == {"event": "done", "base_url": "http://127.0.0.1:8765/v1"}
     assert machine.fetches[0][0] == "/tools/s2s/bin/python"
     assert machine.scripts[0] == runtimes.s2s_install_argv()
-    assert machine.scripts[1][1:] == ["--voice"]
+    assert machine.scripts[1][3:] == ["--voice"]
     settings = ConfigStore().stored()
     assert settings["VOICE_SERVER_VOICE"] == "bm_george"
     # `VOICE_MODE` says it; the loopback address too, for one release, for a build behind.
@@ -435,19 +427,6 @@ def test_use_here_in_words(machine):
     assert "keryx restart" in result.stdout
 
 
-def test_use_here_with_no_checkout_says_to_run_it_from_a_clone(machine, monkeypatch, tmp_path):
-    ConfigStore().set(WORDS)
-    machine.s2s = "/bin/s2s"
-    patch_cli(monkeypatch, "repo_root", lambda: tmp_path / "not-a-checkout")
-
-    result = runner.invoke(app, ["voice", "use", "here", "--json"])
-
-    assert result.exit_code == 2
-    assert events_of(result) == [{"event": "error", "message": voice.NO_CHECKOUT,
-                                  "detail": "scripts/install-launchd.sh is not here: run it "
-                                  "with --voice from a clone of Keryx"}]
-
-
 def test_use_here_that_does_not_come_up_says_where_its_log_is(machine):
     ConfigStore().set(WORDS)
     machine.s2s, machine.wait_problem = "/bin/s2s", "no Realtime socket"
@@ -470,7 +449,7 @@ def test_use_here_whose_server_never_answers_removes_its_unit_first(machine):
     result = runner.invoke(app, ["voice", "use", "here", "--json"])
 
     assert result.exit_code == 1
-    assert [argv[1:] for argv in machine.scripts] == [["--voice"], ["--voice", "--uninstall"]]
+    assert [argv[3:] for argv in machine.scripts] == [["--voice"], ["--voice", "--uninstall"]]
     assert voice.REMOVED in events_of(result)[-1]["detail"]
 
 
@@ -484,7 +463,7 @@ def test_use_here_cancelled_while_its_server_starts_removes_its_unit_then_says_s
 
     assert result.exit_code == 130
     assert events_of(result)[-1] == {"event": "cancelled"}
-    assert [argv[1:] for argv in machine.scripts] == [["--voice"], ["--voice", "--uninstall"]]
+    assert [argv[3:] for argv in machine.scripts] == [["--voice"], ["--voice", "--uninstall"]]
     assert "VOICE_BASE_URL" not in ConfigStore().stored()
 
 
@@ -585,11 +564,6 @@ def _done(monkeypatch, machine, tmp_path):
     ConfigStore().set(WORDS)
 
 
-def _no_checkout(monkeypatch, machine, tmp_path):
-    ConfigStore().set(WORDS)
-    patch_cli(monkeypatch, "repo_root", lambda: tmp_path / "not-a-checkout")
-
-
 def _unsupported(monkeypatch, machine, tmp_path):
     ConfigStore().set(WORDS)
     monkeypatch.setattr(voice, "PLATFORM", "freebsd14")
@@ -678,12 +652,11 @@ def _save_refused(monkeypatch, machine, tmp_path):
      (_unparsable, "error", 1, "does not parse"),
      (_save_refused, "error", 1, "VOICE_SERVER_PORT must be a port"),
      (_no_words_server, "error", 2, "The local model server isn't running"),
-     (_no_checkout, "error", 2, "from a clone of Keryx"),
      (_unsupported, "error", 2, "launchd or systemd"),
      (_bad_voice, "error", 2, "is not a Kokoro voice's name"),
      (_install_failed, "error", 1, "speech-to-speech could not be installed"),
      (_too_little_disk, "error", 1, "needs about 5 GB free"),
-     (_unit_failed, "error", 1, "--voice exited with 4"),
+     (_unit_failed, "error", 1, "installer exited with 4"),
      (_never_up, "error", 1, "did not come up"),
      (_cancelled, "cancelled", 130, None),
      (_service, "error", 1, "only the owner may"),

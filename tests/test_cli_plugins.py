@@ -46,7 +46,7 @@ def test_the_list_describes_each_plugin_and_keeps_what_it_had(settings_stub):
     assert [one["name"] for one in found] == list(plugins.PLUGINS)
     for one in found:
         assert set(one) == KEPT | ADDED
-    billing = found[2]
+    billing = next(one for one in found if one["name"] == "check_billing")
     assert billing["title"] == "Billing" and billing["ready"] is False
     assert billing["needs"] == ["openai-admin", "anthropic-admin"]
 
@@ -57,7 +57,8 @@ def test_an_admin_key_makes_billing_ready(settings_stub, monkeypatch):
 
     result = runner.invoke(app, ["plugins", "--json"])
 
-    billing = json.loads(result.stdout)["plugins"][2]
+    billing = next(one for one in json.loads(result.stdout)["plugins"]
+                   if one["name"] == "check_billing")
     assert billing["ready"] is True and billing["why"] is None
     assert "shh" not in result.stdout
 
@@ -72,7 +73,7 @@ def test_install_json_says_it_is_on(settings_stub):
 
 
 def test_install_json_refused_prints_no_json(settings_stub):
-    result = runner.invoke(app, ["plugins", "install", "send_to_slack",
+    result = runner.invoke(app, ["plugins", "install", "slack_report",
                                  "--set", "channel_id=D123", "--json"])
 
     assert result.exit_code == 1
@@ -84,12 +85,6 @@ def test_install_json_of_a_template_says_it_stays_off(settings_stub):
 
     document = json.loads(result.stdout)
     assert document["name"] == "cluster_stats" and document["on"] is False
-
-
-def test_install_json_moves_one_plugin_at_a_time(settings_stub):
-    result = runner.invoke(app, ["plugins", "install", "--from-settings", "--json"])
-
-    assert result.exit_code == 2 and result.stdout == ""
 
 
 def test_remove_json_asks_nothing_and_says_it_is_off(settings_stub):

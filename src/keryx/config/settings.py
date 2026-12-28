@@ -19,8 +19,8 @@ A value is taken from the first of these that has one (`settings_customise_sourc
 3. `KERYX_HOME/secrets.toml`, then `KERYX_HOME/config.toml` (`keryx config set`);
 4. the default below.
 
-Nothing is read from the working directory: a checkout is the one place a secret must
-never live.
+Nothing is read from the working directory: a checkout is the one place a secret must never
+live.
 """
 
 import json
@@ -109,6 +109,8 @@ OPTIONAL_STR_FIELDS = (
     "google_oauth_client_secret",
     "user_google_email",
     "slack_bot_token",
+    "slack_app_token",
+    "slack_user_token",
     "service_unit",
     "approval_quiet_hours",
     "openai_admin_key",
@@ -201,7 +203,7 @@ META_TABLES = frozenset({"service_writable", "setup"})
 
 #: Where `keryx setup` puts the Google OAuth client file it is handed, in `KERYX_HOME`
 #: beside `secrets.toml`: it is configuration, and a secret one. Not `DATA_DIR/google`,
-#: which is workspace-mcp's own credentials directory.
+#: which holds the copy of the sign-in that the agents' workspace-mcp server reads.
 GOOGLE_CLIENT_FILE = "google_client_secret.json"
 #: The settings that say where Keryx keeps things. Each must be absolute: a relative one
 #: would be resolved against whatever directory a process happened to start in, and the
@@ -209,6 +211,19 @@ GOOGLE_CLIENT_FILE = "google_client_secret.json"
 DIRECTORY_FIELDS = ("data_dir", "state_dir", "cache_dir")
 #: Where a problem with Keryx is filed unless `ISSUE_REPO` says otherwise: its own tracker.
 UPSTREAM_REPO = "wak31415/keryx"
+#: The tokens a Slack workspace may have, by the name each is stored under: the bot's,
+#: the app-level one Socket Mode connects with, and the owner's own.
+SLACK_TOKEN_KINDS = ("bot", "app", "user")
+#: The workspace the three plain `SLACK_*_TOKEN` settings belong to: the one everything
+#: is sent to unless another is named. It is never a key of `SLACK_WORKSPACE_TOKENS`.
+SLACK_DEFAULT_WORKSPACE = "default"
+#: A further workspace's name: a short lower-case word of the owner's own.
+SLACK_WORKSPACE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+#: Settings that are a table of tables, kept in their file as one line of JSON. A build
+#: of Keryx from before the setting rewrites that line as it found it, where a TOML table
+#: two deep would come back as the text of a dict (`store.validate` writes the line, and
+#: `_parse_json_map` reads it).
+STORED_AS_JSON = frozenset({"SLACK_WORKSPACE_TOKENS"})
 #: An assistant's name: a letter, then up to 31 letters, spaces, apostrophes or hyphens.
 ASSISTANT_NAME_PATTERN = re.compile(r"[^\W\d_](?:[^\W\d_]|[ '’-]){0,31}")
 ASSISTANT_NAME_RULE = (
@@ -276,7 +291,7 @@ class _TomlLayer(PydanticBaseSettingsSource):
         return None, field_name, False  # pragma: no cover - `__call__` does the reading
 
     def __call__(self) -> dict[str, Any]:
-        # An older name (`FAKE_AGENTS`) is read too, and the current one wins over it.
+        # A renamed setting's older name is read too, and the current one wins over it.
         fields = {
             key: name
             for name in self.settings_cls.model_fields
@@ -305,7 +320,7 @@ class _TomlLayer(PydanticBaseSettingsSource):
         ))
         for key, value in current:
             name = fields.get(key)
-            # Checked by the current name, so no older name smuggles a PIN into a file.
+            # Checked by the current name: a PIN in a file is never a PIN.
             if name is None or env_var_name(name) in NOT_STORED or value == "":
                 continue
             values[name] = value
@@ -372,7 +387,8 @@ class Settings(BaseSettings):
     )
     assistant_name: str = setting(
         DEFAULT_NAME,
-        "The name the assistant answers to on the phone.",
+        "What the assistant on the phone is called: the name it answers to. Your Slack app "
+        "is called by it too, from the next time you connect it.",
         title="Assistant name",
         group="profile", advanced=False,
         service_writable=True,
@@ -828,8 +844,8 @@ class Settings(BaseSettings):
     )
     cloudflare_tunnel: str = setting(
         "keryx",
-        "The Cloudflare tunnel the service scripts run (`scripts/dev.sh`, "
-        "`scripts/install-systemd.sh`).",
+        "The Cloudflare tunnel the service runs beside Keryx on Linux "
+        "(`keryx service install`, and `scripts/dev.sh` in a clone).",
         title="Cloudflare tunnel",
         group="phone", advanced=True,
     )
@@ -848,7 +864,8 @@ class Settings(BaseSettings):
 
     google_oauth_client_id: str | None = setting(
         None,
-        "The Google OAuth client id. Blank: read from `GOOGLE_CLIENT_SECRETS_FILE`.",
+        "The id of a Google OAuth client of your own. Blank: read from "
+        "`GOOGLE_CLIENT_SECRETS_FILE`. Keryx ships no client of its own.",
         title="OAuth client ID",
         group="google", advanced=False,
     )
@@ -859,25 +876,26 @@ class Settings(BaseSettings):
     )
     google_client_secrets_file: Path | None = setting(
         None,
-        "The OAuth client JSON the Google Cloud console downloads (desktop or web shape). "
-        f"Blank: `KERYX_HOME/{GOOGLE_CLIENT_FILE}`, where `keryx setup` puts it.",
+        "The OAuth client JSON the Google Cloud console downloads, for a client of your "
+        f"own (desktop or web shape). Blank: `KERYX_HOME/{GOOGLE_CLIENT_FILE}`, where "
+        "`keryx setup` and `keryx auth login google --client-file` put it.",
         title="OAuth client file",
         group="google", advanced=True,
     )
     user_google_email: str | None = setting(
         None,
-        "The Google account signed in, whose token Email answers and agents read; "
-        "`keryx auth login google` fills it in.",
+        "The Google account signed in; `keryx auth login google` fills it in.",
         title="Google account",
         group="google", advanced=False,
     )
-    #: Off since 2026-08-24: the Claude CLI already carries authorized claude.ai
-    #: Gmail/Calendar/Drive connectors, so this only added a second path to trip over.
+    #: Off until the owner signs in: an unauthorized Google server only gave subagents a
+    #: tool that fails. `keryx auth login google` turns it on.
     google_workspace_mcp: bool = setting(
         False,
-        "Give every subagent the workspace-mcp server (send mail, manage the calendar), "
-        "signed in with the Google sign-in, which does not turn this on. Needed for Codex, "
-        "which has no claude.ai connectors; Claude already has them.",
+        "Give every subagent Google tools (the workspace-mcp server) for the services your "
+        "Google sign-in connected. `keryx auth login google` turns it on; set it to false "
+        "to keep the sign-in for the answers on a call only (the email, calendar and "
+        "document plugins).",
         title="Google for agents",
         group="google", advanced=False,
     )
@@ -888,10 +906,41 @@ class Settings(BaseSettings):
     # `DATA_DIR/tools` (`keryx.plugins`). These stay here so they live in `secrets.toml`.
     slack_bot_token: str | None = setting(
         None,
-        "The bot token the `send_to_slack` plugin posts with (and the PIN-lockout alert).",
+        "The bot token (`xoxb-`) of your Slack app: what the `slack_report` plugin, each "
+        "finished task's report and the PIN-lockout alert post with. `keryx auth login "
+        "slack` sets it.",
         title="Slack bot token",
         group="accounts", advanced=False,
         repr=False,
+    )
+    slack_app_token: str | None = setting(
+        None,
+        "The app-level token (`xapp-`, with `connections:write`) Keryx listens to your "
+        "Slack app with, once it may act on what you type to the app. `keryx auth login "
+        "slack` sets it.",
+        title="Slack app token",
+        group="accounts", advanced=False,
+        repr=False,
+    )
+    slack_user_token: str | None = setting(
+        None,
+        "Your own user token (`xoxp-`) from your Slack app. It reads Slack as you and "
+        "sends as you, each only once you have ticked it, and is kept only while one of "
+        "the two is ticked: with neither, Keryx asks it once which member you are and "
+        "does not save it. `keryx auth login slack` sets it.",
+        title="Slack user token",
+        group="accounts", advanced=False,
+        repr=False,
+    )
+    slack_workspace_tokens: dict[str, dict[str, str]] = setting(
+        description="The tokens of each further Slack workspace, by the name you gave it, as "
+        'one line of JSON: `{"work": {"bot": "xoxb-…", "app": "xapp-…", "user": '
+        '"xoxp-…"}}`. `keryx auth login slack --workspace NAME` writes it; the three '
+        "settings above are the first workspace's.",
+        title="More Slack workspaces",
+        group="accounts", advanced=True,
+        repr=False,
+        default_factory=dict,
     )
     # Read-only, and on an *admin*-scoped credential: the key the voice agent talks to the
     # model with cannot read `/v1/organization/costs`.
@@ -959,7 +1008,7 @@ class Settings(BaseSettings):
     approvals_enabled: bool = setting(
         True,
         "Whether a Claude Code prompt left unanswered on your screen may become a call. "
-        "The hook is installed separately (`scripts/install-claude-hook.sh`).",
+        "The hook is installed separately (`keryx approvals --install-hook`).",
         title="Approval calls",
         group="approvals", advanced=False,
     )
@@ -1130,8 +1179,6 @@ class Settings(BaseSettings):
         "it on for one run.",
         title="Demo mode",
         group="debug", advanced=True,
-        # `FAKE_AGENTS` until 2026-09-29, still read for one release.
-        validation_alias=AliasChoices("DEMO_MODE", "FAKE_AGENTS"),
     )
 
     # --- validation ----------------------------------------------------------------------
@@ -1180,7 +1227,7 @@ class Settings(BaseSettings):
     def _agent_name_is_lowercase(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("projects", mode="before")
+    @field_validator("projects", "slack_workspace_tokens", mode="before")
     @classmethod
     def _parse_json_map(cls, value: object) -> object:
         """A JSON object given as text — `keryx config set PROJECTS '{"a": "/b"}'`."""
@@ -1189,6 +1236,30 @@ class Settings(BaseSettings):
                 return json.loads(value) if value.strip() else {}
             except json.JSONDecodeError as error:
                 raise ValueError('must be a JSON object, like {"name": "value"}') from error
+        return value
+
+    @field_validator("slack_workspace_tokens", mode="after")
+    @classmethod
+    def _workspace_tokens_are_named_and_known(
+        cls, value: dict[str, dict[str, str]]
+    ) -> dict[str, dict[str, str]]:
+        """Each workspace a short word, each token one of the three kinds and not blank.
+
+        Nothing here repeats a value: what is refused is a name, or a kind.
+        """
+        for name, tokens in value.items():
+            if name == SLACK_DEFAULT_WORKSPACE or not SLACK_WORKSPACE_NAME.fullmatch(name):
+                raise ValueError(
+                    "names each workspace with a short lower-case word (letters, digits, "
+                    f"_ and -), and never {SLACK_DEFAULT_WORKSPACE!r}, whose tokens are "
+                    "SLACK_BOT_TOKEN, SLACK_APP_TOKEN and SLACK_USER_TOKEN"
+                )
+            unknown = sorted(set(tokens) - set(SLACK_TOKEN_KINDS))
+            if unknown or not all(token.strip() for token in tokens.values()):
+                raise ValueError(
+                    f"holds, for each workspace, only {', '.join(SLACK_TOKEN_KINDS)}, "
+                    "and none of them blank"
+                )
         return value
 
     @field_validator(*OPTIONAL_STR_FIELDS, "voice_mode_explicit", "voice_pipeline",
@@ -1348,11 +1419,12 @@ class Settings(BaseSettings):
         return path if path.is_file() else None
 
     def google_oauth_client(self) -> tuple[str, str] | None:
-        """The OAuth client as `(id, secret)`: the configured pair if set, else the JSON file.
+        """The owner's own OAuth client as `(id, secret)`: the configured pair, else the file.
 
         The console hands out that file with the pair nested under `installed` (desktop
-        clients) or `web`; either shape is accepted. A missing or malformed file simply
-        means "no Google", which the doctor reports and Gmail/Calendar work refuses.
+        clients) or `web`; either shape is accepted. None means the owner has made no
+        client yet, and there is nothing to sign in with: Keryx ships none
+        (`keryx.integrations.google.resolve_client`).
         """
         if self.google_oauth_client_id and self.google_oauth_client_secret:
             return self.google_oauth_client_id, self.google_oauth_client_secret
@@ -1677,18 +1749,20 @@ class Settings(BaseSettings):
 def parse_google_client(text: str) -> tuple[str, str]:
     """`(client_id, client_secret)` from a Google OAuth client JSON; ValueError if it is not one.
 
-    The console nests the pair under `installed` (a desktop client) or `web`.
+    The console nests the pair under `installed` (a desktop client) or `web`. A file with no
+    secret is still a client (Google's documentation calls a desktop client's secret
+    optional), and its secret comes back as `""`, to be left out of every request.
     """
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
         raise ValueError("that is not JSON") from error
     block = (data.get("installed") or data.get("web") or data) if isinstance(data, dict) else {}
-    pair = (block.get("client_id"), block.get("client_secret")) if isinstance(block, dict) else ()
-    if not (len(pair) == 2 and all(isinstance(part, str) and part for part in pair)):
-        raise ValueError("it has no client_id and client_secret")
-    client_id, client_secret = pair
-    return client_id, client_secret
+    client_id = block.get("client_id") if isinstance(block, dict) else None
+    if not (isinstance(client_id, str) and client_id):
+        raise ValueError("it has no client_id")
+    client_secret = block.get("client_secret")
+    return client_id, client_secret if isinstance(client_secret, str) else ""
 
 
 def env_var_name(field_name: str) -> str:
@@ -1703,8 +1777,8 @@ def env_var_name(field_name: str) -> str:
 def env_var_names(field_name: str) -> tuple[str, ...]:
     """Every name the environment may set a field under: `env_var_name`, then older ones.
 
-    An older name (`FAKE_AGENTS`) is only ever read: the store, the CLI and every message
-    use the first.
+    A renamed setting keeps its older name as a pydantic `AliasChoices` for one release, and
+    it is only ever read: the store, the CLI and every message use the first.
     """
     field = Settings.model_fields.get(field_name)
     alias = getattr(field, "validation_alias", None) if field is not None else None
@@ -1716,8 +1790,7 @@ def env_var_names(field_name: str) -> tuple[str, ...]:
 def field_for(key: str) -> str | None:
     """The `Settings` field a key names (`KERYX_PIN` → `pin`), or None for no setting.
 
-    An older name (`FAKE_AGENTS`) names its field too, so `config set FAKE_AGENTS` is
-    judged as the setting it is.
+    An older name names its field too.
     """
     wanted = key.strip().upper()
     for name in Settings.model_fields:
@@ -1727,8 +1800,8 @@ def field_for(key: str) -> str | None:
 
 
 def canonical_key(key: str) -> str:
-    """`key` as the store and every rule name it: an older name (`FAKE_AGENTS`) becomes the
-    current one (`DEMO_MODE`), so no rule can be passed by typing the old one."""
+    """`key` as the store and every rule name it: an older name becomes the current one, so
+    no rule can be passed by typing the old one."""
     wanted = key.strip().upper()
     name = field_for(wanted)
     return env_var_name(name) if name is not None else wanted

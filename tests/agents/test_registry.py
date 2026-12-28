@@ -22,6 +22,7 @@ from keryx.agents.registry import (
     cli_path,
     harness,
     install_command,
+    install_hint,
     installed,
     instructions_file,
     is_ready,
@@ -199,7 +200,7 @@ def test_an_agent_whose_extra_is_missing_is_not_installed_and_says_how(monkeypat
 
     assert not installed(agent)
     assert BACKENDS[agent].find_cli() is None
-    assert BACKENDS[agent].install_hint.startswith(f"uv sync --extra {agent} ")
+    assert install_hint(agent).startswith(f"uv sync --extra {agent} (")
 
 
 @pytest.mark.parametrize("agent", ["claude", "codex"])

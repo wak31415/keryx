@@ -4,8 +4,8 @@
 `Prompter`, saves through the store as the owner, and reads a fresh `Settings` after every
 save, so a later section sees what an earlier one wrote. Everything that reaches the
 network, a login or a subagent is a field of `Probes`, which the tests replace wholesale:
-nothing in the wizard can call OpenAI, Twilio, Google, ssh or a coding agent unless a probe
-does.
+nothing in the wizard can call OpenAI, Twilio, Google, Slack, ssh or a coding agent unless a
+probe does.
 """
 
 import subprocess
@@ -22,6 +22,7 @@ from keryx.config import Settings
 from keryx.config.permissions import OWNER
 from keryx.config.store import FROM_ENV, ConfigError, ConfigStore
 from keryx.endpoints import Endpoint, Probe, probe
+from keryx.integrations import slack
 from keryx.issues import GhStatus, gh_status
 from keryx.localmodels import hardware as machine
 from keryx.localmodels import runtimes, servers, speech, use, voice
@@ -70,10 +71,43 @@ def _task(settings: Settings, agent: str, prompt: str) -> Awaitable[RunResult]:
     return run_task(settings, agent, prompt)
 
 
-def _gmail_address(settings: Settings) -> Awaitable[str]:
-    from keryx.setup.google import gmail_address
+def _google_browser_signin(settings: Settings, chosen: Any, announce: Any) -> Any:
+    from keryx.setup.google import GoogleSetupError, browser_grant
 
-    return gmail_address(settings)
+    try:
+        return browser_grant(settings, chosen, announce=announce)
+    except GoogleSetupError as error:
+        return error
+    except KeyboardInterrupt:
+        # Ctrl-C while the browser is out stops the wait, not the whole of `keryx setup`.
+        return GoogleSetupError("stopped before the browser came back")
+
+
+def _google_finish(settings: Settings, redirected_to: str) -> Any:
+    from keryx.setup.google import GoogleSetupError, finish_grant
+
+    try:
+        return finish_grant(settings, redirected_to)
+    except GoogleSetupError as error:
+        return error
+
+
+def _open_browser(url: str) -> bool:
+    from keryx.setup.google import open_browser
+
+    return open_browser(url)
+
+
+def _google_discard(settings: Settings, grant: Any) -> bool:
+    from keryx.setup.google import discard
+
+    return discard(settings, grant)
+
+
+def _install_service(settings: Settings, echo: Callable[[str], None]) -> None:
+    from keryx.setup.service import install
+
+    install(settings, echo=echo)
 
 
 def _ssh_hosts() -> list:
@@ -141,9 +175,20 @@ class Probes:
     run_task: Callable[[Settings, str, str], Awaitable[RunResult]] = _task
     run_login: Callable[[Sequence[str]], int] = run_command
     run_script: Callable[[Sequence[str]], int] = run_command
+    #: `keryx service install`; raises `ServiceError` with what to fix.
+    install_service: Callable[[Settings, Callable[[str], None]], None] = _install_service
     headless: Callable[[], bool] = _headless
-    gmail_address: Callable[[Settings], Awaitable[str]] = _gmail_address
-    http_post: Callable[..., Any] = httpx.post
+    #: Open a page in this machine's browser; False when there is none. A probe, so going
+    #: back through the wizard does not open Google's console a second time.
+    open_browser: Callable[[str], bool] = _open_browser
+    #: The Google sign-in with a browser on this machine (`setup.google.browser_grant`:
+    #: listener, browser, exchange), and the exchange that ends a pasted-back one. Each
+    #: returns a `Grant` that nothing has saved yet, or the `GoogleSetupError` it ended in
+    #: *as a value*: a result is recorded and replayed, and a raise would run the sign-in
+    #: again on Esc. `google_discard` revokes a grant the owner turned down.
+    google_browser_signin: Callable[[Settings, Any, Any], Any] = _google_browser_signin
+    google_finish: Callable[[Settings, str], Any] = _google_finish
+    google_discard: Callable[[Settings, Any], bool] = _google_discard
     #: `~/.ssh/config`, read locally (`plugins.ssh_hosts`): never a connection.
     ssh_hosts: Callable[[], list] = _ssh_hosts
     ssh_master_alive: Callable[[str], bool] = _master_alive
@@ -185,6 +230,12 @@ class Probes:
     models: Callable[[Endpoint], Probe] = partial(probe, get=partial(httpx.get,
                                                                      trust_env=False))
     remote_models: Callable[[Endpoint], Probe] = _remote_models
+    #: The Slack step's calls (`integrations.slack`): is this a token and whose (a bot
+    #: token's workspace, a user token's member), the member an address belongs to, one
+    #: message to a member or channel, and whether an app-level token opens a connection.
+    slack_auth_test: Callable[[str], slack.Workspace] = slack.auth_test
+    slack_post: Callable[[str, str, str], slack.SlackResult] = slack.post_text
+    slack_connection: Callable[[str], slack.Connection] = slack.open_connection
 
 
 @dataclass
@@ -197,6 +248,10 @@ class SetupContext:
     probes: Probes = field(default_factory=Probes)
     #: Walking a section that is already done, to change it: ask again what is set.
     review: bool = False
+    #: What a section has already asked the outside world in this walk, by whatever key
+    #: it likes. For a step that saves nothing until its end (Slack's): going back and
+    #: typing the same token again must not show it to Slack a second time.
+    memo: dict = field(default_factory=dict)
     _settings: Settings | None = None
 
     @property

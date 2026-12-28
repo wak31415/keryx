@@ -1,181 +1,171 @@
 <p align="center">
-  <img src="docs/assets/keryx-mark.svg" width="88" alt="">
+  <img src="docs/assets/keryx-mark.svg" width="72" alt="">
 </p>
 
 <h1 align="center">Keryx</h1>
 
-<p align="center"><em>A personal voice agent that keeps working after you hang up.</em></p>
+<p align="center"><strong>Call your computer. Hang up. It keeps working.</strong></p>
 
 <p align="center">
   <a href="https://github.com/wak31415/keryx/actions/workflows/ci.yml"><img src="https://github.com/wak31415/keryx/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6366f1.svg" alt="Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/python-3.12-6366f1.svg" alt="Python 3.12">
-  <img src="https://img.shields.io/badge/coverage-%E2%89%A596%25-22d3ee.svg" alt="Coverage at least 96%">
+  <a href="https://pypi.org/project/keryx-voice/"><img src="https://img.shields.io/pypi/v/keryx-voice?color=6366f1" alt="PyPI"></a>
 </p>
-
-Start hours of work from a short phone call: you can ask your assistant on the line to research
-a question, change code, or run an experiment. The work then continues on your
-machine, even after you hang up. You can check in or add instructions in a later call, and Keryx can call you back
-or text you the report when it's done. You can call from a phone, or from a watch that can
-place calls.
-
-> [!NOTE]
-> Keryx is pre-1.0. It's self-hosted: it runs on your own machine with your own API keys.
-> While it only answers calls from your own phone number, and asks for your PIN before it
-> does anything on your behalf in case someone spoofs it, please review
-> [SECURITY.md](SECURITY.md) before deploying it.
 
 <p align="center">
-  <img src="docs/assets/keryx-incoming-call.jpg" width="480" alt="A Garmin watch showing an incoming call from Lyra.">
-  <br>
-  <em>Keryx triggers a callback after a task completed. I've named my voice companion Lyra, but this is configurable.</em>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/keryx-hero-dark.webp">
+    <img src="docs/assets/keryx-hero-light.webp" width="880" alt="You speak, the word is carried to the agent, you hang up while it keeps working, and the call comes back to you.">
+  </picture>
 </p>
 
-## Example requests
+Call Keryx from your phone or watch and give it a task. Claude Code or Codex does the work on your
+own machine, and Keryx calls you back when it's done or needs a decision.
 
-> *"In the imaging project, run a learning-rate sweep on the microscopy images. Call me if
-> you need a decision, and again when training finishes with a quick summary of the results."*
+> *"In the imaging project, run a learning-rate sweep. Call me when it's done, with your proposed next steps."*
+>
+> *"CI is red on main. Find out why and open a fix."*
+>
+> *"Add a tool so I can control my home automation setup from Keryx."*
 
-> *"Find the papers my group emailed this week, turn them into a reading-group presentation
-> with polished animations and some discussion questions, and send it to me on Slack."*
+## Quick install
 
-> *"Add a voice command that checks whether my home server is up. Build it in the Keryx
-> project and run the tests."*
+```bash
+curl -fsSL https://raw.githubusercontent.com/wak31415/keryx/main/install.sh | sh
+```
 
-> *"One more thing: include GPU memory use in that sweep comparison."*
+This installs the [`keryx-voice`](https://pypi.org/project/keryx-voice/) package from PyPI
+into an environment of its own, then opens the setup wizard, which asks only for what's
+missing and starts the background service. Call your Twilio number to get started.
+To update Keryx, run `keryx upgrade` or ask for an upgrade on a call. If a coding agent
+is setting it up, point it to `keryx setup --agent-instructions`, or, in a clone, give
+Claude Code the `skills/keryx-setup` skill.
 
-## Features
+To use the package in a project of your own, install it there with `pip install keryx-voice`.
 
-Keryx turns the [Realtime API](https://developers.openai.com/api/docs/guides/realtime) into
-a voice agent that you can use across many calls. This is how it compares with the Realtime
-API alone and with ChatGPT Voice, as of September 2026:
+**You'll need:**
 
-| Feature | Realtime API | ChatGPT Voice | Keryx |
+- A Linux or macOS machine that stays on
+- An OpenAI API key for voice, or a [voice of your own](docs/local-models.md)
+- A Claude or ChatGPT plan, an API key, or a [model of your own](docs/local-models.md), for the agent
+- A Twilio phone number
+- A tunnel so Twilio can reach your machine: Cloudflare Tunnel on Linux, ngrok on macOS
+
+Optional: for your mail, calendar and documents, a Google account; for Slack, a workspace
+where you can create and install an app.
+
+Google needs one extra minute the first time. Google's API Terms say "Developer
+credentials may not be embedded in open source projects"
+([section 4(b)](https://developers.google.com/terms)), so Keryx cannot ship a shared
+Google sign-in key, and you make your own. `keryx auth login google` (or `keryx setup`)
+asks one question first, which Google account you will sign in to Keryx with, and shows
+only the steps for your answer:
+
+- **A personal Google account (Gmail or your own domain)** (recommended): Google's
+  Personal mode page makes the key in a few clicks. It works only for the account that
+  made it, so there is no "unverified app" warning and no expiry.
+- **A work or school account, such as a university's**: you will also need a personal
+  Google account, which makes the app in a new project and publishes it, and you sign in
+  to it with the work account.
+
+Not sure? Pick the first. If Google won't let that account create a project, run it
+again and pick the second. Either way, it then asks for the file Google downloads, or the Client
+ID and secret it shows.
+
+## What it does
+
+- **Keeps working after you hang up.** Ask for status or add instructions on a later call.
+- **Calls you back** with the result or when the agent needs an answer to proceed.
+- **Answers Claude Code prompts on your screen** with a keypress on your phone.
+- **Checks your email, calendar, documents and Slack** by voice and sends you links and
+  reports on Slack. Tick it and you can write back: reply under a report to continue
+  that task, or send the app a new message to start one. Tick another box and it can send
+  a Slack message as you, after reading it back and hearing a yes.
+- **Grows by voice.** Ask for a new tool, or report a bug and Keryx files the issue.
+
+<p align="center">
+  <img src="docs/assets/keryx-incoming-call.jpg" width="360" alt="A Garmin watch showing an incoming call from Lyra.">
+  <br>
+  <sub>A call-back from Lyra on a watch.</sub>
+</p>
+
+<details>
+<summary>How it compares with the Realtime API and ChatGPT Voice</summary>
+
+| | Realtime API | ChatGPT Voice | Keryx |
 | --- | :---: | :---: | :---: |
-| Live voice conversation and tools | ✅ | ✅ | ✅ |
-| Phone calls, including from calling watches | 🟡 SIP setup | 🟡 1-800-CHATGPT, US/CA | ✅ |
-| Email, calendar, and Slack by voice | 🟡 via MCP | ✅ | ✅ |
-| **Tasks that continue after you hang up** | — | ✅ in Work | ✅ |
-| Status and follow-ups in a later call | — | 🟡 in the app | ✅ |
-| SMS links to written reports | — | — | ✅ |
-| Call-backs when you ask for one | — | — | ✅ |
-| Calls you when a task needs your input | — | — | ✅ |
-| Add a feature to Keryx during a call | — | — | ✅ |
-| Report a bug in Keryx by voice, filed as a GitHub issue | — | — | ✅ |
-| Answer Claude Code prompts on your screen by phone | — | — | ✅ |
+| Phone calls, including from watches | 🟡 SIP | 🟡 US/CA | ✅ |
+| Tasks that continue after you hang up | — | ✅ | ✅ |
+| Follow-ups in a later call | — | 🟡 | ✅ |
+| Call-backs and questions mid-task | — | — | ✅ |
+| Answer Claude Code prompts by phone | — | — | ✅ |
+| Add a feature to itself during a call | — | — | ✅ |
 
-## System overview
+</details>
 
-*Keryx* (κῆρυξ) is Ancient Greek for a herald: a messenger who carries word back and forth.
-That's the job here. Keryx answers the phone, hands your request to a coding agent on your
-machine, and calls you back with the result. The messenger you talk to on the line is
-called Lyra by default, and you can rename it with `keryx config set ASSISTANT_NAME …`.
+> [!NOTE]
+> We take security seriously. Keryx accepts calls only from your own phone numbers, and
+> any action on your behalf requires your PIN. Please read the
+> [security brief](SECURITY.md) before using it with anything confidential.
 
-The conversation runs on the OpenAI Realtime API, or on a voice server of your own. Lyra
-answers small questions itself.
-Anything larger becomes a task for a coding agent and is handed to Keryx, which keeps running after you hang up.
+## Keryx for Mac
 
-In this example, one task spans three calls. Keryx calls back once so that Lyra can ask you
-a question, and again with the training results.
+A window and a menu bar item for the Keryx on your Mac: set it up, follow your agent
+sessions, download and run local models, and change the settings, without a terminal. It is
+built from a clone; see [macos/README.md](macos/README.md).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/keryx-call-flow-dark.svg">
-  <img src="docs/assets/keryx-call-flow-light.svg" alt="A call starts a tracked task that continues after you hang up and returns by SMS, callback, or a later call.">
-</picture>
+## Your own tools
 
-### Coding agents: Claude Code or Codex
+Ask for a tool on a call, like *"add a tool that tells me how my website did this week"*,
+and a coding agent writes it. Or write it yourself: one Python file with a decorated
+function.
 
-Tasks run on [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or
-[Codex](https://developers.openai.com/codex), signed in with a subscription or an API key.
-Keryx is most extensively tested with Claude Code on a subscription. Codex is supported,
-but it may not have every feature. `keryx setup` asks which agent to use by default. If you
-enable both, you can say "have Codex do it" on a call.
-[docs/agents.md](docs/agents.md) compares them.
+```python
+import httpx
+from keryx.tools.custom import custom_tool
 
-### Local models
+STATS = "https://analytics.example.com/api/visitors?days=7"  # your provider
+AUTH = {"Authorization": "Bearer your-api-key"}
 
-The work and the voice can both run on your own hardware. `keryx setup` shows what your
-machine can hold, recommends an open model that fits, downloads it, and runs it, with a local
-voice beside it if you want one. A server elsewhere on your network works too.
-[docs/local-models.md](docs/local-models.md) covers what is tested and what differs.
 
-### Keryx for Mac
+@custom_tool(description="Site visitors this week, vs last week, by country.")
+def site_traffic(ctx, args):
+    week = httpx.get(STATS, headers=AUTH).json()
+    return {"visitors": week["total"], "change": week["change_percent"],
+            "top_countries": week["countries"][:3]}
+```
 
-On a Mac, a menu bar app shows whether Keryx is running and what its agent sessions are
-doing, downloads and runs local models, and changes the settings, without a terminal. It is
-a companion to the service, not a replacement: it reads and changes Keryx by running
-`keryx` commands. It's built from the checkout; [macos/README.md](macos/README.md) covers
-building it and what it does and doesn't do.
+Tools live in `~/.local/share/keryx/tools/`, outside the repository and readable only by
+you. Keryx reads that folder on every call, so new tools are available on your next call
+without a restart. A tool responds only after you enter your PIN unless it declares
+`needs_pin=False`. Run `keryx tools` to list installed tools and any that would be rejected.
+No clone needed. See [docs/tools.md](docs/tools.md#your-own-tools) for details.
 
-## Quickstart
+## Developer Setup
 
-### Requirements
+Installed from a clone, the service runs your checkout. A call can change Keryx's
+own code, restart it with the changes, and call you back to report whether it started.
+The agent reads the code before filing bug reports. This requires [uv](https://docs.astral.sh/uv/):
 
-- Linux or macOS, on a machine that stays on, such as a desktop or home server where your
-  projects live. Keryx can't answer calls, keep working, or call you back while it sleeps.
-- Python 3.12 and [uv](https://docs.astral.sh/uv/).
-- An OpenAI API key with Realtime access, or a GPU for a local voice.
-- Claude Code or Codex, or a GPU for a local model.
-- A Twilio phone number.
-- A tunnel that gives Twilio a public address: Cloudflare Tunnel or ngrok.
+```bash
+git clone https://github.com/wak31415/keryx.git && cd keryx
+uv sync
+uv run keryx setup
+```
 
-### Install and set up
+To update, pull and run `uv run keryx restart`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-1. Clone the repository:
+## Docs
 
-   ```bash
-   git clone https://github.com/wak31415/keryx.git && cd keryx
-   ```
+[Setup guide](https://github.com/wak31415/keryx/wiki/Setup),
+[configuration](docs/configuration.md),
+[coding agents](docs/agents.md),
+[local models](docs/local-models.md),
+[voice tools](docs/tools.md),
+[roadmap](docs/roadmap.md),
+[changelog](CHANGELOG.md).
 
-2. Run the setup wizard. It asks only for what's still missing, and you can run it again
-   at any time:
+Stuck? Run `keryx doctor`, then see
+[Troubleshooting](https://github.com/wak31415/keryx/wiki/Troubleshooting).
 
-   ```bash
-   uv run keryx setup
-   ```
-
-3. Call your Twilio number.
-
-If a coding agent is setting Keryx up for you, point it at
-`uv run keryx setup --agent-instructions`, or give Claude Code the `skills/keryx-setup`
-skill. The [Setup guide](https://github.com/wak31415/keryx/wiki/Setup) on the wiki covers
-each step in detail.
-
-## Documentation
-
-- [Setup guide](https://github.com/wak31415/keryx/wiki/Setup): the phone, Google, the PIN,
-  where files live, and costs
-- [Configuration reference](docs/configuration.md): every setting
-- [Coding agents](docs/agents.md): signing in, installing only one, and what each can do
-- [Local models](docs/local-models.md): the voice and the work on your own hardware
-- [Keryx for Mac](macos/README.md): the menu bar app, and how to build it
-- [Voice tools](docs/tools.md): what the voice model can do, and how to add a tool
-- [Approval bridge](https://github.com/wak31415/keryx/wiki/The-Approval-Bridge): answer
-  Claude Code prompts on your screen by phone
-- [Security policy and threat model](SECURITY.md): read it before you put the phone line
-  online
-- [Wiki](https://github.com/wak31415/keryx/wiki): troubleshooting, the command-line reference,
-  and writing your own tools
-- [Changelog](CHANGELOG.md)
-
-## Getting help
-
-1. Run `uv run keryx doctor`. It checks the whole setup and says what's missing.
-2. Read [Troubleshooting](https://github.com/wak31415/keryx/wiki/Troubleshooting) on the
-   wiki.
-3. If that doesn't solve it, [open an issue](https://github.com/wak31415/keryx/issues).
-
-Report a security problem privately, as [SECURITY.md](SECURITY.md#reporting-a-vulnerability)
-describes, never in a public issue.
-
-## Roadmap
-
-v0.2.0 plans to add local models for the voice and the agents. v0.3.0 plans to let you
-talk to the assistant at a Mac, without a phone. A move to OpenAI's GPT-Live is being
-considered but isn't scheduled. [docs/roadmap.md](docs/roadmap.md) has the checklist for
-each.
-
-## Contributing and license
-
-Bug reports, corrections to the docs, and code are all welcome. See
-[CONTRIBUTING.md](CONTRIBUTING.md). Keryx is licensed under [Apache 2.0](LICENSE).
+<sub>*Keryx* (κῆρυξ) is Greek for herald. Apache 2.0. [Contributing](CONTRIBUTING.md).</sub>

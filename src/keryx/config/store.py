@@ -14,6 +14,7 @@ Reading is `Settings`' job (its sources are these two files); this module reads 
 to rewrite them, and to say where a value came from.
 """
 
+import json
 import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -36,6 +37,7 @@ from keryx.config.settings import (
     GROUPS,
     META_TABLES,
     NOT_STORED,
+    STORED_AS_JSON,
     TABS,
     Settings,
     canonical_key,
@@ -112,12 +114,25 @@ def validate(values: Mapping[str, Any]) -> dict[str, Any]:
             problems.append(f"{env_var_name(name) if name else 'the value'} {message}")
         raise ConfigError("; ".join(problems)) from None
     dumped = probe.model_dump(mode="json", include=set(fields))
-    return {key: dumped[name] for name, key in fields.items()}
+    kept = {key: dumped[name] for name, key in fields.items()}
+    for key in STORED_AS_JSON & set(kept):
+        # One line of JSON, or nothing at all when the table is empty.
+        kept[key] = json.dumps(kept[key], sort_keys=True) if kept[key] else None
+    return kept
 
 
 def _older_names(name: str, *tables: Mapping[str, Any]) -> list[str]:
     """The field's older names (`SUBAGENT_MODEL`) that any of `tables` already holds."""
     return [older for older in env_var_names(name)[1:] if any(older in t for t in tables)]
+def default_value(key: str) -> Any:
+    """What `key` is when nothing sets it, in the same JSON shape the store keeps."""
+    name = field_for(key)
+    assert name is not None, key
+    info = Settings.model_fields[name]
+    if info.is_required():
+        return None
+    value = info.get_default(call_default_factory=True)
+    return validate({key: value})[key] if value is not None else None
 
 
 class ConfigStore:
@@ -326,29 +341,6 @@ class ConfigStore:
         table["walked"] = names
         write_private(self.config_path, dump_toml(config, CONFIG_HEADER))
 
-    def drop_retired(self, keys: Iterable[str]) -> list[str]:
-        """Remove settings that are no longer settings — `keys`, whichever file holds them.
-
-        No validation, because there is nothing left to validate them against: this is how a
-        setting a plugin replaced (`keryx.plugins.RETIRED_KEYS`) leaves the store once its
-        value has moved into the plugin's own file. A key that is still a setting is refused.
-        Returns the ones that were there.
-        """
-        wanted = {key.strip().upper() for key in keys}
-        if live := sorted(key for key in wanted if field_for(key) is not None):
-            raise ConfigError(f"{', '.join(live)} are still settings: `keryx config unset`")
-        dropped = []
-        files = ((self.config_path, CONFIG_HEADER), (self.secrets_path, SECRETS_HEADER))
-        for path, header in files:
-            data = read_toml(path)
-            gone = [key for key in data if key in wanted]
-            if gone:
-                write_private(path, dump_toml(
-                    {key: value for key, value in data.items() if key not in wanted}, header
-                ))
-                dropped += gone
-        return sorted(dropped)
-
     def _check_whole(self, cleaned: Mapping[str, Any]) -> None:
         """Refuse a write after which the store as a whole would not load.
 
@@ -384,6 +376,11 @@ class ConfigStore:
                     home.pop(each, None)
                 else:
                     home[each] = value
+        for held in (config, secrets):
+            for key in STORED_AS_JSON & set(held):
+                if isinstance(held[key], dict):
+                    # A table somebody wrote by hand: kept, in the shape every build keeps.
+                    held[key] = json.dumps(held[key], sort_keys=True)
         if secrets != before[1]:
             write_private(self.secrets_path, dump_toml(secrets, SECRETS_HEADER))
         if config != before[0]:

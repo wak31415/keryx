@@ -97,7 +97,7 @@ async def test_what_the_keypad_decided_is_put_to_the_model(phone, provider, keyp
     async with running(session):
         phone.feed(Dtmf("1"))
         def pressed():
-            return any("They pressed" in text for text, _, _ in provider.injected)
+            return any("They pressed" in text for text, _ in provider.injected)
 
         await eventually(pressed)
 
@@ -108,7 +108,7 @@ async def test_a_digit_nobody_wanted_is_dropped(phone, provider, keypad, tmp_pat
     async with running(session):
         phone.feed(Dtmf("9"))
         await eventually(lambda: keypad.digits)
-    assert not any("pressed" in text for text, _, _ in provider.injected)
+    assert not any("pressed" in text for text, _ in provider.injected)
 
 
 async def test_the_digit_is_never_spoken_to_the_model(phone, provider, keypad, tmp_path):
@@ -119,7 +119,7 @@ async def test_the_digit_is_never_spoken_to_the_model(phone, provider, keypad, t
         phone.feed(Dtmf("7"))
         await eventually(lambda: keypad.digits)
         await eventually(lambda: len(provider.injected) > 1)
-    assert not any("7" in text for text, _, _ in provider.injected)
+    assert not any("7" in text for text, _ in provider.injected)
 
 
 async def test_a_broken_keypad_cannot_end_the_call(phone, provider, keypad, tmp_path):
@@ -146,7 +146,7 @@ async def test_a_session_with_no_keypad_behaves_as_before(phone, provider, tmp_p
     async with running(session):
         phone.feed(Dtmf("1"))
         await eventually(lambda: session.is_live)
-        assert [text for text, _, _ in provider.injected[1:]] == []
+        assert [text for text, _ in provider.injected[1:]] == []
 
 
 # --- a call Keryx placed ---------------------------------------------------
@@ -264,6 +264,24 @@ async def test_star_again_hands_it_back_to_the_menu(phone, provider, keypad, tmp
 
     assert keypad.digits == [(session.session_id, "1")]
     assert session.authorized is False
+
+
+async def test_star_back_to_the_menu_mid_pin_drops_what_was_typed(
+    phone, provider, keypad, tmp_path
+):
+    """Giving up on a PIN halfway hands the menu its next key, not the abandoned PIN."""
+    keypad.waiting = True
+    session = build(phone, provider, keypad, authorized=False, possession=True, tmp_path=tmp_path)
+    async with running(session):
+        phone.feed(Dtmf("*"))
+        for digit in PIN[:2]:
+            phone.feed(Dtmf(digit))
+        phone.feed(Dtmf("*"))
+        phone.feed(Dtmf("1"))
+        await eventually(lambda: keypad.digits)
+
+    assert keypad.digits == [(session.session_id, "1")]
+    assert session._dtmf_buffer == ""
 
 
 async def test_a_wrong_pin_does_not_hand_the_keypad_back(phone, provider, keypad, tmp_path):
@@ -384,3 +402,20 @@ async def test_a_pin_said_in_groups_needs_no_star_while_a_menu_is_armed(
 
     assert keypad.digits == [(session.session_id, "1")]
     assert session.trust is TrustLevel.FULL
+
+
+async def test_a_menu_opened_mid_pin_does_not_take_the_rest_of_it(
+    phone, provider, keypad, tmp_path
+):
+    """A PIN begun before the menu was read out finishes as a PIN: none of its digits
+    can be an answer to the menu."""
+    session = build(phone, provider, keypad, authorized=False, possession=True, tmp_path=tmp_path)
+    async with running(session):
+        for digit in PIN[:2]:
+            phone.feed(Dtmf(digit))
+        await eventually(lambda: session._dtmf_buffer == PIN[:2])
+        keypad.waiting = True
+        for digit in PIN[2:]:
+            phone.feed(Dtmf(digit))
+        await eventually(lambda: session.authorized)
+    assert keypad.digits == []

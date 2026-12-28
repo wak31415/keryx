@@ -107,7 +107,7 @@ def stream(settings: Settings, name: str, events: SmokeEvents) -> int:
                      detail=registry.install_command(name, settings))
         return 1
     if registry.cli_path(name, settings) is None:
-        events.error(_say(NO_CLI, spoken), detail=spec.install_hint)
+        events.error(_say(NO_CLI, spoken), detail=registry.install_hint(name, settings))
         return 1
     auth = registry.auth_status(name, settings)
     if not auth.ready:

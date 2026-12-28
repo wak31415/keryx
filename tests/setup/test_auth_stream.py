@@ -1,4 +1,4 @@
-"""`keryx auth login NAME --json`'s three sign-ins, driven with fakes.
+"""`keryx auth login NAME --json`'s four sign-ins, driven with fakes.
 
 No agent's CLI runs here: a scripted child prints what `claude setup-token` and `codex login
 --device-auth` print (the shapes are the ones the bundled CLIs were seen to print, see
@@ -6,7 +6,6 @@ No agent's CLI runs here: a scripted child prints what `claude setup-token` and 
 under test is the one with teeth: the token reaches the store and never the output.
 """
 
-import base64
 import dataclasses
 import io
 import json
@@ -14,19 +13,23 @@ import os
 import threading
 
 import pytest
+from slack_sets import REQUESTS
 
 from keryx.agents.registry import BACKENDS
 from keryx.config.store import ConfigStore
-from keryx.integrations.gmail import token_path
-from keryx.setup import auth_stream, google, terminal
+from keryx.integrations import google as account
+from keryx.integrations.slack import Workspace, manifest_json
+from keryx.setup import auth_stream, google, pty_child, slack
+from keryx.setup.auth import LoginOptions
 from keryx.setup.auth_stream import (
     CLAUDE_CHANGED,
     CODE_REFUSED,
     CODEX_CHANGED,
     CODEX_UNFINISHED,
     CODEX_UNREACHABLE,
-    NO_ADDRESS,
+    NO_CLIENT,
     NO_CODE,
+    NOT_A_CLIENT_ID,
     TIMED_OUT,
     TOKEN_KEY,
     LoginEvents,
@@ -49,6 +52,8 @@ from setup.auth_fakes import (
     ink,
     link,
 )
+from setup.test_auth import PipedSlack, connected_slack
+from setup.test_google import FakePost, ScriptedListener, granted, id_token
 
 
 class Run:
@@ -140,7 +145,8 @@ def test_a_line_that_is_not_a_code_is_never_typed(settings, agents, clock, line)
     run = Run(child)
 
     assert run("claude", settings, lines=FakeLines(line), clock=clock) == 2
-    assert ending(run) == {"event": "error", "message": auth_stream.NOT_A_CODE, "detail": None}
+    assert ending(run) == {"event": "error", "message": auth_stream.NOT_A_CODE, "detail": None,
+                           "reason": None}
     assert child.typed == [] and child.stopped
     assert "rm -rf" not in run.text
 
@@ -155,7 +161,8 @@ def test_a_terminal_that_closes_as_the_code_is_typed_has_changed(settings, agent
     run = Run(child)
 
     assert run("claude", settings, lines=FakeLines("c#s"), clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": CLAUDE_CHANGED, "detail": None}
+    assert ending(run) == {"event": "error", "message": CLAUDE_CHANGED, "detail": None,
+                           "reason": None}
 
 
 def test_a_token_wrapped_over_two_lines_is_not_stored_cut_short(settings, agents, clock):
@@ -205,7 +212,8 @@ def test_a_link_that_is_not_claudes_own_is_never_opened(settings, agents, clock,
     run = Run(child)
 
     assert run("claude", settings, clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": CLAUDE_CHANGED, "detail": None}
+    assert ending(run) == {"event": "error", "message": CLAUDE_CHANGED, "detail": None,
+                           "reason": None}
     assert [line["event"] for line in run.lines] == ["error"]
 
 
@@ -253,7 +261,8 @@ def test_a_changed_sign_in_says_so_and_shows_nothing_of_the_screen(
     code = run("claude", settings, clock=clock)
 
     assert code == 1
-    assert ending(run) == {"event": "error", "message": CLAUDE_CHANGED, "detail": None}
+    assert ending(run) == {"event": "error", "message": CLAUDE_CHANGED, "detail": None,
+                           "reason": None}
     assert CANARY not in run.text and "claude.example.net" not in run.text
     assert child.stopped
     assert clock.now >= auth_stream.START_TIMEOUT_S
@@ -285,7 +294,8 @@ def test_a_code_claude_refuses_says_so(settings, agents, clock):
     run = Run(child)
 
     assert run("claude", settings, lines=FakeLines("wrong#code"), clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": CODE_REFUSED, "detail": None}
+    assert ending(run) == {"event": "error", "message": CODE_REFUSED, "detail": None,
+                           "reason": None}
     assert "Invalid authorization" not in run.text
 
 
@@ -303,7 +313,8 @@ def test_an_owner_who_never_answers_times_out(settings, agents, clock):
     run = Run(child)
 
     assert run("claude", settings, lines=FakeLines(waiting=True), clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": TIMED_OUT, "detail": None}
+    assert ending(run) == {"event": "error", "message": TIMED_OUT, "detail": None,
+                           "reason": None}
     assert clock.now >= auth_stream.LOGIN_TIMEOUT_S
     assert child.stopped
 
@@ -373,7 +384,7 @@ def test_codex_hands_over_its_link_and_code_and_finishes(settings, agents, clock
     assert run.spawned[0][0] == ["/venv/bin/codex", "login", "--device-auth"]
     assert child.stopped
     # Its pty closed: it gets as long to be reaped as a stop would give it.
-    assert child.waits[0] == terminal.STOP_AFTER_S
+    assert child.waits[0] == pty_child.STOP_AFTER_S
 
 
 def test_codex_is_lent_no_secret_of_keryxs(settings, agents, clock, ambient):
@@ -400,7 +411,8 @@ def test_a_device_link_that_is_not_openais_own_is_never_opened(settings, agents,
     run = Run(FakeChild([DEVICE_AUTH.replace(DEVICE_URL, url)], clock, code=0))
 
     assert run("codex", settings, clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": CODEX_CHANGED, "detail": None}
+    assert ending(run) == {"event": "error", "message": CODEX_CHANGED, "detail": None,
+                           "reason": None}
     assert [line["event"] for line in run.lines] == ["error"]
 
 
@@ -423,7 +435,8 @@ def test_a_codex_sign_in_that_does_not_finish_says_which_way(
     run = Run(FakeChild(script, clock, code=code))
 
     assert run("codex", settings, clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": message, "detail": None}
+    assert ending(run) == {"event": "error", "message": message, "detail": None,
+                           "reason": None}
     assert "expired" not in run.text and "Usage" not in run.text
 
 
@@ -444,101 +457,264 @@ def test_a_codex_sign_in_nobody_finishes_times_out(settings, agents, clock):
 
 # --- google -------------------------------------------------------------------------------
 
+CLIENT_ID = "1234-abc.apps.googleusercontent.com"
+SECRET = "GOCSPX-abcdefghijklmnopqrstuvwx"
+CLIENT = json.dumps({"installed": {"client_id": CLIENT_ID, "client_secret": SECRET}})
+
+
+@pytest.fixture
+def listener(monkeypatch):
+    """The sign-in's own listener, answering for the browser; and no browser opened here."""
+    made = ScriptedListener()
+    monkeypatch.setattr(google, "listen", lambda: made)
+    monkeypatch.setattr(google, "open_browser", lambda url: pytest.fail("the app opens it"))
+    return made
+
 
 @pytest.fixture
 def client_file(tmp_path):
     client = tmp_path / "client.json"
-    client.write_text('{"installed": {"client_id": "cid", "client_secret": "cs"}}')
-    return client
-
-
-def accepted(url, data, timeout):
-    claims = base64.urlsafe_b64encode(json.dumps({"email": "ada@example.com"}).encode())
-    body = {"refresh_token": "r", "id_token": f"h.{claims.decode().rstrip('=')}.s"}
-    return type("R", (), {"status_code": 200, "json": lambda self: body})()
+    client.write_text(CLIENT)
+    return LoginOptions(client_file=client)
 
 
 @pytest.mark.parametrize("name", ["google", "gmail", "google-workspace"])
-def test_google_opens_the_link_and_finishes_with_the_address_in_one_stream(
-    settings, client_file, name
+def test_google_opens_the_link_and_ends_when_the_browser_comes_back(
+    settings, client_file, listener, name
 ):
-    """`gmail` and `google-workspace` are read as `google` for one release, and the stream
-    names `google` whichever was asked for. The agents' server is not turned on."""
+    """The stream names `google` whichever name was asked for."""
     run = Run()
-    pending = {}
 
-    class Address(FakeLines):
-        def get(self, timeout):
-            url = run.lines[0]["url"]
-            pending["state"] = url.split("state=")[1].split("&")[0]
-            return f"http://localhost:1/?state={pending['state']}&code=c\n"
-
-    code = run(name, settings, lines=Address(), client_file=client_file, post=accepted)
+    code = run(name, settings, options=client_file, post=FakePost())
 
     assert code == 0, run.lines
-    assert run.lines[0]["event"] == "open"
-    assert run.lines[0]["url"].startswith(google.AUTH_URL)
-    assert ending(run) == {"event": "done", "name": "google",
-                           "message": "Signed in to Google as ada@example.com."}
+    [opened, _] = run.lines
+    assert opened["event"] == "open" and opened["url"].startswith(google.AUTH_URL)
+    assert "127.0.0.1" in opened["url"] and listener.closed
+    assert ending(run) == {
+        "event": "done", "name": "google", "message": "Signed in to Google as ada@example.com.",
+        "account": "ada@example.com", "connected": list(account.SERVICES), "missing": [],
+    }
     stored = ConfigStore().stored()
     assert stored["USER_GOOGLE_EMAIL"] == "ada@example.com"
-    assert "GOOGLE_WORKSPACE_MCP" not in stored
-    assert token_path(settings.model_copy(update={"user_google_email": "ada@example.com"}))
     assert stored["GOOGLE_CLIENT_SECRETS_FILE"].endswith(google.GOOGLE_CLIENT_FILE)
+    assert account.read_token(settings).email == "ada@example.com"
+    assert "GOCSPX" not in run.text
 
 
-def test_google_with_no_address_stops(settings, client_file):
+def test_what_google_did_not_grant_is_said(settings, client_file, listener):
     run = Run()
 
-    assert run("google", settings, client_file=client_file) == 1
-    assert ending(run)["message"] == NO_ADDRESS
+    assert run("google", settings, options=client_file,
+               post=FakePost(body=granted(("gmail", "calendar", "drive", "docs")))) == 0
+
+    end = ending(run)
+    assert end["missing"] == ["sheets", "slides"]
+    assert end["message"].endswith("Sheets and Slides were not allowed.")
 
 
-def test_google_waiting_too_long_times_out(settings, client_file):
+def test_the_services_asked_for_are_the_ones_on_the_consent_screen(
+    settings, client_file, listener
+):
     run = Run()
+    options = dataclasses.replace(client_file, services=("gmail",))
 
-    assert run("google", settings, lines=FakeLines(waiting=True), client_file=client_file) == 1
-    assert ending(run)["message"] == TIMED_OUT
-
-
-def test_google_with_the_wrong_address_says_what_google_flow_said(settings, client_file):
-    run = Run()
-
-    code = run("google", settings, lines=FakeLines("http://localhost:1/?state=x&code=c"),
-               client_file=client_file)
-
-    assert code == 1
-    assert "different sign-in" in ending(run)["message"]
+    assert run("google", settings, options=options,
+               post=FakePost(body=granted(("gmail",)))) == 0
+    assert "calendar" not in run.lines[0]["url"]
+    assert ending(run)["connected"] == ["gmail"]
 
 
-def test_google_without_a_client_says_how_to_get_one(settings):
+def test_google_without_a_client_says_so_in_a_word_the_app_reads(settings, listener):
     run = Run()
 
     assert run("google", settings) == 1
-    assert ending(run) == {"event": "error", "message": google.NO_CLIENT, "detail": None}
+    assert run.lines == [{"event": "error", "message": NO_CLIENT, "detail": None,
+                          "reason": "no_client"}]
 
 
-def test_a_client_file_that_is_not_one_is_refused(settings, tmp_path):
+def test_a_client_id_takes_its_secret_from_stdin(settings, listener):
+    run, post = Run(), FakePost()
+
+    assert run("google", settings, client_id=CLIENT_ID, lines=FakeLines(f"{SECRET}\n"),
+               post=post) == 0
+    [(_, sent)] = post.calls
+    assert (sent["client_id"], sent["client_secret"]) == (CLIENT_ID, SECRET)
+    assert "GOCSPX" not in run.text
+
+
+@pytest.mark.parametrize(("client_id", "lines", "said"), [
+    ("cid", (SECRET,), NOT_A_CLIENT_ID),
+    (CLIENT_ID, (), "No Client Secret was given."),
+    (CLIENT_ID, (CLIENT_ID,), "That is a Client ID, not its secret: copy the Client Secret."),
+])
+def test_a_client_copied_wrong_is_refused_before_google_is_asked(
+    settings, listener, client_id, lines, said
+):
+    run = Run()
+
+    assert run("google", settings, client_id=client_id, lines=FakeLines(*lines)) == 1
+    assert ending(run) == {"event": "error", "message": said, "detail": None,
+                           "reason": "bad_client"}
+
+
+def test_a_client_file_that_is_not_one_is_refused_without_its_path(settings, tmp_path, listener):
     bad = tmp_path / "bad.json"
     bad.write_text("{}")
     run = Run()
 
-    assert run("google", settings, client_file=bad) == 1
-    assert "not a Google OAuth client file" in ending(run)["message"]
+    assert run("google", settings, options=LoginOptions(client_file=bad)) == 1
+    end = ending(run)
+    assert end["reason"] == "bad_client" and str(tmp_path) not in run.text
+    assert end["message"].startswith("That file is not a Google OAuth client file")
 
 
-def test_a_google_failure_is_redacted_where_it_is_said(settings, client_file):
+def test_a_client_google_refuses_is_the_apps_to_ask_for_again(settings, client_file, listener):
     run = Run()
-    lines = FakeLines()
 
-    def landed(timeout):
-        state = run.lines[0]["url"].split("state=")[1].split("&")[0]
-        return f"http://localhost:1/?state={state}&error=cs\n"
+    assert run("google", settings, options=client_file,
+               post=FakePost(401, {"error": "invalid_client"})) == 1
+    assert ending(run)["reason"] == "bad_client"
+    assert google.staged_client(settings) is None  # and it is thrown away
 
-    lines.get = landed
 
-    assert run("google", settings, lines=lines, client_file=client_file) == 1
-    assert ending(run)["message"] == "Google said: [redacted]"  # "cs" is the client's secret
+def test_a_client_kept_from_a_sign_in_that_did_not_finish_is_used(
+    settings, client_file, listener, monkeypatch
+):
+    first = Run()
+    listener.error = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        first("google", settings, options=client_file)
+    listener.error = None
+
+    again = Run()
+    assert again("google", settings, post=FakePost()) == 0
+    assert google.staged_client(settings) is None
+    assert "GOCSPX" not in again.text
+
+
+def test_another_account_is_refused_by_name(settings, client_file, listener):
+    settings.user_google_email = "ada@example.com"
+    run = Run()
+
+    assert run("google", settings, options=client_file,
+               post=FakePost(body=granted(id_token=id_token("bob@example.com")))) == 1
+    end = ending(run)
+    assert (end["reason"], end["account"]) == ("wrong_account", "bob@example.com")
+    assert end["message"] == ("You signed in as bob@example.com, but Keryx uses "
+                              "ada@example.com. Nothing was saved.")
+    assert account.read_token(settings) is None
+
+
+def test_a_browser_that_never_comes_back_is_said_without_the_command(
+    settings, client_file, listener
+):
+    listener.error = google.GoogleSetupError(
+        f"the browser did not come back within 10 minutes; run {google.SIGN_IN} again")
+    run = Run()
+
+    assert run("google", settings, options=client_file) == 1
+    end = ending(run)
+    assert end["message"] == "The browser did not come back within 10 minutes."
+    assert google.SIGN_IN in end["detail"] and end["reason"] is None
+
+
+def test_what_the_app_shows_before_google(settings):
+    document = auth_stream.describe_google(settings)
+
+    assert (document["client_saved"], document["account"]) == (False, None)
+    assert [each["id"] for each in document["services"]] == list(account.SERVICES)
+    assert not any(each["connected"] for each in document["services"])
+    client = document["client"]
+    assert client["question"] == google.ACCOUNT_QUESTION
+    assert [each["id"] for each in client["answers"]] == [google.PERSONAL, google.PUBLISHED]
+    assert [each["recommended"] for each in client["answers"]] == [True, False]
+    for answer, steps in zip(client["answers"], (google.CLIENT_STEPS, google.PUBLISHED_STEPS),
+                             strict=True):
+        assert len(answer["steps"]) == len(steps)
+        assert answer["steps"][0]["url"].startswith("https://")
+
+
+# --- slack --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def slack_api(monkeypatch):
+    fake = PipedSlack()
+    monkeypatch.setattr(slack, "SlackApi", fake.api)
+    return fake
+
+
+def saving(tokens, *allow, **more) -> LoginOptions:
+    return LoginOptions(tokens=tokens, stdin=True, test=False, allow=allow, **more)
+
+
+def test_slack_is_connected_with_what_was_ticked(settings, slack_api):
+    run = Run()
+
+    code = run("slack", settings, options=saving("xoxb-1\nxoxp-1\nxapp-1\n", "requests", "read"))
+
+    assert code == 0, run.lines
+    assert run.lines == [{
+        "event": "done", "name": "slack", "message": "Slack is connected to Acme.",
+        "account": "Acme", "allow": ["requests", "read"], "manifest": None, "url": None,
+    }]
+    assert ConfigStore()._secrets()["SLACK_BOT_TOKEN"] == "xoxb-1"
+    assert "xox" not in run.text and "xapp-" not in run.text
+
+
+def test_a_token_slack_refuses_is_named(settings, monkeypatch):
+    monkeypatch.setattr(slack, "SlackApi", PipedSlack(
+        team=Workspace(error="invalid_auth")).api)
+    run = Run()
+
+    assert run("slack", settings, options=saving("xoxb-1\nxoxp-1\n", "none")) == 1
+    end = ending(run)
+    assert (end["reason"], end["token"]) == ("bad_token", "bot")
+    assert "xox" not in run.text and ConfigStore().stored() == {}
+
+
+def test_unticking_hands_back_what_the_app_in_slack_still_has(settings, slack_api):
+    settings = connected_slack(settings, "requests", "read")
+    run = Run()
+
+    assert run("slack", settings, options=saving("", "requests")) == 0
+    end = ending(run)
+    assert end["allow"] == ["requests"] and end["url"] == slack.APPS_URL
+    assert end["manifest"] == manifest_json(REQUESTS, assistant=settings.assistant_name)
+    assert slack_api.calls == []
+
+
+def test_saving_slack_without_saying_what_is_ticked_is_refused(settings, slack_api):
+    run = Run()
+
+    assert run("slack", settings, options=LoginOptions(tokens="xoxb-1")) == 2
+    assert ending(run)["event"] == "error" and slack_api.calls == []
+
+
+def test_what_the_app_shows_before_slack(settings):
+    fresh = auth_stream.describe_slack(settings, LoginOptions(allow=("read",)))
+
+    assert not fresh["connected"] and fresh["account"] is None
+    assert [(each["id"], each["ticked"]) for each in fresh["permissions"]] == [
+        ("requests", False), ("read", False), ("send", False)]
+    assert all(each["title"] and each["description"] for each in fresh["permissions"])
+    assert fresh["allow"] == ["read"]
+    assert [each["id"] for each in fresh["tokens"]] == ["user", "bot"]
+    assert fresh["url"].startswith("https://api.slack.com/apps?") and fresh["manifest"] is None
+    assert not any("/" == step[:1] or "keryx " in step for step in fresh["steps"])
+
+
+def test_what_the_app_shows_of_a_connected_slack(settings):
+    settings = connected_slack(settings, "requests")
+
+    now = auth_stream.describe_slack(settings, LoginOptions())
+    assert now["connected"] and now["account"] == "Acme"
+    assert [each["id"] for each in now["permissions"] if each["ticked"]] == ["requests"]
+    more = auth_stream.describe_slack(settings, LoginOptions(allow=("requests", "send")))
+    assert more["url"] == slack.APPS_URL and json.loads(more["manifest"])
+    assert {each["id"]: each["saved"] for each in more["tokens"]}["bot"]
+    assert "xox" not in json.dumps([now, more]).replace('"prefix": "xox', "")
 
 
 def test_a_name_that_is_not_a_sign_in_is_refused(settings):
@@ -589,6 +765,7 @@ def test_a_codex_terminal_that_fails_under_it_has_changed(settings, agents, cloc
     run = Run(FakeChild([DEVICE_AUTH[:90], OSError(5, "Input/output error")], clock))
 
     assert run("codex", settings, clock=clock) == 1
-    assert ending(run) == {"event": "error", "message": CODEX_CHANGED, "detail": None}
+    assert ending(run) == {"event": "error", "message": CODEX_CHANGED, "detail": None,
+                           "reason": None}
 
 

@@ -3,7 +3,7 @@ models start` share every step here, so the two cannot drift.
 
 Three steps, each told to a report before its slow work: llama.cpp installed when it is
 missing (`install_llama` — Homebrew's on a Mac that has it, else its pinned release build),
-the `--llm` unit installed (`serve_here`, through the checkout's installer, as the voice's
+the `--llm` unit installed (`serve_here`, through `keryx.setup.service`, as the voice's
 unit is), and the wait for it to load the model. Ollama is the other runtime: the model is
 pulled into it (`pull_into_ollama`) and the local agent pointed at it (`ollama_values`).
 
@@ -143,21 +143,20 @@ def serve_here(
     *,
     run_script: Callable[[Sequence[str]], int],
     wait_for_server: Callable[[Endpoint, str, float], str | None],
-    root: Path,
     platform: str | None = None,
 ) -> bool:
-    """Install the model server's unit from the checkout at `root` and wait for it to load
+    """Install the model server's unit and wait for it to load
     `AGENT_SERVER_MODEL`; False once the report has been told why it did not."""
     here = endpoint(settings)
     # One guard from the unit to the server answering (`voice.here`'s rule).
-    with _removed_if_stopped(run_script, root=root, platform=platform):
+    with _removed_if_stopped(run_script, platform=platform):
         if not voice.install_unit_step("--llm", "Installing the model server's service",
-                                       run_script, report, root=root, platform=platform):
+                                       run_script, report, platform=platform):
             return False
         with report.step("start", f"Loading the model into llama.cpp at {here.base_url}"):
             problem = wait_for_server(here, "models", LLM_START_S)
     if problem is not None:
-        removed = remove_unit(run_script, root=root, platform=platform)
+        removed = remove_unit(run_script, platform=platform)
         report.error(voice.did_not_come_up("The model server", removed),
                      detail=f"{problem}; {removed}", log=log_path(settings))
         return False
@@ -165,14 +164,14 @@ def serve_here(
 
 
 def _removed_if_stopped(
-    run_script: Callable[[Sequence[str]], int], *, root: Path, platform: str | None
+    run_script: Callable[[Sequence[str]], int], *, platform: str | None
 ) -> AbstractContextManager[None]:
     """The model server's unit removed when what this wraps is stopped (`voice`'s rule)."""
-    return voice.removed_if_stopped("--llm", run_script, root=root, platform=platform)
+    return voice.removed_if_stopped("--llm", run_script, platform=platform)
 
 
 def retire_llama(
-    run_script: Callable[[Sequence[str]], int], *, installed: bool, root: Path,
+    run_script: Callable[[Sequence[str]], int], *, installed: bool,
     platform: str | None = None,
 ) -> str | None:
     """Once Ollama serves the model, the llama.cpp server's unit is removed when there is one:
@@ -180,14 +179,14 @@ def retire_llama(
     again. None when there was none; else what became of it, in a clause."""
     if not installed:
         return None
-    return remove_unit(run_script, root=root, platform=platform)
+    return remove_unit(run_script, platform=platform)
 
 
 def remove_unit(
-    run_script: Callable[[Sequence[str]], int], *, root: Path, platform: str | None = None
+    run_script: Callable[[Sequence[str]], int], *, platform: str | None = None
 ) -> str:
     """Remove the model server's unit; what became of it, in a clause."""
-    return voice.remove_unit("--llm", run_script, root=root, platform=platform)
+    return voice.remove_unit("--llm", run_script, platform=platform)
 
 
 # --- Ollama --------------------------------------------------------------------------------
@@ -217,7 +216,6 @@ def start(
     report: StartReport,
     *,
     save: Callable[[dict[str, Any]], bool],
-    root: Path,
     runtime: str = LLAMA,
     platform: str | None = None,
 ) -> int:
@@ -230,7 +228,7 @@ def start(
     if busy(settings, probes, report):
         return FAILED
     if runtime == OLLAMA:
-        return _start_ollama(settings, probes, report, save=save, root=root, platform=platform)
+        return _start_ollama(settings, probes, report, save=save, platform=platform)
     if not settings.agent_server_model and on_ollama(settings):
         report.error(f"Ollama serves {settings.local_agent_model}; there is no llama.cpp "
                      "server to start.",
@@ -240,15 +238,14 @@ def start(
         report.error(NOT_READY, detail=problem)
         return REFUSED
     alias = servers.llm_model(settings)[0]
-    script, problem = voice.installer("--llm", root=root, platform=platform)
+    script, problem = voice.installer("--llm", platform=platform)
     if script is None:
-        voice.no_installer(report, problem)
+        report.error(problem)
         return REFUSED
     if not have_llama(settings, probes, report, platform=platform):
         return FAILED
     served = switch(settings, probes, report, alias=alias,
-                    previous=serving_before(settings, probes, alias), save=save, root=root,
-                    platform=platform)
+                    previous=serving_before(settings, probes, alias), save=save, platform=platform)
     if served is None:
         return FAILED
     report.done(endpoint(settings).base_url, served)
@@ -270,7 +267,6 @@ def switch(
     alias: str,
     previous: ModelEntry | None,
     save: Callable[[dict[str, Any]], bool],
-    root: Path,
     platform: str | None = None,
 ) -> str | None:
     """Serve `AGENT_SERVER_MODEL`, saved already, and check it is served as `alias`; the
@@ -282,10 +278,9 @@ def switch(
     served: str | None = None
     # The unit guarded from its install to the check, with no moment between unguarded.
     try:
-        with _removed_if_stopped(probes.run_script, root=root, platform=platform):
+        with _removed_if_stopped(probes.run_script, platform=platform):
             if serve_here(settings, told, run_script=probes.run_script,
-                          wait_for_server=probes.wait_for_server, root=root,
-                          platform=platform):
+                          wait_for_server=probes.wait_for_server, platform=platform):
                 with report.step("check",
                                  f"Asking the model server which model it serves, {alias}"):
                     _up, served = probes.served(here.base_url)
@@ -293,11 +288,10 @@ def switch(
         if previous is not None:  # its settings and unit back together, not waited for
             with suppress(Exception), voice.cancel_held_off():
                 if save(_values(previous)):
-                    voice.reinstall_unit("--llm", probes.run_script, root=root,
-                                         platform=platform)
+                    voice.reinstall_unit("--llm", probes.run_script, platform=platform)
         raise
     if told.held is None and served != alias:
-        removed = remove_unit(probes.run_script, root=root, platform=platform)
+        removed = remove_unit(probes.run_script, platform=platform)
         gone = "so its service was removed" if removed == REMOVED else (
             "and its service could not be removed")
         told.error(f"The model server serves {served or 'no model it names'}, not {alias}, "
@@ -310,11 +304,10 @@ def switch(
             back = serve_here(
                 settings.model_copy(update={"agent_server_model": previous.key}),
                 _Held(report), run_script=probes.run_script,
-                wait_for_server=probes.wait_for_server, root=root, platform=platform)
+                wait_for_server=probes.wait_for_server, platform=platform)
         except BaseException:  # the settings point at it again: its unit stays
             with suppress(Exception):
-                voice.reinstall_unit("--llm", probes.run_script, root=root,
-                                     platform=platform)
+                voice.reinstall_unit("--llm", probes.run_script, platform=platform)
             raise
         message += (f" The model it had, {previous.title}, "
                     f"{'is running again' if back else 'did not come back either'}.")
@@ -400,7 +393,7 @@ def have_llama(settings: Settings, probes: Probes, report: StartReport, *, platf
 
 
 def _start_ollama(settings: Settings, probes: Probes, report: StartReport, *,
-                  save: Callable[[dict[str, Any]], bool], root: Path, platform: str) -> int:
+                  save: Callable[[dict[str, Any]], bool], platform: str) -> int:
     """Ollama's own copy of the chosen catalog model, made the local agent's once listed —
     or, once Ollama serves it, the one it serves — and the llama.cpp server's unit removed."""
     entry = _ollama_entry(settings)
@@ -431,8 +424,7 @@ def _start_ollama(settings: Settings, probes: Probes, report: StartReport, *,
     if probes.unit_installed("llm"):
         with report.step("unit", "Removing the llama.cpp model server's service: Ollama "
                                  "serves the model now"):
-            said = retire_llama(probes.run_script, installed=True, root=root,
-                                platform=platform)
+            said = retire_llama(probes.run_script, installed=True, platform=platform)
         if said != REMOVED:
             report.warn("The llama.cpp model server's service is still installed: it could "
                         "not be removed, and may start again at the next login.", detail=said)

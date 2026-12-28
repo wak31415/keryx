@@ -145,7 +145,7 @@ def test_an_agent_without_its_cli_is_refused(signed_in, monkeypatch):
     events, code = streamed("codex")
 
     assert events[-1]["message"] == "Codex's command-line tool is missing."
-    assert events[-1]["detail"] == BACKENDS["codex"].install_hint
+    assert events[-1]["detail"] == registry.install_hint("codex")
     assert code == 1
 
 

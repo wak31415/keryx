@@ -41,7 +41,6 @@ from keryx.localmodels.runtimes import LLAMA_CPP_BUILD, which
 from keryx.localmodels.use import enable_local, llama_values, voice_llm_memory_gb
 from keryx.setup.agents import passed_smoke
 from keryx.setup.context import SetupContext
-from keryx.setup.sections import repo_root
 from keryx.setup.ui import Choice
 
 HERE, ELSEWHERE, OPENAI, NONE, KEEP = "here", "elsewhere", "openai", "none", "keep"
@@ -153,7 +152,7 @@ def _agent_here(ctx: SetupContext, machine: Hardware, *, voice_here: bool) -> No
         _retire_llama(ctx, installed=llama_before or ctx.probes.unit_installed("llm"))
     if runtime == "llama":
         if server.switch(ctx.settings, ctx.probes, _Told(ctx), alias=alias, previous=previous,
-                         save=ctx.save, root=repo_root(), platform=sys.platform) is None:
+                         save=ctx.save, platform=sys.platform) is None:
             return
         ui.success("the model server is running")
     _use_local(ctx)
@@ -161,8 +160,7 @@ def _agent_here(ctx: SetupContext, machine: Hardware, *, voice_here: bool) -> No
 
 def _retire_llama(ctx: SetupContext, *, installed: bool) -> None:
     """The llama.cpp server's unit removed once Ollama serves the model (`server.retire_llama`)."""
-    said = server.retire_llama(ctx.probes.run_script, installed=installed, root=repo_root(),
-                               platform=sys.platform)
+    said = server.retire_llama(ctx.probes.run_script, installed=installed, platform=sys.platform)
     if said == server.REMOVED:
         ctx.ui.note("The llama.cpp model server's service was removed: Ollama serves the model "
                     "now.")
@@ -341,8 +339,7 @@ def _agent_off(ctx: SetupContext) -> None:
               "AGENTS_ENABLED": ",".join(enabled) if len(enabled) > 1 else "",
               "LOCAL_AGENT_BASE_URL": None, "LOCAL_AGENT_MODEL": None})
     if settings.agent_server_model:
-        ctx.ui.note("The model server is still installed: scripts/install-systemd.sh --llm "
-                    "--uninstall removes it.")
+        ctx.ui.note("The model server is still installed: `keryx models stop` removes it.")
 
 
 # --- the voice: `keryx.localmodels.voice`, shared with `keryx voice use` ------------------
@@ -421,7 +418,7 @@ def _voice_here(ctx: SetupContext, machine: Hardware) -> None:
         ], default=voice.current_voice(ctx.settings, ctx.store))
 
     voice.here(ctx.settings, ctx.probes, _Told(ctx), choose_voice=choose_voice, save=ctx.save,
-               root=repo_root(), platform=sys.platform, also_save=words,
+               platform=sys.platform, also_save=words,
                no_words="The voice server takes its words from a local model, and there is "
                "none: choose one for the agent first.")
 
@@ -513,7 +510,7 @@ def _words_shared(ctx: SetupContext) -> dict[str, str] | None:
     if settings.voice_llm == SHARED and not ctx.probes.unit_installed("voice_llm"):
         return {"VOICE_LLM": SHARED}
     code = voice_llm.shared(settings, ctx.probes, _ToldWords(ctx), save=ctx.save,
-                            root=repo_root(), platform=sys.platform)
+                            platform=sys.platform)
     return {} if code == voice.OK else None
 
 
@@ -528,7 +525,7 @@ def _words_here(ctx: SetupContext, entry: ModelEntry) -> dict[str, str] | None:
     if not _have_model(ctx, entry):
         return None
     code = voice_llm.here(ctx.settings, entry.key, ctx.probes, _ToldWords(ctx), save=ctx.save,
-                          root=repo_root(), platform=sys.platform)
+                          platform=sys.platform)
     return {} if code == voice.OK else None
 
 

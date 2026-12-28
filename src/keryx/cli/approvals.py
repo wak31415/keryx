@@ -13,8 +13,9 @@ from keryx.approvals.audit_log import (
     settled_with_escalation,
 )
 from keryx.approvals.broker import AUDIT_NAME, KILL_SWITCH_NAME, STATE_DIR_NAME
+from keryx.approvals.hook_install import install_hook
 from keryx.cli.apps import app
-from keryx.cli.common import MAX_DESCRIPTION_CHARS, _configure_readonly, _shorten
+from keryx.cli.common import MAX_DESCRIPTION_CHARS, _configure_readonly, _owner_only, _shorten
 from keryx.config import secure_dir, secure_file
 
 APPROVALS_EMPTY = "nothing in the approvals log yet"
@@ -32,6 +33,12 @@ def approvals(
     enable: Annotated[
         bool, typer.Option("--enable", help="Undo --disable.")
     ] = False,
+    install: Annotated[
+        bool, typer.Option("--install-hook", help="Install the hook into Claude Code.")
+    ] = False,
+    uninstall: Annotated[
+        bool, typer.Option("--uninstall-hook", help="Take the hook out of Claude Code.")
+    ] = False,
     as_json: Annotated[
         bool, typer.Option("--json", help="Print it as one JSON document.")
     ] = False,
@@ -45,12 +52,23 @@ def approvals(
     settings = _configure_readonly()
     state_dir = settings.state_dir / STATE_DIR_NAME
     switch = state_dir / KILL_SWITCH_NAME
-    if disable and enable:
-        typer.echo("pick one of --disable and --enable")
+    if disable + enable + install + uninstall > 1:
+        typer.echo("pick one of --disable, --enable, --install-hook and --uninstall-hook")
         raise typer.Exit(code=2)
-    if as_json and (disable or enable):
-        typer.echo("pick one of --json and --disable/--enable")
+    if as_json and (disable or enable or install or uninstall):
+        typer.echo("--json only shows what the bridge has done: it goes with no other option")
         raise typer.Exit(code=2)
+    if install or uninstall:
+        _owner_only("change Claude Code's hooks")
+        try:
+            changed = install_hook(settings.state_dir, uninstall=uninstall)
+        except (OSError, ValueError) as error:  # ValueError: a settings.json that is not JSON
+            typer.echo(f"could not change Claude Code's settings: {error}", err=True)
+            raise typer.Exit(1) from None
+        typer.echo(f"{'removed' if uninstall else 'installed'} the approval hook in {changed}")
+        if install:
+            typer.echo("turn it off at any time with: keryx approvals --disable")
+        return
     if disable:
         secure_dir(state_dir)
         switch.touch()
@@ -58,6 +76,7 @@ def approvals(
         typer.echo(f"approval escalation is off ({switch})")
         return
     if enable:
+        _owner_only("switch approval escalation back on")  # off is open to anyone
         switch.unlink(missing_ok=True)
         typer.echo("approval escalation is on")
         return

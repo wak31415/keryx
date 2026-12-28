@@ -59,7 +59,7 @@ def service_install(
     ] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print it as one JSON document.")] = False,
 ) -> None:
-    """Install Keryx and its tunnel as services, through the checkout's installer.
+    """Install Keryx and its tunnel as services, through the installer (`keryx.setup.service`).
 
     Not the local model servers' units: `keryx models start`, `keryx voice use here` and
     `keryx voice llm here` install those, start them and check they answer, and remove the

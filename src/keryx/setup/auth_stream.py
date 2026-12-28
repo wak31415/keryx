@@ -1,11 +1,13 @@
-"""`keryx auth login NAME --json`: the three sign-ins as JSON lines, for the Mac app.
+"""`keryx auth login NAME --json`: the four sign-ins as JSON lines, for the Mac app.
 
 Each is one stream with exactly one ending (`done`, `error` or `cancelled`) on every path
 (`EventLines`): `open` hands the app a link to open (and, for Codex, the code to type
 there), `code` asks it for the one line Keryx then reads from stdin. The terminal's
-`keryx auth login` is untouched; these drive the same CLIs and reuse the same Google code.
+`keryx auth login` is untouched; these drive the same CLIs and reuse the same Google and
+Slack code. `describe` is what the app shows before Google's or Slack's, read and never
+saved, in the terminal's own words.
 
-- **claude** drives `claude setup-token` behind a pseudo-terminal (`terminal.PtyChild`).
+- **claude** drives `claude setup-token` behind a pseudo-terminal (`pty_child.PtyChild`).
   The bundled CLI (2.1.281, run with no network and no browser, and stopped at its first
   question) draws with Ink: a banner, "Opening browser to sign in…", then "Browser didn't
   open? Use the url below to sign in", the link to `https://claude.com/cai/oauth/authorize?…`
@@ -29,9 +31,16 @@ there), `code` asks it for the one line Keryx then reads from stdin. The termina
 
 Every login child gets `child_env.login_env`: Keryx's environment with no secret of
 Keryx's in it, whatever the case of the variable's name.
-- **google** is the two-step sign-in as one stream: the consent link, then the address the
-  browser landed on, as one line on stdin. `gmail` and `google-workspace` are read as it for
-  one release (`auth.ALIASES`); the stream names `google` whichever was asked for.
+- **google** is the loopback sign-in (`google.browser_signin`): the app opens the consent
+  link, once, and the listener here takes Google's answer. A client comes from the file the
+  owner downloaded, or as its Client ID with the secret as one line on stdin; with none, and
+  none on file, the `error` says `no_client` (`reason`), which is the app's cue to show how
+  one is made. `gmail` and `google-workspace` are read as `google` for one release.
+- **slack** has no page to open: the app shows `describe`'s steps, and the tokens arrive on
+  stdin, one to a line, with what is ticked beside them (`slack.hand_over`).
+
+An error's sentence here has no command in it; what the terminal would have said is its
+`detail`.
 """
 
 import codecs
@@ -46,22 +55,27 @@ from pathlib import Path
 from typing import IO, Any, Protocol
 from urllib.parse import parse_qs, urlparse
 
+from keryx import plugins
 from keryx.agents.auth import redact
-from keryx.child_env import login_env
+from keryx.child_env import login_env, redact_known
 from keryx.config import Settings
 from keryx.config.permissions import OWNER
 from keryx.config.store import ConfigError, ConfigStore
+from keryx.doctor import app_facing
+from keryx.integrations import google as account
+from keryx.integrations.accounts import google_client_saved
+from keryx.integrations.slack import APP, BASE, BOT, USER, manifest_json, new_app_url, token_kinds
 from keryx.localmodels.pull import EventLines
-from keryx.setup import agents, google
+from keryx.setup import agents, google, slack
 from keryx.setup.auth import (
+    GOOGLE_NAMES,
     LOGINS,
     AuthError,
+    LoginOptions,
     agent_cli,
-    canonical,
-    finish_google,
-    use_client_file,
+    complete_google,
 )
-from keryx.setup.terminal import STOP_AFTER_S, Child, PtyChild, visible
+from keryx.setup.pty_child import STOP_AFTER_S, Child, PtyChild, visible
 
 #: Where the Claude token goes: the headless subscription tier (`agents/auth.py`).
 TOKEN_KEY = "CLAUDE_CODE_OAUTH_TOKEN"
@@ -88,7 +102,11 @@ NO_CODE = "No code came back, so the sign-in was stopped; start it again."
 CODEX_CHANGED = "Codex's sign-in changed; use an API key instead."
 CODEX_UNREACHABLE = "Codex could not start a sign-in; check the connection and try again."
 CODEX_UNFINISHED = "Codex's sign-in did not finish; start it again."
-NO_ADDRESS = "No address came back, so the sign-in was stopped; start it again."
+GOOGLE_FAILED = "Google could not be connected; start the sign-in again."
+NO_CLIENT = "Google needs a client of your own first."
+NOT_A_CLIENT_ID = "That is not a Client ID; copy the whole of it."
+CLIENT_REFUSED = "Google did not accept that client; check its Client ID and Client Secret."
+SLACK_FAILED = "Slack could not be connected."
 TIMED_OUT = "The sign-in took too long, so it was stopped; start it again."
 
 #: The hosts Claude's sign-in link is on (claude.com today, claude.ai before), exactly, and
@@ -124,9 +142,14 @@ _DEVICE_FAILED = re.compile(r"Error\s+logging\s+in\s+with\s+device\s+code")
 class SignInFailed(RuntimeError):
     """A sign-in that stopped, in one fixed sentence the app can show, and its exit code."""
 
-    def __init__(self, message: str, *, code: int = 1) -> None:
+    def __init__(
+        self, message: str, *, code: int = 1, detail: str | None = None, **extra: Any
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.detail = detail
+        #: What the app acts on beside the sentence: `reason`, and what goes with it.
+        self.extra = extra
 
 
 class Lines(Protocol):
@@ -170,7 +193,10 @@ class StdinLines:
 
 class LoginEvents(EventLines):
     """For the Mac app: `open` (`url`, and `code` for Codex), `code`, then exactly one of
-    `done` (`name`, `message`, and `stored` for Claude), `error`, `cancelled`."""
+    `done` (`name`, `message`, and what that sign-in came to), `error`, `cancelled`. An
+    `error` has a `reason` as well, null unless the app has something to do about it:
+    `no_client`, `bad_client`, `wrong_account` (with the `account` that signed in) or
+    `bad_token` (with the `token`)."""
 
     def open(self, url: str, code: str | None = None) -> None:
         self._emit({"event": "open", "url": url, **({"code": code} if code else {})})
@@ -180,6 +206,12 @@ class LoginEvents(EventLines):
 
     def done(self, name: str, message: str, **extra: Any) -> None:
         self._end({"event": "done", "name": name, "message": message, **extra})
+
+    def error(
+        self, message: str, *, detail: str | None = None, reason: str | None = None, **extra: Any
+    ) -> None:
+        self._end({"event": "error", "message": message, "detail": detail, "reason": reason,
+                   **extra})
 
 
 Spawn = Callable[[list[str], Mapping[str, str] | None], Child]
@@ -192,18 +224,20 @@ def stream(
     events: LoginEvents,
     *,
     lines: Lines,
-    client_file: Path | None = None,
+    options: LoginOptions | None = None,
+    client_id: str | None = None,
     spawn: Spawn | None = None,
     post: Callable[..., Any] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> int:
     """Run the sign-in `name`, told to `events`; the exit code (0, 1, or 2 for no such name).
 
-    A Cancel is a `KeyboardInterrupt`, and goes on as one once the child is stopped:
-    `EventLines.guard` tells it. `spawn` and `post` are looked up when called, so a patched
-    module attribute is what runs.
+    `options` are the terminal's, and `client_id` a Google client copied by hand, whose
+    secret is the first line. A Cancel is a `KeyboardInterrupt`, and goes on as one once the
+    child is stopped: `EventLines.guard` tells it. `spawn` and `post` are looked up when
+    called, so a patched module attribute is what runs.
     """
-    name = canonical(name)
+    options = options or LoginOptions()
     if name not in LOGINS:
         events.error(f"sign in to one of: {', '.join(LOGINS)}")
         return 2
@@ -212,17 +246,27 @@ def stream(
             _claude(agent_cli(name), settings, store, events, lines, spawn or PtyChild, clock)
         elif name == "codex":
             _codex(agent_cli(name), events, spawn or PtyChild, clock)
+        elif name in GOOGLE_NAMES:
+            _google(settings, store, events, lines, options, client_id, post)
         else:
-            if client_file is not None:
-                settings = use_client_file(settings, store, client_file)
-            _google(settings, store, events, lines, post)
-    except google.GoogleSetupError as error:  # its own sentence, a path or Google's word in it
-        events.error(google.redacted(str(error), settings))
-        return 1
-    except (AuthError, SignInFailed) as error:
+            _slack(settings, store, events, options)
+    except SignInFailed as error:
+        events.error(str(error), detail=error.detail, **error.extra)
+        return error.code
+    except AuthError as error:
         events.error(str(error))
-        return error.code if isinstance(error, SignInFailed) else 1
+        return 1
     return 0
+
+
+def _failed(error: Exception, fallback: str, settings: Settings, **extra: Any) -> SignInFailed:
+    """A terminal's refusal as the app says it: the cause without its command, or `fallback`
+    when that still reads like one. The whole of it is the detail, when that says more."""
+    said = redact_known(str(error), settings)
+    message = plugins.app_sentence(said)
+    fit = "--" not in message and app_facing(message)
+    whole = fit and message[1:] == f"{said.rstrip('.')}."[1:]
+    return SignInFailed(message if fit else fallback, detail=None if whole else said, **extra)
 
 
 def _https_url(url: str, hosts: frozenset[str] | set[str]) -> str | None:
@@ -416,13 +460,156 @@ def _device_auth(child: Child, events: LoginEvents, clock: Callable[[], float]) 
 
 
 def _google(settings: Settings, store: ConfigStore, events: LoginEvents, lines: Lines,
+            options: LoginOptions, client_id: str | None,
             post: Callable[..., Any] | None) -> None:
-    events.open(google.start_signin(settings))
     try:
-        landed = lines.get(LOGIN_TIMEOUT_S)
+        given = _given_client(options.client_file, client_id, lines)
+    except google.GoogleSetupError as error:
+        raise _failed(error, CLIENT_REFUSED, settings, reason="bad_client") from None
+    if given is None and (staged := google.staged_client(settings)):
+        given = staged[0]  # given last time, and not signed in with yet
+    if given is None and account.resolve_client(settings) is None:
+        raise SignInFailed(NO_CLIENT, reason="no_client")
+
+    def sign_in(signing: Settings) -> google.SignInResult:
+        return google.browser_signin(
+            signing, google.offer(signing, options.services), account=options.account,
+            announce=lambda url, _opened: events.open(url), post=post, opens=False,
+        )
+
+    try:
+        result = complete_google(settings, store, sign_in, given=given,
+                                 staged=given is not None, echo=lambda line: None)
+    except google.ClientRefused as error:
+        raise SignInFailed(CLIENT_REFUSED, detail=str(error), reason="bad_client") from None
+    except google.WrongAccount as error:
+        raise SignInFailed(
+            f"You signed in as {error.email}, but Keryx uses {error.expected}. Nothing was "
+            "saved.", detail=redact_known(str(error), settings), reason="wrong_account",
+            account=error.email) from None
+    except google.GoogleSetupError as error:
+        raise _failed(error, GOOGLE_FAILED, settings) from None
+    message = f"Signed in to Google as {result.email}."
+    if result.missing:
+        were = "was" if len(result.missing) == 1 else "were"
+        message += f" {account.labels(result.missing)} {were} not allowed."
+    events.done("google", message, account=result.email, connected=list(result.connected),
+                missing=list(result.missing))
+
+
+def _given_client(client_file: Path | None, client_id: str | None, lines: Lines) -> str | None:
+    """The client the owner gave with this sign-in, as its file's JSON; None when they gave
+    none. A Client ID's secret is one line on stdin, never an argument."""
+    if client_file is not None:
+        try:
+            return google.read_client_file(client_file)
+        except google.GoogleSetupError as error:
+            said = str(error).replace(str(client_file.expanduser()), "that file")
+            raise google.GoogleSetupError(said) from None
+    if client_id is None:
+        return None
+    if not google.CLIENT_ID.fullmatch(client_id.strip()):
+        raise SignInFailed(NOT_A_CLIENT_ID, reason="bad_client")
+    try:
+        secret = lines.get(LOGIN_TIMEOUT_S)
     except TimeoutError:
         raise SignInFailed(TIMED_OUT) from None
-    if not (landed or "").strip():
-        raise SignInFailed(NO_ADDRESS)
-    _, address = finish_google(settings, store, landed, post)
-    events.done("google", f"Signed in to Google as {address}.")
+    return google.client_from(client_id, paste=str, secret=lambda _id: secret or "")[0]
+
+
+def describe_google(settings: Settings) -> dict[str, Any]:
+    """What the app shows before a Google sign-in: whether there is a client to sign in
+    with, each service and whether it is connected, and how a client is made."""
+    token = account.read_token(settings)
+    connected = token.connected if token is not None else ()
+    return {
+        "name": "google",
+        "client_saved": google_client_saved(settings),
+        "account": token.email if token is not None else None,
+        "services": [
+            {"id": key, "title": service.label, "description": service.enables,
+             "connected": key in connected}
+            for key, service in account.SERVICES.items()
+        ],
+        "client": google.describe_client(),
+    }
+
+
+# --- slack --------------------------------------------------------------------------------
+
+
+def _slack(settings: Settings, store: ConfigStore, events: LoginEvents,
+           options: LoginOptions) -> None:
+    """Save what is ticked and the tokens it takes, through the command's own hand-over."""
+    try:
+        workspace = slack.workspace_name(options.workspace)
+        allowed = slack.parse_allow(options.allow)
+        if options.tokens is None or allowed is None:
+            raise SignInFailed(SLACK_FAILED, code=2, detail="--json saves with --stdin and "
+                               "--allow, or --describe says what they take")
+        slack.mend(settings, lambda line: None)
+        before = slack.on_file(settings, workspace)
+        slack.hand_over(settings, store, tokens=options.tokens, test=options.test,
+                        echo=lambda line: None, workspace=workspace, allowed=allowed)
+        saved = slack.on_file(settings, workspace)
+    except slack.TokenRefused as error:
+        raise _failed(error, SLACK_FAILED, settings, reason="bad_token",
+                      token=error.kind) from None
+    except slack.SlackSetupError as error:
+        raise _failed(error, SLACK_FAILED, settings) from None
+    # Taken away here at once; the app in Slack holds it until this is pasted there.
+    trimmed = before.allowed - allowed if before.token(BOT) else BASE
+    events.done(
+        "slack", f"Slack is connected to {saved.label}.", account=saved.label,
+        allow=[str(each) for each in slack.PERMISSIONS if each in allowed],
+        manifest=(manifest_json(allowed, assistant=settings.assistant_name)
+                  if trimmed else None),
+        url=slack.APPS_URL if trimmed else None,
+    )
+
+
+#: What the app's fields for each token are called, and where Slack shows it.
+_TOKENS = {
+    APP: ("App-level token", slack.TOKEN_PLACES[APP]),
+    USER: ("User token", slack.TOKEN_PLACES[USER]),
+    BOT: ("Bot token", slack.TOKEN_PLACES[BOT]),
+}
+
+
+def describe_slack(settings: Settings, options: LoginOptions) -> dict[str, Any]:
+    """What the app shows for a Slack sign-in: the boxes, and for what `--allow` ticks (what
+    is ticked now, without it) the tokens it takes, the steps, and the link that makes the
+    app or, for the app there is, the manifest that changes it."""
+    workspace = slack.workspace_name(options.workspace)
+    saved = slack.on_file(settings, workspace)
+    connected = bool(saved.token(BOT))
+    now = saved.allowed if connected else BASE
+    asked = slack.parse_allow(options.allow)
+    allowed = now if asked is None else asked
+    app, assistant = slack.app_of(settings), settings.assistant_name
+    owner_known = connected and bool(saved.owner_id)
+    needed = token_kinds(allowed, owner_known=owner_known)
+    have = tuple(kind for kind in needed if saved.token(kind))
+    steps = slack.steps(allowed, app=app, raising=connected, have=have, owner_known=owner_known)
+    return {
+        "name": "slack",
+        "workspace": workspace,
+        "connected": connected,
+        "account": saved.label if connected else None,
+        "always": slack.ALWAYS.format(app=app),
+        "question": slack.QUESTION,
+        "permissions": [
+            {"id": box.value, "title": box.label, "description": box.hint, "ticked": box.checked}
+            for box in slack.choices(app, now)
+        ],
+        "allow": [str(each) for each in slack.PERMISSIONS if each in allowed],
+        "tokens": [
+            {"id": kind, "title": _TOKENS[kind][0], "place": _TOKENS[kind][1],
+             "prefix": slack.TOKEN_PREFIXES[kind], "saved": kind in have}
+            for kind in needed
+        ],
+        # The last is the icon's, a file on this machine: the terminal's to offer.
+        "steps": steps[:-1],
+        "url": slack.APPS_URL if connected else new_app_url(allowed, assistant=assistant),
+        "manifest": manifest_json(allowed, assistant=assistant) if connected else None,
+    }

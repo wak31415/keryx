@@ -106,7 +106,6 @@ def test_a_fresh_machine_needs_every_required_step(plan_of, signed_out):
         "voice": NEEDED, "agents": NEEDED, "owner": NEEDED, "pin": NEEDED,
         "phone": BLOCKED, "service": BLOCKED,
         **{key: OPTIONAL for key in OPTIONALS},
-        "google": DONE,  # doctor's word: Claude's own connectors carry it
     }
     found = steps(plan)
     assert [s["required"] for s in plan["steps"]] == [True] * 6 + [False] * 6
@@ -434,7 +433,7 @@ def test_the_checklist_marks_each_step(plan_of, signed_out):
     assert "○  Voice — OpenAI API key: not set." in lines
     assert "…  Phone — Waits for Owner." in lines
     assert any(line.startswith("·  Plugins (optional) — ") for line in lines)
-    assert "✓  Google (optional)" in lines
+    assert any(line.startswith("·  Google (optional) — ") for line in lines)
 
 
 def test_a_ready_checklist_says_so(plan_of, set_up):

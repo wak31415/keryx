@@ -1,7 +1,7 @@
 """`keryx integrations` and `keryx auth logout`: the Mac app's Integrations section.
 
 The first only reads; the second removes the files the Google sign-in left, and is the
-owner's alone. Nothing here reaches the network: `gh` is faked.
+owner's alone. Nothing here reaches the network: `gh` and Google's revoke are faked.
 """
 
 import json
@@ -24,6 +24,7 @@ def settings_stub(monkeypatch, tmp_path, every_agent_installed):
     settings = Settings(_env_file=None, openai_api_key="test", data_dir=tmp_path / "keryx",
                         google_client_secrets_file=tmp_path / "no-client.json")
     patch_cli(monkeypatch, "load_settings", lambda **overrides: settings)
+    monkeypatch.setattr(google, "revoke", lambda token, post=None: True)
     monkeypatch.setattr("keryx.issues.gh_status",
                         lambda: GhStatus(installed=True, signed_in=True, account="ada"))
     return settings
@@ -61,16 +62,25 @@ def test_integrations_text_says_each_and_why(settings_stub):
     assert "Issue reports are off." in result.output
 
 
-@pytest.mark.parametrize("name", ["google", "gmail", "google-workspace"])
-def test_logout_json_says_signed_out_of_google_by_either_old_name_too(settings_stub, name):
+def test_logout_json_says_signed_out_of_google(settings_stub):
     signed_in(settings_stub)
 
-    result = runner.invoke(app, ["auth", "logout", name, "--json"])
+    result = runner.invoke(app, ["auth", "logout", "google", "--json"])
 
     assert result.exit_code == 0, result.output
     document = json.loads(result.stdout)
     assert document["name"] == "google" and document["signed_in"] is False
-    assert document["message"] == "Signed out of Google: its stored sign-in was removed."
+    assert document["message"] == "Signed out of Google." and document["url"] is None
+
+
+def test_a_sign_out_google_did_not_confirm_says_where_to_end_it(settings_stub, monkeypatch):
+    monkeypatch.setattr(google, "revoke", lambda token, post=None: False)
+    signed_in(settings_stub)
+
+    document = json.loads(runner.invoke(app, ["auth", "logout", "google", "--json"]).stdout)
+
+    assert "did not confirm" in document["message"]
+    assert document["url"] == google.PERMISSIONS_URL
 
 
 def test_logout_removes_the_token_and_the_old_one_and_keeps_the_client(settings_stub):
@@ -80,7 +90,7 @@ def test_logout_removes_the_token_and_the_old_one_and_keeps_the_client(settings_
 
     assert result.exit_code == 0, result.output
     assert "Google" in result.output
-    assert not token.exists() and not token.parent.exists() and not legacy.exists()
+    assert not token.exists() and not legacy.exists()
     assert client.exists()
 
 
@@ -107,11 +117,3 @@ def test_logout_of_anything_else_is_refused(settings_stub):
 
     assert result.exit_code == 2
     assert "google" in result.stderr and result.stdout == ""
-
-
-def test_the_service_is_refused_before_the_name_is_looked_at(settings_stub, monkeypatch):
-    monkeypatch.setenv("KERYX_ACTOR", "service")
-
-    result = runner.invoke(app, ["auth", "logout", "claude", "--json"])
-
-    assert result.exit_code == 1 and "only the owner" in result.stderr

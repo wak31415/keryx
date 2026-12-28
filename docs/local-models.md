@@ -33,7 +33,7 @@ where the voice should, and then:
 
 The servers on this machine run as user services of their own, bound to `127.0.0.1`:
 `keryx-llm` and `keryx-voice` under systemd (`dev.keryx.llm` and `dev.keryx.voice` under
-launchd), installed with `scripts/install-systemd.sh --llm --voice`, and a third,
+launchd), installed by `keryx models start` and `keryx voice use here`, and a third,
 `keryx-voice-llm` (`dev.keryx.voice-llm`, `--voice-llm`), when the voice has a model of its
 own. Each runs `keryx models serve llm|voice|voice-llm`, which reads your settings, so a
 change is a `keryx config set` and a restart of the unit.
@@ -128,14 +128,13 @@ prints `{"event": "step", "step": …, "message": …}` before each of `runtime`
 and `check`, `{"event": "progress", "step": "runtime", "done": …, "total": …}` while
 llama.cpp downloads (`total` null when the server does not say), then exactly one of `done`
 (`url`, `served_model`), `error` (`message`) or `cancelled`: exit 0, 1, 2 for a refusal
-before anything is tried (no model chosen and downloaded, no checkout), 130 for a SIGTERM.
+before anything is tried (no model chosen and downloaded), 130 for a SIGTERM.
 `keryx service --json` is `{"manager", "units": {"agent", "tunnel", "llm", "voice"}}`, each
 `{"installed", "active"}`; `keryx service install --json`, `keryx service uninstall [--llm]
 [--voice] --json` and `keryx models stop --json` print `{"ok": true, "message": …}`. `keryx
 service install --llm` or `--voice` is refused with exit 2 and `{"ok": false, "message": …}`:
 the model servers' units are installed by `keryx models start` and `keryx voice use here`,
-which start the server, check it answers, and remove the unit again when it does not. From a
-terminal, `scripts/install-launchd.sh --llm` (or `install-systemd.sh`) still installs one bare.
+which start the server, check it answers, and remove the unit again when it does not.
 
 `keryx voice --json` is `mode` (`openai`, `here` or `server`), `base_url`, `realtime_model`,
 `voice`, `assistant`, `openai_key_set`, `here` (speech-to-speech on this machine: `installed`,

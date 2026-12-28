@@ -9,12 +9,14 @@ import json
 import pytest
 from google_token import signed_in
 
+from keryx import plugins
 from keryx.integrations import accounts
 from keryx.issues import SKILL, GhStatus
+from keryx.setup import google as google_setup
 
 IDS = ["google", "slack", "github", "openai-admin", "anthropic-admin"]
 KEYS = {"id", "title", "description", "connected", "why", "secrets", "settings", "signin",
-        "used_by", "client_saved"}
+        "accounts", "used_by", "client_saved"}
 #: The cards that sign in with Google's OAuth client, and so say whether it is saved.
 GOOGLE = ("google",)
 
@@ -58,18 +60,19 @@ def test_each_says_what_it_edits_how_it_signs_in_and_which_plugins_use_it(settin
     found = rows(settings)
 
     assert {name: row["used_by"] for name, row in found.items()} == {
-        "google": ["check_email"], "slack": ["send_to_slack"], "github": [],
+        "google": ["check_email", "check_calendar", "add_calendar_event", "find_document"],
+        "slack": ["slack_report", "slack_read", "slack_message"], "github": [],
         "openai-admin": ["check_billing"], "anthropic-admin": ["check_billing"],
     }
     assert {name: row["signin"] for name, row in found.items()} == {
-        "google": "google", "slack": None, "github": "gh",
+        "google": "google", "slack": "slack", "github": "gh",
         "openai-admin": None, "anthropic-admin": None,
     }
     assert found["google"]["title"] == "Google"
-    assert found["slack"]["secrets"] == [
-        {"key": "SLACK_BOT_TOKEN", "title": "Slack bot token", "set": False}
+    assert found["slack"]["secrets"] == []  # its tokens go in with the sign-in
+    assert found["openai-admin"]["secrets"] == [
+        {"key": "OPENAI_ADMIN_KEY", "title": "OpenAI admin key", "set": False}
     ]
-    assert [s["key"] for s in found["openai-admin"]["secrets"]] == ["OPENAI_ADMIN_KEY"]
     assert [s["key"] for s in found["anthropic-admin"]["secrets"]] == ["ANTHROPIC_ADMIN_KEY"]
     assert found["github"]["settings"] == ["ISSUE_REPORTING", "ISSUE_REPO"]
     assert "GOOGLE_WORKSPACE_MCP" in found["google"]["settings"]
@@ -83,9 +86,9 @@ def test_a_secret_set_connects_its_card_and_its_value_is_never_shown(settings):
 
     found = rows(settings)
 
-    assert found["slack"]["connected"] is True and found["slack"]["why"] is None
-    assert found["slack"]["secrets"][0]["set"] is True
+    assert found["slack"]["connected"] is True
     assert found["anthropic-admin"]["connected"] is True
+    assert found["anthropic-admin"]["secrets"][0]["set"] is True
     assert found["openai-admin"]["connected"] is False
     assert "shh" not in json.dumps(list(found.values()))
 
@@ -102,17 +105,77 @@ def test_the_google_cards_say_whether_the_shared_client_is_saved(settings):
             assert after[name]["client_saved"] is None
 
 
-def test_google_is_connected_by_its_one_sign_in_whatever_the_server_setting(settings):
-    """Signing in is the card; `GOOGLE_WORKSPACE_MCP` is a setting it edits, on or off."""
-    assert "OAuth client" in rows(settings)["google"]["why"]
-    assert rows(with_client(settings))["google"]["why"] == "Not signed in."
-    on = with_client(settings).model_copy(update={"google_workspace_mcp": True})
-    assert rows(on)["google"]["why"] == "Not signed in."
+def test_google_says_who_is_signed_in_and_what_was_granted(settings):
+    assert rows(settings)["google"]["why"] == "Not signed in."
+    assert rows(settings)["google"]["accounts"] == []
 
-    signed_in(settings, "ada@example.com")
-    for each in (settings, on):
-        assert rows(each)["google"]["connected"] is True
-        assert rows(each)["google"]["why"] is None
+    signed_in(settings, "ada@example.com", ("gmail", "calendar"))
+    found = rows(settings)["google"]
+
+    assert found["connected"] is True and found["why"] is None
+    [account] = found["accounts"]
+    assert account["name"] == account["title"] == "ada@example.com"
+    assert {each["id"]: each["granted"] for each in account["grants"]} == {
+        "gmail": True, "calendar": True, "drive": False, "docs": False, "sheets": False,
+        "slides": False}
+
+
+def test_a_google_sign_in_that_granted_nothing_is_not_connected(settings):
+    signed_in(settings, services=())
+
+    found = rows(settings)["google"]
+
+    assert found["connected"] is False and "nothing was allowed" in found["why"]
+
+
+def test_a_google_client_given_and_not_yet_signed_in_with_counts_as_saved(settings):
+    google_setup.stage_client(settings, json.dumps(
+        {"installed": {"client_id": "id.apps", "client_secret": "client-shh"}}))
+
+    assert rows(settings)["google"]["client_saved"] is True
+
+
+def slack_on_file(settings, **tables):
+    plugins.write_config(settings, "slack_report", {
+        "channel_id": "U0OWNER", "owner_id": "U0OWNER", "allow": ["requests"], "team": "Acme",
+        "team_id": "T0ACME", "bot_user_id": "U0KERYX", **tables})
+
+
+def test_slack_says_each_workspace_and_what_is_ticked_there(settings):
+    slack_on_file(settings, workspaces={"work": {"allow": [], "channel_id": "U0WORK",
+                                                 "owner_id": "U0WORK"}})
+    settings = settings.model_copy(update={
+        "slack_bot_token": "xoxb-shh", "slack_app_token": "xapp-shh",
+        "slack_workspace_tokens": {"work": {"bot": "xoxb-shh2"}}})
+
+    found = rows(settings)["slack"]
+
+    assert found["connected"] is True and found["why"] is None
+    assert [(each["name"], each["title"]) for each in found["accounts"]] == [
+        ("default", "Acme"), ("work", "work")]
+    assert [[grant["id"] for grant in each["grants"] if grant["granted"]]
+            for each in found["accounts"]] == [["requests"], []]
+    assert "shh" not in json.dumps(found)
+
+
+def test_slack_without_a_token_a_tick_needs_says_which(settings):
+    slack_on_file(settings)
+
+    found = rows(settings.model_copy(update={"slack_bot_token": "xoxb-1"}))["slack"]
+
+    assert found["connected"] is True
+    assert found["why"] == "Acme still needs its app token. Sign in again."
+
+
+def test_a_slack_settings_file_that_does_not_load_is_said(settings):
+    path = plugins.config_path(settings, "slack_report")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("allow = 3\n")
+
+    found = rows(settings.model_copy(update={"slack_bot_token": "xoxb-1"}))["slack"]
+
+    assert (found["connected"], found["accounts"]) == (False, [])
+    assert "does not load" in found["why"]
 
 
 def test_the_old_gmail_sign_in_alone_asks_for_the_new_one(settings):
@@ -123,26 +186,6 @@ def test_the_old_gmail_sign_in_alone_asks_for_the_new_one(settings):
     found = rows(with_client(settings))["google"]
 
     assert found["connected"] is False and "Sign in again" in found["why"]
-
-
-@pytest.mark.parametrize("codex_has_connectors", [False, True])
-def test_doctor_names_the_agents_without_google_from_the_registry(
-    settings, monkeypatch, codex_has_connectors
-):
-    """One list, read from the registry, so it cannot drift when an agent changes."""
-    import dataclasses
-
-    from keryx.agents.registry import BACKENDS, without_google
-    from keryx.doctor import google_check
-
-    monkeypatch.setitem(BACKENDS, "codex", dataclasses.replace(
-        BACKENDS["codex"], google_connectors=codex_has_connectors))
-    settings = settings.model_copy(update={"agents_enabled": ["claude", "codex"]})
-
-    named = without_google(settings)
-
-    assert named == ([] if codex_has_connectors else ["Codex"])
-    assert ("Codex" in google_check(settings).detail) is (not codex_has_connectors)
 
 
 def test_issue_reports_off_never_asks_gh(settings, checkout):

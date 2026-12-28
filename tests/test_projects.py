@@ -75,20 +75,6 @@ def test_a_project_with_a_brief_describes_itself(settings, tmp_path):
     ]
 
 
-def test_only_a_keryx_brief_is_a_brief(settings, tmp_path):
-    root = tmp_path / "projects"
-    (root / "old").mkdir(parents=True)
-    (root / "old" / ".jarvis-brief.md").write_text("Somebody else's.\n", encoding="utf-8")
-    (root / "both").mkdir()
-    (root / "both" / ".jarvis-brief.md").write_text("Stale.\n", encoding="utf-8")
-    (root / "both" / ".keryx-brief.md").write_text("Current.\n", encoding="utf-8")
-    settings.projects_root = root
-
-    briefs = dict((b.name, b.text) for b in discover_briefs(discover_projects(settings)))
-
-    assert briefs == {"both": "Current."}
-
-
 def test_a_very_long_brief_is_capped(settings, tmp_path):
     root = tmp_path / "projects"
     (root / "verbose").mkdir(parents=True)

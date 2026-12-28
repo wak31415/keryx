@@ -125,7 +125,7 @@ def log_path(settings: Settings) -> Path:
 
 def here(
     settings: Settings, model: str, probes: Probes, report: Report, *,
-    save: Callable[[dict[str, Any]], bool], root: Path, platform: str | None = None,
+    save: Callable[[dict[str, Any]], bool], platform: str | None = None,
 ) -> int:
     """Make `model` (a catalog name or a GGUF's path) the voice LLM, on a server of its own
     here; the exit code. 2 for what refuses it before anything is tried — a model that is
@@ -135,8 +135,7 @@ def here(
     if _busy(settings, probes, report):
         return FAILED
     running = _voice_running(settings, probes)
-    code, url = _bring_up(settings, model, probes, report, save=save, root=root,
-                          platform=platform)
+    code, url = _bring_up(settings, model, probes, report, save=save, platform=platform)
     if code == OK:
         report.done("here", model, url, voice_restarted=running,
                     voice_restart_needed=_voice_waiting(settings, probes))
@@ -145,11 +144,10 @@ def here(
 
 def bring_up(
     settings: Settings, model: str, probes: Probes, report: Steps, *,
-    save: Callable[[dict[str, Any]], bool], root: Path, platform: str | None = None,
+    save: Callable[[dict[str, Any]], bool], platform: str | None = None,
 ) -> int:
     """`here` without its ending: what the first `voice use here` runs before the voice."""
-    return _bring_up(settings, model, probes, report, save=save, root=root,
-                     platform=platform)[0]
+    return _bring_up(settings, model, probes, report, save=save, platform=platform)[0]
 
 
 @dataclass(frozen=True)
@@ -164,7 +162,7 @@ class _Failure:
 
 def _bring_up(
     settings: Settings, model: str, probes: Probes, report: Steps, *,
-    save: Callable[[dict[str, Any]], bool], root: Path, platform: str | None,
+    save: Callable[[dict[str, Any]], bool], platform: str | None,
 ) -> tuple[int, str]:
     """`bring_up`'s exit code, and the address its server answers at.
 
@@ -177,9 +175,9 @@ def _bring_up(
     if problem is not None:
         report.error(problem, detail=detail)
         return REFUSED, ""
-    script, problem = voice.installer(FLAG, root=root, platform=platform)
+    script, problem = voice.installer(FLAG, platform=platform)
     if script is None:
-        voice.no_installer(report, problem)
+        report.error(problem)
         return REFUSED, ""
     try:
         chosen = _chosen(settings, model, probes)
@@ -214,25 +212,24 @@ def _bring_up(
                 if not save(before):
                     return _Failure(NOT_PUT_BACK, "")
                 if previous is not None:
-                    voice.reinstall_unit(FLAG, probes.run_script, root=root,
-                                         platform=platform)
+                    voice.reinstall_unit(FLAG, probes.run_script, platform=platform)
                 elif probes.unit_installed("voice_llm"):
-                    voice.remove_unit(FLAG, probes.run_script, root=root, platform=platform)
+                    voice.remove_unit(FLAG, probes.run_script, platform=platform)
             return None
         if not save(before):  # told already: nothing is started on settings not put back
             return _Failure(NOT_PUT_BACK, "")
         if previous is None:
             if probes.unit_installed("voice_llm"):
-                voice.remove_unit(FLAG, probes.run_script, root=root, platform=platform)
+                voice.remove_unit(FLAG, probes.run_script, platform=platform)
             return None
-        return _serve(previous, probes, Under(report, "restore"), root=root, platform=platform)
+        return _serve(previous, probes, Under(report, "restore"), platform=platform)
 
     # The unit reads its model and port from the settings: saved first, put back on failure.
     port = chosen.voice_llm_server_port
     if not save({"VOICE_LLM_MODEL": model, "VOICE_LLM_SERVER_PORT": port}):
         return FAILED, url
     try:
-        failure = _serve(chosen, probes, report, root=root, platform=platform)
+        failure = _serve(chosen, probes, report, platform=platform)
     except BaseException:
         with suppress(Exception):
             put_back(cancelled=True)
@@ -251,7 +248,7 @@ def _bring_up(
                 report.error(back.message + _replaced(previous, back), detail=back.detail,
                              log=back.log)
             return FAILED, url
-    if running and not _move_voice(settings, probes, report, root=root, platform=platform,
+    if running and not _move_voice(settings, probes, report, platform=platform,
                                    put_back=put_back):
         return FAILED, url
     return OK, url
@@ -274,14 +271,14 @@ def _replaced(previous: Settings | None, back: _Failure | None) -> str:
 
 
 def serve_here(
-    settings: Settings, probes: server.Probes, report: server.Report, *, root: Path,
+    settings: Settings, probes: server.Probes, report: server.Report, *,
     platform: str | None = None,
 ) -> int:
     """Install the voice LLM's unit (`VOICE_LLM_MODEL` on `VOICE_LLM_SERVER_PORT`), wait for
     it to load, and check that it serves that model; the exit code, 0 or 1. A server that
     does not come up, serves another model, or is cancelled on the way has its unit removed
     before anything is said."""
-    failure = _serve(settings, probes, report, root=root, platform=platform)
+    failure = _serve(settings, probes, report, platform=platform)
     if failure is not None:
         report.error(failure.message, detail=failure.detail, log=failure.log)
         return FAILED
@@ -289,7 +286,7 @@ def serve_here(
 
 
 def _serve(
-    settings: Settings, probes: server.Probes, report: Any, *, root: Path,
+    settings: Settings, probes: server.Probes, report: Any, *,
     platform: str | None,
 ) -> _Failure | None:
     """`serve_here` without its error: None once its server serves its model, else what
@@ -298,18 +295,18 @@ def _serve(
     alias = settings.voice_llm_model or ""
     title = _title(alias)
     served: str | None = None
-    script, missing = voice.installer(FLAG, root=root, platform=platform)
+    script, missing = voice.installer(FLAG, platform=platform)
     if script is None:
-        return _Failure(voice.NO_CHECKOUT, missing or "")
-    with voice.removed_if_stopped(FLAG, probes.run_script, root=root, platform=platform):
+        return _Failure(missing or "", "")
+    with voice.removed_if_stopped(FLAG, probes.run_script, platform=platform):
         with report.step("unit", f"Installing the voice LLM server's service, for {title}"):
-            code = probes.run_script([str(script), FLAG])
+            code = probes.run_script(script)
         if code != 0:
-            removed = voice.remove_unit(FLAG, probes.run_script, root=root, platform=platform)
+            removed = voice.remove_unit(FLAG, probes.run_script, platform=platform)
             gone = "so it was removed" if removed == voice.REMOVED else (
                 "and it could not be removed")
             return _Failure(f"The voice LLM server's service could not be installed, {gone}.",
-                            f"{voice.exited(f'{script.name} {FLAG}', code)}; {removed}")
+                            f"{voice.exited(voice.THE_INSTALLER, code)}; {removed}")
         with report.step("start", f"Loading {title} into llama.cpp at {here_.base_url}"):
             problem = probes.wait_for_server(here_, "models", server.LLM_START_S)
         if problem is None:
@@ -317,11 +314,11 @@ def _serve(
                                       f"{title}"):
                 _up, served = probes.served(here_.base_url)
     if problem is not None:
-        removed = voice.remove_unit(FLAG, probes.run_script, root=root, platform=platform)
+        removed = voice.remove_unit(FLAG, probes.run_script, platform=platform)
         return _Failure(voice.did_not_come_up("The voice LLM server", removed),
                         f"{problem}; {removed}", log_path(settings))
     if served != alias:
-        removed = voice.remove_unit(FLAG, probes.run_script, root=root, platform=platform)
+        removed = voice.remove_unit(FLAG, probes.run_script, platform=platform)
         gone = "so its service was removed" if removed == voice.REMOVED else (
             "and its service could not be removed")
         return _Failure(f"The voice LLM server serves another model, not {title}, {gone}.",
@@ -331,7 +328,7 @@ def _serve(
 
 
 def _move_voice(
-    settings: Settings, probes: server.Probes, report: Steps, *, root: Path,
+    settings: Settings, probes: server.Probes, report: Steps, *,
     platform: str | None, put_back: Callable[..., _Failure | None],
 ) -> bool:
     """With the new words saved: the voice server running here restarted onto them (step
@@ -341,21 +338,21 @@ def _move_voice(
     neither has its unit removed, so it does not restart in a loop with no words."""
     try:
         problem = voice.restart_server(
-            settings, probes.run_script, probes.wait_for_server, report, root=root,
+            settings, probes.run_script, probes.wait_for_server, report,
             platform=platform, message="Restarting the voice server here onto its new words")
     except BaseException:
         with suppress(Exception):
             if put_back(cancelled=True) is None:  # back on the words it answered on
-                voice.reinstall_unit("--voice", probes.run_script, root=root, platform=platform)
+                voice.reinstall_unit("--voice", probes.run_script, platform=platform)
             else:  # no words to go back to: no unit left restarting with none
-                voice.remove_unit("--voice", probes.run_script, root=root, platform=platform)
+                voice.remove_unit("--voice", probes.run_script, platform=platform)
         raise
     if problem is None:
         return True
     lost = put_back()
     said = "The voice server here did not answer on its new words, so they were put back"
     if lost is not None:
-        removed = voice.remove_unit("--voice", probes.run_script, root=root, platform=platform)
+        removed = voice.remove_unit("--voice", probes.run_script, platform=platform)
         gone = "so its service was removed" if removed == voice.REMOVED else (
             "and its service could not be removed")
         report.error(f"{said}, but the voice LLM it had did not come back, {gone}: the voice "
@@ -363,13 +360,13 @@ def _move_voice(
                      detail=f"{problem}; {lost.detail}; {removed}", log=lost.log)
         return False
     back = voice.restart_server(
-        settings, probes.run_script, probes.wait_for_server, report, root=root,
+        settings, probes.run_script, probes.wait_for_server, report,
         platform=platform, message="Restarting the voice server here on the words it had")
     if back is None:
         report.error(f"{said}: it answers on the ones it had.", detail=problem,
                      log=voice.log_path(settings))
         return False
-    removed = voice.remove_unit("--voice", probes.run_script, root=root, platform=platform)
+    removed = voice.remove_unit("--voice", probes.run_script, platform=platform)
     gone = "so its service was removed" if removed == voice.REMOVED else (
         "and its service could not be removed")
     report.error(f"{said}, and it did not answer on the ones it had either, {gone}.",
@@ -378,7 +375,7 @@ def _move_voice(
 
 
 def start(
-    settings: Settings, probes: server.Probes, report: server.StartReport, *, root: Path,
+    settings: Settings, probes: server.Probes, report: server.StartReport, *,
     platform: str | None = None,
 ) -> int:
     """`keryx models start --voice-llm`: the voice LLM's own server for the model already
@@ -388,16 +385,16 @@ def start(
     if problem := _not_ready(settings):
         report.error(NOT_READY, detail=problem)
         return REFUSED
-    script, problem = voice.installer(FLAG, root=root, platform=platform)
+    script, problem = voice.installer(FLAG, platform=platform)
     if script is None:
-        voice.no_installer(report, problem)
+        report.error(problem)
         return REFUSED
     if clash := servers.port_clash(settings):
         report.error(clash)
         return REFUSED
     if not server.have_llama(settings, probes, report, platform=platform):
         return FAILED
-    if serve_here(settings, probes, report, root=root, platform=platform) != OK:
+    if serve_here(settings, probes, report, platform=platform) != OK:
         return FAILED
     report.done(endpoint(settings).base_url, settings.voice_llm_model or "")
     return OK
@@ -492,7 +489,7 @@ class _Pulled:
 
 def remote(
     settings: Settings, url: str, model: str, probes: Probes, report: Report, *,
-    key: str | None, new_key: bool, save: Callable[[dict[str, Any]], bool], root: Path,
+    key: str | None, new_key: bool, save: Callable[[dict[str, Any]], bool],
     platform: str | None = None,
 ) -> int:
     """Make a server elsewhere the voice LLM, once it lists `model`; the exit code. `key` is
@@ -534,7 +531,7 @@ def remote(
                               "VOICE_LLM_MODEL": model}
     if new_key:
         values["VOICE_LLM_API_KEY"] = key
-    if not _switch(settings, values, probes, report, save=save, root=root, platform=platform,
+    if not _switch(settings, values, probes, report, save=save, platform=platform,
                    message=clean(f"Saving the voice LLM: {model} at {where.host}")):
         return FAILED
     report.done("remote", model, where.base_url, voice_restarted=_voice_running(settings, probes),
@@ -544,7 +541,7 @@ def remote(
 
 def shared(
     settings: Settings, probes: Probes, report: Report, *,
-    save: Callable[[dict[str, Any]], bool], root: Path, platform: str | None = None,
+    save: Callable[[dict[str, Any]], bool], platform: str | None = None,
 ) -> int:
     """Make the local agent's model the voice LLM again; the exit code. 2 while the voice
     runs here and the local agent has no model, which would leave it with no words; 1
@@ -556,7 +553,7 @@ def shared(
     if model is None and settings.voice_mode == voice.HERE:
         report.error(NO_WORDS_LEFT, detail=voice.NO_WORDS_HINT)
         return REFUSED
-    if not _switch(settings, {"VOICE_LLM": "shared"}, probes, report, save=save, root=root,
+    if not _switch(settings, {"VOICE_LLM": "shared"}, probes, report, save=save,
                    platform=platform, message="Saving the voice LLM: the local agent's model"):
         return FAILED
     if model is None:
@@ -570,7 +567,7 @@ def shared(
 
 def _switch(
     settings: Settings, values: dict[str, Any], probes: Probes, report: Steps, *,
-    save: Callable[[dict[str, Any]], bool], root: Path, platform: str | None, message: str,
+    save: Callable[[dict[str, Any]], bool], platform: str | None, message: str,
 ) -> bool:
     """Save `values` (step `configure`), restart a voice server running here onto them and
     see it answer (`_move_voice`), and only then retire the voice LLM's own unit, which that
@@ -589,9 +586,9 @@ def _switch(
         return None
 
     if _voice_running(settings, probes) and not _move_voice(
-            settings, probes, report, root=root, platform=platform, put_back=put_back):
+            settings, probes, report, platform=platform, put_back=put_back):
         return False
-    _retire(probes, report, root=root, platform=platform)
+    _retire(probes, report, platform=platform)
     return True
 
 
@@ -600,14 +597,14 @@ _FIELDS = {"VOICE_LLM": "voice_llm", "VOICE_LLM_BASE_URL": "voice_llm_base_url",
            "VOICE_LLM_MODEL": "voice_llm_model", "VOICE_LLM_API_KEY": "voice_llm_api_key"}
 
 
-def _retire(probes: Probes, report: Steps, *, root: Path, platform: str | None) -> None:
+def _retire(probes: Probes, report: Steps, *, platform: str | None) -> None:
     """The voice LLM's own unit removed when it is installed (step `unit`): nothing reads it
     once the words come from elsewhere, and it holds its model in memory. One that will not
     go is a warning — the choice is already saved."""
     if not probes.unit_installed("voice_llm"):
         return
     with report.step("unit", "Removing the voice LLM's own server: nothing uses it now"):
-        said = voice.remove_unit(FLAG, probes.run_script, root=root, platform=platform)
+        said = voice.remove_unit(FLAG, probes.run_script, platform=platform)
     if said != voice.REMOVED:
         voice.warn_removed(report, FLAG, said)
 

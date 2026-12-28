@@ -3,10 +3,10 @@
 import dataclasses
 
 import pytest
-from google_token import signed_in
 
 from keryx import plugins
 from keryx.integrations.gmail import MESSAGES, EmailError, EmailReader
+from keryx.integrations.gmail import legacy_token_path as token_path
 from keryx.plugins.email import check_email_tool
 from keryx.tools.builtin_common import PIN_REQUIRED_MESSAGE
 from keryx.trust import TrustLevel
@@ -100,16 +100,16 @@ def test_not_signed_in_the_file_is_refused_with_the_command(settings):
 
 
 def test_signed_in_without_the_claude_cli_it_says_how_to_get_it(settings, monkeypatch):
-    signed_in(settings)
-    monkeypatch.setattr("keryx.agents.registry.installed", lambda agent, settings=None: False)
+    token_path(settings).write_text("{}")
+    monkeypatch.setattr("keryx.agents.registry.installed", lambda agent: False)
     turn_on(settings, NAME)
 
     assert "the claude CLI is not installed" in refusal(settings, NAME)
 
 
 def test_signed_in_with_the_cli_it_loads_with_its_model_and_effort(settings, monkeypatch):
-    signed_in(settings)
-    monkeypatch.setattr("keryx.agents.registry.installed", lambda agent, settings=None: True)
+    token_path(settings).write_text("{}")
+    monkeypatch.setattr("keryx.agents.registry.installed", lambda agent: True)
     from keryx.agents.registry import BACKENDS
 
     spec = dataclasses.replace(BACKENDS["claude"], find_cli=lambda: "/bin/claude")

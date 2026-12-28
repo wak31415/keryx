@@ -23,6 +23,7 @@ httpx's own transport, faked, answering on loopback only).
 """
 
 import asyncio
+import dataclasses
 import json
 import os
 import plistlib
@@ -41,15 +42,16 @@ from setup.auth_fakes import (
     Clock,
     FakeChild,
 )
+from setup.test_google import FakePost, ScriptedListener
 from typer.testing import CliRunner
 
 from keryx import phone, plugins, status, units
 from keryx.agents.base import RunResult
+from keryx.agents.registry import BACKENDS
 from keryx.cli import app
 from keryx.config import Settings
 from keryx.config.store import ConfigStore
 from keryx.continuity.memory import memory_path
-from keryx.integrations.gmail import token_for
 from keryx.issues import GhStatus
 from keryx.localmodels import (
     catalog,
@@ -263,10 +265,11 @@ def nodes_at(document: object, path: str) -> list[object]:
                 node = node[name]
             if each:
                 assert isinstance(node, list), f"{path!r}: {name or 'the document'} is no list"
-                assert node, f"{path!r} is an empty list; seed it so the contract is checked"
                 stepped.extend(node)
             else:
                 stepped.append(node)
+        # One node may have none (a plugin with no settings), but not all of them.
+        assert stepped, f"{path!r} is an empty list; seed it so the contract is checked"
         found = stepped
     return found
 
@@ -472,6 +475,9 @@ def seeded(tmp_path, monkeypatch, every_agent_installed):
     plugin on, an ssh host, a failed restart, approvals, a memory, a model on disk and a
     model server that answers."""
     monkeypatch.chdir(tmp_path)
+    claude = BACKENDS["claude"]  # its login is never read from this Mac's own Keychain
+    monkeypatch.setitem(BACKENDS, "claude", dataclasses.replace(
+        claude, auth=dataclasses.replace(claude.auth, stored_login=lambda: True)))
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     monkeypatch.setenv("PROJECTS_ROOT", str(tmp_path / "projects"))
     ConfigStore().set({"ASSISTANT_NAME": "Vega", "AGENT_SERVER_MODEL": MODEL.key,
@@ -575,10 +581,6 @@ def seeded(tmp_path, monkeypatch, every_agent_installed):
     monkeypatch.setattr(voice, "PLATFORM", "darwin")
     # No call is live: a switch of the voice may restart the voice server here.
     monkeypatch.setattr(voice, "live_calls", lambda settings: None)
-    installers = tmp_path / "checkout" / "scripts"  # `keryx.cli.repo_root`, the suite's own
-    installers.mkdir(parents=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (installers / name).write_text("#!/bin/sh\n")
     return settings
 
 
@@ -954,13 +956,10 @@ def _google_client(settings) -> list[str]:
     return ["--client-file", str(client)]
 
 
-def _signed_in(settings):
-    return lambda settings, redirected_to, *, post=None: (
-        token_for(settings, "ada@example.com"), "ada@example.com")
-
-
-def _interrupted(*args, **kwargs):
-    raise KeyboardInterrupt  # what the SIGTERM handler turns the app's Cancel into
+def _browser(monkeypatch, listener=None) -> None:
+    """Google's answer, handed to the sign-in's own listener, and its token endpoint."""
+    monkeypatch.setattr(google, "listen", lambda: listener or ScriptedListener())
+    monkeypatch.setattr(google.httpx, "post", FakePost())
 
 
 #: Each way a sign-in ends, per name: how to arrange it (returning extra argv and stdin), its
@@ -980,11 +979,11 @@ SIGN_INS = {
          "cancelled", 130),
     ],
     "google": [
-        (lambda mp, s: mp.setattr(google, "finish_signin", _signed_in(s))
-         or (_google_client(s), "http://localhost:1/?code=c\n"), "done", 0),
-        (lambda mp, s: (_google_client(s), ""), "error", 1),
-        (lambda mp, s: mp.setattr(google, "finish_signin", _interrupted)
-         or (_google_client(s), "http://localhost:1/?code=c\n"), "cancelled", 130),
+        # First: a sign-in that finishes leaves its client on file.
+        (lambda mp, s: ([], ""), "error", 1),
+        (lambda mp, s: _browser(mp) or (_google_client(s), ""), "done", 0),
+        (lambda mp, s: _browser(mp, ScriptedListener(error=KeyboardInterrupt()))
+         or (_google_client(s), ""), "cancelled", 130),
     ],
 }
 #: The events each sign-in has besides its endings.
@@ -1334,10 +1333,6 @@ def test_a_voice_llm_stream_ends_once_whatever_the_contract_says(
 
 def _smoke_agent(monkeypatch, result: RunResult, *, signed_in: bool = True):
     """Claude signed in (or not), and `setup.agents.run_smoke` faked: progress, `result`."""
-    import dataclasses
-
-    from keryx.agents.registry import BACKENDS
-
     spec = BACKENDS["claude"]
     monkeypatch.setitem(BACKENDS, "claude", dataclasses.replace(
         spec, auth=dataclasses.replace(spec.auth, stored_login=lambda: signed_in)))

@@ -1,8 +1,8 @@
 """The three servers' command lines, built from the settings: `keryx models serve llm|voice|
 voice-llm`.
 
-The units `scripts/install-systemd.sh --llm|--voice|--voice-llm` (and the launchd ones)
-install run `keryx models serve …`, which reads the settings and becomes the server (`exec`).
+The model servers' units (`keryx.setup.service --llm|--voice|--voice-llm`) run
+`keryx models serve …`, which reads the settings and becomes the server (`exec`).
 So a unit never holds a model path, a port or a voice — change one with `keryx config set`
 and restart the unit — and the command line is written once, here, where it is tested.
 

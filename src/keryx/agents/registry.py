@@ -5,7 +5,7 @@ where its credentials come from, and where it keeps its instructions and skills.
 router, the manager, the voice tools, `doctor` and `keryx setup` read this table and
 nothing else (see docs/agents.md, "Adding a third agent").
 
-Each agent's SDK is an optional extra of the same name (`uv sync --extra codex`), so an
+Each agent's SDK is an optional extra of the same name (`keryx-voice[codex]`), so an
 agent can be simply not installed; `installed` says so, and such an agent is never ready,
 never offered, and refused as the default.
 
@@ -47,6 +47,7 @@ from keryx.agents.codex import (
 from keryx.agents.router import RoutingAgentRunner
 from keryx.config import Settings
 from keryx.config.files import claude_config_dir
+from keryx.install import add_agent_command
 from keryx.tasks.models import Task
 
 log = logging.getLogger("keryx.agents.registry")
@@ -89,8 +90,8 @@ class BackendSpec:
     auth: AuthSource | EndpointAuth
     #: The agent's CLI, or None when it is not installed.
     find_cli: Callable[[], str | None]
-    #: How to install that CLI, for when it is not.
-    install_hint: str
+    #: Where that CLI comes from, for when it is missing (`install_hint`).
+    bundles: str
     #: The instructions file the agent reads on every run, and its skills directory.
     instructions_file: Callable[[], Path]
     skills_dir: Callable[[Settings], Path]
@@ -113,14 +114,6 @@ LOCAL_HARNESS = {"anthropic-messages": "claude", "openai-responses": "codex"}
 
 def _local_harness(settings: Settings) -> str:
     return LOCAL_HARNESS[settings.local_agent_api]
-
-
-def without_google(settings: Settings) -> list[str]:
-    """The enabled agents, by label in `BACKENDS` order, whose tasks have no Gmail or
-    Calendar while `GOOGLE_WORKSPACE_MCP` is off — what `doctor` and the Integrations card
-    both say, from this one list."""
-    return [spec.label for name, spec in BACKENDS.items()
-            if name in settings.enabled_agents and not spec.google_connectors]
 
 
 class NoLocalServer(AgentRunner):
@@ -152,7 +145,7 @@ BACKENDS: dict[str, BackendSpec] = {
         make_runner=ClaudeAgentRunner,
         auth=CLAUDE_AUTH,
         find_cli=claude_cli,
-        install_hint="uv sync --extra claude (the Claude Agent SDK bundles the claude CLI)",
+        bundles="the Claude Agent SDK bundles the claude CLI",
         instructions_file=lambda: claude_config_dir() / "CLAUDE.md",
         # `SKILLS_DIR`, which predates a second agent and is Claude's.
         skills_dir=lambda settings: settings.skills_dir,
@@ -170,7 +163,7 @@ BACKENDS: dict[str, BackendSpec] = {
         make_runner=CodexAgentRunner,
         auth=CODEX_AUTH,
         find_cli=codex_cli,
-        install_hint="uv sync --extra codex (the openai-codex SDK bundles the codex CLI)",
+        bundles="the openai-codex SDK bundles the codex CLI",
         instructions_file=lambda: codex_home() / "AGENTS.md",
         skills_dir=lambda settings: codex_home() / "skills",
         login_commands=(("codex", "login"),),
@@ -189,7 +182,7 @@ BACKENDS: dict[str, BackendSpec] = {
         make_runner=_local_runner,
         auth=LOCAL_AUTH,
         find_cli=lambda: None,
-        install_hint="uv sync --extra claude (or --extra codex for a Responses API server)",
+        bundles="",  # `install_hint` answers with its harness's
         instructions_file=lambda: claude_config_dir() / "CLAUDE.md",
         skills_dir=lambda settings: BACKENDS[_local_harness(settings)].skills_dir(settings),
         login_commands=(),
@@ -249,8 +242,8 @@ def installed(agent: str, settings: Settings | None = None) -> bool:
 
 
 def install_command(agent: str, settings: Settings | None = None) -> str:
-    """What installs `agent`: its extra, or its harness's."""
-    return f"uv sync --extra {harness(agent, settings)}"
+    """What installs `agent`: its extra, or its harness's, the way this Keryx was installed."""
+    return add_agent_command(harness(agent, settings))
 
 
 def cli_path(agent: str, settings: Settings | None = None) -> str | None:
@@ -261,6 +254,12 @@ def cli_path(agent: str, settings: Settings | None = None) -> str | None:
 def instructions_file(agent: str, settings: Settings | None = None) -> Path:
     """The instructions file `agent`'s subagents read: its harness's."""
     return BACKENDS[harness(agent, settings)].instructions_file()
+
+
+def install_hint(agent: str, settings: Settings | None = None) -> str:
+    """How to get the CLI that runs `agent` back, and where it comes from."""
+    bundles = BACKENDS[harness(agent, settings)].bundles
+    return f"{install_command(agent, settings)} ({bundles})"
 
 
 def is_ready(agent: str, settings: Settings) -> bool:

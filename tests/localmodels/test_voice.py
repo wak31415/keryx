@@ -13,6 +13,7 @@ from keryx.config.store import ConfigStore
 from keryx.endpoints import Endpoint
 from keryx.localmodels import voice
 from keryx.localmodels.runtimes import s2s_install_argv
+from keryx.localmodels.voice import INSTALLER
 
 WORDS = {"local_agent_base_url": "http://127.0.0.1:8090/v1",
          "local_agent_model": "qwen3-coder-30b-a3b"}
@@ -131,17 +132,7 @@ class Recorder:
         self.log.lines.append(("progress", done, total))
 
 
-@pytest.fixture
-def root(tmp_path) -> Path:
-    """A checkout with both installers in it."""
-    scripts = tmp_path / "checkout" / "scripts"
-    scripts.mkdir(parents=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (scripts / name).write_text("#!/bin/sh\n")
-    return tmp_path / "checkout"
-
-
-def run_here(settings, machine, log, root, *, chosen="af_heart", save_ok=True,
+def run_here(settings, machine, log, *, chosen="af_heart", save_ok=True,
              platform="linux", **kwargs):
     saved: list[dict] = []
 
@@ -151,7 +142,7 @@ def run_here(settings, machine, log, root, *, chosen="af_heart", save_ok=True,
         return save_ok
 
     code = voice.here(settings, machine, Recorder(log), choose_voice=lambda: chosen, save=save,
-                      root=root, platform=platform, **kwargs)
+                      platform=platform, **kwargs)
     return code, saved
 
 
@@ -159,13 +150,13 @@ def run_here(settings, machine, log, root, *, chosen="af_heart", save_ok=True,
 
 
 def test_here_installs_saves_installs_the_unit_starts_and_only_then_is_the_voice(
-    settings, root
+    settings
 ):
     log = Log()
     machine = FakeMachine(log)
     words = settings.model_copy(update=WORDS)
 
-    code, saved = run_here(words, machine, log, root)
+    code, saved = run_here(words, machine, log)
 
     assert code == 0
     steps = [step for step, _message in log.of("step")]
@@ -175,7 +166,7 @@ def test_here_installs_saves_installs_the_unit_starts_and_only_then_is_the_voice
     assert kinds.index("step") < kinds.index("script")
     install, unit = log.of("script")
     assert install == (s2s_install_argv(),)
-    assert unit == ([str(root / "scripts" / "install-systemd.sh"), "--voice"],)
+    assert unit == ([*INSTALLER, "--voice"],)
     start = next(i for i, line in enumerate(log.lines) if line[:2] == ("step", "start"))
     assert log.lines[start + 1][0] == "wait"
     # Its models are in the cache: the start loads them, and downloads nothing.
@@ -192,43 +183,43 @@ def test_here_installs_saves_installs_the_unit_starts_and_only_then_is_the_voice
     assert log.of("error") == [] and log.of("warn") == []
 
 
-def test_here_saves_what_it_is_also_given_with_the_voice_and_only_then(settings, root):
+def test_here_saves_what_it_is_also_given_with_the_voice_and_only_then(settings):
     """The first set-up's `VOICE_LLM`: saved with the voice once it answers, never before."""
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/b/s2s"),
-                           log, root, also_save={"VOICE_LLM": "shared"})
+                           log, also_save={"VOICE_LLM": "shared"})
 
     assert code == 0
     assert [values.get("VOICE_LLM") for values in saved] == [None, "shared"]
     assert saved[-1]["VOICE_MODE"] == "here"
 
 
-def test_here_that_does_not_come_up_saves_nothing_it_was_also_given(settings, root):
+def test_here_that_does_not_come_up_saves_nothing_it_was_also_given(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS),
                            FakeMachine(log, s2s="/b/s2s", server_problem="no socket"), log,
-                           root, also_save={"VOICE_LLM": "shared"})
+                           also_save={"VOICE_LLM": "shared"})
 
     assert code == 1
     assert all("VOICE_LLM" not in values and "VOICE_MODE" not in values for values in saved)
 
 
-def test_here_already_installed_skips_the_install(settings, root):
+def test_here_already_installed_skips_the_install(settings):
     log = Log()
     code, _saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"),
-                            log, root)
+                            log)
 
     assert code == 0
     assert "install" not in [step for step, _ in log.of("step")]
-    assert [argv[0][1:] for argv in log.of("script")] == [["--voice"]]
+    assert [argv[0][3:] for argv in log.of("script")] == [["--voice"]]
 
 
-def test_here_wants_a_local_model_for_its_words(settings, root):
+def test_here_wants_a_local_model_for_its_words(settings):
     log = Log()
 
-    code, saved = run_here(settings, FakeMachine(log), log, root)
+    code, saved = run_here(settings, FakeMachine(log), log)
 
     assert code == voice.REFUSED == 2
     assert log.lines == [("error", voice.NO_WORDS, voice.NO_WORDS_HINT, None)] and saved == []
@@ -236,54 +227,40 @@ def test_here_wants_a_local_model_for_its_words(settings, root):
     assert voice.NO_WORDS_HINT == "`keryx models use NAME` sets one up"
 
 
-def test_here_says_no_words_in_the_callers_own_sentence(settings, root):
+def test_here_says_no_words_in_the_callers_own_sentence(settings):
     log = Log()
 
-    run_here(settings, FakeMachine(log), log, root, no_words="choose one first")
+    run_here(settings, FakeMachine(log), log, no_words="choose one first")
 
     assert log.of("error") == [("choose one first", voice.NO_WORDS_HINT, None)]
 
 
-def test_here_with_too_little_disk_installs_nothing(settings, root):
+def test_here_with_too_little_disk_installs_nothing(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, free=10**9),
-                           log, root)
+                           log)
 
     assert code == 1 and saved == [] and log.of("script") == []
     [(message, _detail, _log)] = log.of("error")
     assert "needs about 5 GB free" in message and "there is 1.0 GB" in message
 
 
-def test_an_install_that_fails_saves_nothing(settings, root):
+def test_an_install_that_fails_saves_nothing(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, script_code=1),
-                           log, root)
+                           log)
 
     assert code == 1 and saved == []
     assert log.of("error") == [("speech-to-speech could not be installed.",
                                 "uv tool install exited with 1", None)]
 
 
-def test_no_installer_beside_the_code_refuses_before_anything_is_installed(settings, tmp_path):
+def test_a_machine_with_neither_launchd_nor_systemd_is_refused(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log), log,
-                           tmp_path / "not-a-checkout")
-
-    assert code == voice.REFUSED
-    [(message, detail, _log)] = log.of("error")
-    assert message == voice.NO_CHECKOUT
-    assert detail.startswith("scripts/install-systemd.sh is not here")
-    assert "from a clone of Keryx" in detail
-    assert saved == [] and log.of("script") == [] and log.of("step") == []
-
-
-def test_a_machine_with_neither_launchd_nor_systemd_is_refused(settings, root):
-    log = Log()
-
-    code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log), log, root,
                            platform="freebsd14")
 
     assert code == voice.REFUSED and saved == [] and log.of("script") == []
@@ -291,7 +268,7 @@ def test_a_machine_with_neither_launchd_nor_systemd_is_refused(settings, root):
                                 "freebsd14 has neither", None, None)]
     told = Log()
     assert voice.install_unit_step("--llm", "Installing", FakeMachine(told).run_script,
-                                   Recorder(told), root=root, platform="freebsd14") is False
+                                   Recorder(told), platform="freebsd14") is False
     assert told.of("error")[0][0].startswith("Keryx runs its servers")
     assert told.of("script") == []
 
@@ -304,37 +281,37 @@ def test_a_kokoro_voice_name_has_its_shape(name, problem):
     assert (voice.voice_name_problem(name) is not None) is problem
 
 
-def test_a_unit_that_will_not_install_is_said_and_no_voice_is_saved(settings, root):
+def test_a_unit_that_will_not_install_is_said_and_no_voice_is_saved(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS),
-                           FakeMachine(log, s2s="/bin/s2s", script_code=3), log, root,
+                           FakeMachine(log, s2s="/bin/s2s", script_code=3), log,
                            platform="darwin")
 
     assert code == 1
     assert log.of("error") == [("The voice server's service could not be installed.",
-                                "install-launchd.sh --voice exited with 3", None)]
-    assert log.of("script")[0][0][0].endswith("install-launchd.sh")
+                                "Keryx's installer exited with 3", None)]
+    assert log.of("script")[0][0][:3] == INSTALLER
     assert [values for values in saved if "VOICE_BASE_URL" in values] == []
     # Its installer writes the plist before loading it: what it left is removed, and said.
-    script = str(root / "scripts" / "install-launchd.sh")
-    assert log.of("script")[-1] == ([script, "--voice", "--uninstall"],)
+    script = INSTALLER
+    assert log.of("script")[-1] == ([*script, "--voice", "--uninstall"],)
     assert len(log.of("warn")) == 1 and "could not be removed" in log.of("warn")[0][0]
-    assert "install-launchd.sh --voice --uninstall exited with 3" in log.details[0][1]
+    assert "Keryx's installer exited with 3" in log.details[0][1]
     assert log.kinds().index("warn") < log.kinds().index("error")
 
 
-def test_a_unit_install_that_times_out_is_removed(settings, root):
+def test_a_unit_install_that_times_out_is_removed(settings):
     log = Log()
     machine = FakeMachine(log, s2s="/bin/s2s")
     machine.run_script = lambda argv: (log.lines.append(("script", list(argv)))
                                        or (0 if argv[-1] == "--uninstall" else voice.TIMED_OUT))
 
-    code, _saved = run_here(settings.model_copy(update=WORDS), machine, log, root,
+    code, _saved = run_here(settings.model_copy(update=WORDS), machine, log,
                             platform="darwin")
 
     assert code == 1
-    assert log.of("error")[0][1] == "install-launchd.sh --voice did not finish within 120 s"
+    assert log.of("error")[0][1] == "Keryx's installer did not finish within 120 s"
     assert log.of("warn") == [("The voice server's service was removed, so it does not "
                                "restart in a loop.",)]
     assert log.of("script")[-1][0][-1] == "--uninstall"
@@ -355,23 +332,23 @@ class CancelledAt(Recorder):
             yield
 
 
-def test_a_cancel_as_the_start_is_told_still_removes_the_unit(settings, root):
+def test_a_cancel_as_the_start_is_told_still_removes_the_unit(settings):
     """No window between the unit and the start: the unit is guarded before the start
     step is told."""
     log = Log()
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     with pytest.raises(KeyboardInterrupt):
         voice.here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"),
                    CancelledAt(log, "start"), choose_voice=lambda: "af_heart",
-                   save=lambda values: True, root=root, platform="darwin")
+                   save=lambda values: True, platform="darwin")
 
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--voice"], [script, "--voice", "--uninstall"]]
+        [*script, "--voice"], [*script, "--voice", "--uninstall"]]
     assert log.of("wait") == []
 
 
-def test_a_unit_is_removed_with_cancel_held_off_until_it_is_done(root):
+def test_a_unit_is_removed_with_cancel_held_off_until_it_is_done():
     """A second Cancel during the removal would kill the uninstaller and keep the unit:
     SIGTERM and SIGINT wait until it has finished, then land."""
     import signal
@@ -384,13 +361,13 @@ def test_a_unit_is_removed_with_cancel_held_off_until_it_is_done(root):
 
     before = set(signal.pthread_sigmask(signal.SIG_BLOCK, []))
 
-    assert voice.remove_unit("--voice", run, root=root, platform="darwin") == voice.REMOVED
+    assert voice.remove_unit("--voice", run, platform="darwin") == voice.REMOVED
 
     assert {signal.SIGTERM, signal.SIGINT} <= held[0]
     assert set(signal.pthread_sigmask(signal.SIG_BLOCK, [])) == before
 
 
-def test_a_unit_guarded_twice_is_removed_once(root):
+def test_a_unit_guarded_twice_is_removed_once():
     """Guards nest — the start's inside the one that spans unit and start — and a Cancel
     removes the unit once."""
     ran: list = []
@@ -400,17 +377,17 @@ def test_a_unit_guarded_twice_is_removed_once(root):
         return 0
 
     with pytest.raises(KeyboardInterrupt), \
-            voice.removed_if_stopped("--voice", run, root=root, platform="darwin"), \
-            voice.removed_if_stopped("--voice", run, root=root, platform="darwin"):
+            voice.removed_if_stopped("--voice", run, platform="darwin"), \
+            voice.removed_if_stopped("--voice", run, platform="darwin"):
         raise KeyboardInterrupt
 
     assert len(ran) == 1 and ran[0][-1] == "--uninstall"
 
 
-def test_a_cancel_while_the_unit_installs_removes_it(settings, root):
+def test_a_cancel_while_the_unit_installs_removes_it(settings):
     log = Log()
     machine = FakeMachine(log, s2s="/bin/s2s")
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     def run(argv):
         log.lines.append(("script", list(argv)))
@@ -421,19 +398,19 @@ def test_a_cancel_while_the_unit_installs_removes_it(settings, root):
     machine.run_script = run
 
     with pytest.raises(KeyboardInterrupt):
-        run_here(settings.model_copy(update=WORDS), machine, log, root, platform="darwin")
+        run_here(settings.model_copy(update=WORDS), machine, log, platform="darwin")
 
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--voice"], [script, "--voice", "--uninstall"]]
+        [*script, "--voice"], [*script, "--voice", "--uninstall"]]
     assert log.of("error") == [] and log.of("wait") == []
 
 
-def test_a_server_that_never_answers_points_at_its_log(settings, root):
+def test_a_server_that_never_answers_points_at_its_log(settings):
     log = Log()
     problem = "could not open 127.0.0.1's Realtime socket"
 
     code, saved = run_here(settings.model_copy(update=WORDS),
-                           FakeMachine(log, s2s="/bin/s2s", server_problem=problem), log, root)
+                           FakeMachine(log, s2s="/bin/s2s", server_problem=problem), log)
 
     assert code == 1
     assert log.of("error") == [("The voice server did not come up, so its service was removed.",
@@ -443,43 +420,42 @@ def test_a_server_that_never_answers_points_at_its_log(settings, root):
     assert log.of("done") == []
 
 
-def test_a_server_that_never_answers_has_its_unit_removed_before_the_error(settings, root):
+def test_a_server_that_never_answers_has_its_unit_removed_before_the_error(settings):
     """No unit is left behind for launchd's KeepAlive to restart in a loop."""
     log = Log()
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     code, _saved = run_here(settings.model_copy(update=WORDS),
                             FakeMachine(log, s2s="/bin/s2s", server_problem="no answer"),
-                            log, root, platform="darwin")
+                            log, platform="darwin")
 
     assert code == 1
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--voice"], [script, "--voice", "--uninstall"]]
+        [*script, "--voice"], [*script, "--voice", "--uninstall"]]
     assert log.kinds().index("error") > max(
         i for i, kind in enumerate(log.kinds()) if kind == "script")
 
 
-def test_a_unit_that_cannot_be_removed_says_so(settings, root):
+def test_a_unit_that_cannot_be_removed_says_so(settings):
     log = Log()
     machine = FakeMachine(log, s2s="/bin/s2s", server_problem="no answer")
     machine.run_script = lambda argv: (log.lines.append(("script", list(argv)))
                                        or (4 if argv[-1] == "--uninstall" else 0))
 
-    run_here(settings.model_copy(update=WORDS), machine, log, root, platform="darwin")
+    run_here(settings.model_copy(update=WORDS), machine, log, platform="darwin")
 
     [(message, detail, _log)] = log.of("error")
     assert message == "The voice server did not come up, and its service could not be removed."
-    assert detail.endswith("its service could not be removed: install-launchd.sh --voice "
-                           "--uninstall exited with 4")
+    assert detail.endswith("its service could not be removed: Keryx's installer exited with 4")
 
 
 @pytest.mark.parametrize("removal", [0, 4, OSError("gone")])
 def test_a_cancel_while_the_server_starts_removes_its_unit_and_stays_a_cancel(
-    settings, root, removal
+    settings, removal
 ):
     log = Log()
     machine = FakeMachine(log, s2s="/bin/s2s", server_problem=KeyboardInterrupt())
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     def run(argv):
         log.lines.append(("script", list(argv)))
@@ -490,20 +466,20 @@ def test_a_cancel_while_the_server_starts_removes_its_unit_and_stays_a_cancel(
     machine.run_script = run
 
     with pytest.raises(KeyboardInterrupt):
-        run_here(settings.model_copy(update=WORDS), machine, log, root, platform="darwin")
+        run_here(settings.model_copy(update=WORDS), machine, log, platform="darwin")
 
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--voice"], [script, "--voice", "--uninstall"]]
+        [*script, "--voice"], [*script, "--voice", "--uninstall"]]
     assert log.of("error") == [] and log.of("done") == []  # the cancel is the caller's to tell
 
 
-def test_here_refuses_while_its_words_server_does_not_answer(settings, root):
+def test_here_refuses_while_its_words_server_does_not_answer(settings):
     """The crash loop of 2026-10-07: a voice server installed while nothing served its
     words. Refused before anything is installed, saved or started."""
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, words=False),
-                           log, root)
+                           log)
 
     assert code == voice.REFUSED
     assert voice.NO_WORDS_SERVER == "The local model server isn't running: start it first."
@@ -519,14 +495,14 @@ def test_here_refuses_while_its_words_server_does_not_answer(settings, root):
       "voice_llm_model": "qwen3:4b"}, ("words", "http://gpu-box:11434/v1"),
      voice.NO_REMOTE_VOICE_LLM),
 ])
-def test_here_asks_the_voice_llm_it_takes_its_words_from(settings, root, values, asked, said):
+def test_here_asks_the_voice_llm_it_takes_its_words_from(settings, values, asked, said):
     """No local agent is needed when the voice LLM is not the agent's: it is that server
     that has to answer before anything is installed — the voice's own one serving its own
     model (`voice_llm_up`), not merely answering on its port."""
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=values), FakeMachine(log, words=False),
-                           log, root)
+                           log)
 
     assert code == voice.REFUSED and saved == []
     assert log.lines[0] == asked
@@ -538,11 +514,11 @@ def test_here_asks_the_voice_llm_it_takes_its_words_from(settings, root, values,
     ({"voice_llm": "here"}, "VOICE_LLM_MODEL"),
     ({"voice_llm": "remote", "voice_llm_model": "m"}, "VOICE_LLM_BASE_URL"),
 ])
-def test_here_wants_the_voice_llm_it_names_before_anything(settings, root, values, missing):
+def test_here_wants_the_voice_llm_it_names_before_anything(settings, values, missing):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update={**WORDS, **values}), FakeMachine(log),
-                           log, root, no_words="choose one first")
+                           log, no_words="choose one first")
 
     assert code == voice.REFUSED and saved == []
     [(message, detail, _log)] = log.of("error")
@@ -550,11 +526,11 @@ def test_here_wants_the_voice_llm_it_names_before_anything(settings, root, value
     assert log.kinds() == ["error"]  # nothing asked, nothing installed
 
 
-def test_a_voice_llm_here_goes_ahead_without_a_local_agent(settings, root):
+def test_a_voice_llm_here_goes_ahead_without_a_local_agent(settings):
     log = Log()
     values = {"voice_llm": "here", "voice_llm_model": "qwen3.5-4b"}
 
-    code, _saved = run_here(settings.model_copy(update=values), FakeMachine(log), log, root)
+    code, _saved = run_here(settings.model_copy(update=values), FakeMachine(log), log)
 
     assert code == voice.OK
     assert log.lines[0] == ("voice_llm", "http://127.0.0.1:8091/v1")
@@ -588,28 +564,28 @@ def test_the_voice_llms_own_server_is_up_only_serving_its_own_model(monkeypatch)
     assert voice.machine().voice_llm_up is voice.voice_llm_up
 
 
-def test_the_voice_servers_port_steps_past_the_model_servers(settings, root):
+def test_the_voice_servers_port_steps_past_the_model_servers(settings):
     """A free port is not a port nobody is set to: the model servers may not be up yet."""
     log = Log()
     words = settings.model_copy(update={**WORDS, "voice_server_port": 8090})
 
-    _code, saved = run_here(words, FakeMachine(log), log, root)
+    _code, saved = run_here(words, FakeMachine(log), log)
 
     assert saved[0]["VOICE_SERVER_PORT"] == 8092  # past the agent's 8090, the voice LLM's 8091
     assert log.of("free_port") == [(8090,), (8091,), (8092,)]
 
 
-def test_the_voice_llms_unit_is_removed_when_its_start_is_stopped(root):
+def test_the_voice_llms_unit_is_removed_when_its_start_is_stopped():
     """The crash-loop guard is the same for the voice LLM's unit as for the others."""
     ran: list = []
 
     with pytest.raises(KeyboardInterrupt), \
             voice.removed_if_stopped("--voice-llm", lambda argv: ran.append(argv) or 0,
-                                     root=root, platform="darwin"):
+                                     platform="darwin"):
         raise KeyboardInterrupt
 
-    script = str(root / "scripts" / "install-launchd.sh")
-    assert ran == [[script, "--voice-llm", "--uninstall"]]
+    script = INSTALLER
+    assert ran == [[*script, "--voice-llm", "--uninstall"]]
     assert voice.SERVERS["--voice-llm"] == "The voice LLM server"
 
 
@@ -630,21 +606,21 @@ def test_the_words_server_is_asked_on_loopback_without_a_proxy_and_elsewhere_wit
     assert voice.machine().words_up is voice.words_up
 
 
-def test_a_save_that_is_refused_stops_there(settings, root):
+def test_a_save_that_is_refused_stops_there(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"),
-                           log, root, save_ok=False)
+                           log, save_ok=False)
 
     assert code == 1 and len(saved) == 1
     assert log.of("script") == [] and log.of("done") == []
 
 
-def test_a_voice_kokoro_is_not_known_to_have_is_kept_with_a_warning(settings, root):
+def test_a_voice_kokoro_is_not_known_to_have_is_kept_with_a_warning(settings):
     log = Log()
 
     code, saved = run_here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"),
-                           log, root, chosen="zf_xiaoxiao")
+                           log, chosen="zf_xiaoxiao")
 
     assert code == 0 and saved[0]["VOICE_SERVER_VOICE"] == "zf_xiaoxiao"
     [(warning,)] = log.of("warn")
@@ -655,10 +631,10 @@ def test_a_voice_kokoro_is_not_known_to_have_is_kept_with_a_warning(settings, ro
     assert log.lines.index(("warn", warning)) > configure
 
 
-def test_a_port_taken_by_another_is_moved_and_our_own_is_kept(settings, root):
+def test_a_port_taken_by_another_is_moved_and_our_own_is_kept(settings):
     log = Log()
     words = settings.model_copy(update=WORDS)
-    _code, saved = run_here(words, FakeMachine(log, s2s="/bin/s2s", ports={8765: 8766}), log, root)
+    _code, saved = run_here(words, FakeMachine(log, s2s="/bin/s2s", ports={8765: 8766}), log)
     assert saved[0]["VOICE_SERVER_PORT"] == 8766
     assert saved[-1]["VOICE_BASE_URL"] == "http://127.0.0.1:8766/v1"
 
@@ -666,17 +642,17 @@ def test_a_port_taken_by_another_is_moved_and_our_own_is_kept(settings, root):
     ours = words.model_copy(update={"voice_base_url": "http://127.0.0.1:18765/v1",
                                     "voice_server_port": 18765})
     _code, saved = run_here(ours, FakeMachine(log, s2s="/bin/s2s", ports={18765: 18766}),
-                            log, root)
+                            log)
     assert saved[0]["VOICE_SERVER_PORT"] == 18765 and log.of("free_port") == []
 
 
-def test_here_downloads_the_speech_models_before_it_configures_anything(settings, root):
+def test_here_downloads_the_speech_models_before_it_configures_anything(settings):
     """The server's first start is never a long silent download: the models come first, as
     `voice download` fetches them, for the voice chosen."""
     log = Log()
     machine = FakeMachine(log, ready=False)
 
-    code, saved = run_here(settings.model_copy(update=WORDS), machine, log, root,
+    code, saved = run_here(settings.model_copy(update=WORDS), machine, log,
                            chosen="bm_george", platform="darwin")
 
     assert code == 0
@@ -689,51 +665,51 @@ def test_here_downloads_the_speech_models_before_it_configures_anything(settings
     assert len(log.of("script")) == 2  # the install and the unit
 
 
-def test_here_with_its_models_downloaded_does_not_download(settings, root):
+def test_here_with_its_models_downloaded_does_not_download(settings):
     log = Log()
 
-    run_here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"), log, root)
+    run_here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"), log)
 
     assert log.of("fetch") == [] and log.of("ready") == [("parakeet-tdt",)]
 
 
 @pytest.mark.parametrize("fetched", ["a/one could not be downloaded: OSError: full",
                                      KeyboardInterrupt()])
-def test_here_whose_download_stops_installs_no_unit_and_saves_nothing(settings, root, fetched):
+def test_here_whose_download_stops_installs_no_unit_and_saves_nothing(settings, fetched):
     log = Log()
     machine = FakeMachine(log, s2s="/bin/s2s", ready=False)
     machine.fetched = fetched
 
     if isinstance(fetched, BaseException):
         with pytest.raises(KeyboardInterrupt):
-            run_here(settings.model_copy(update=WORDS), machine, log, root)
+            run_here(settings.model_copy(update=WORDS), machine, log)
         assert log.of("error") == []  # the cancel is the caller's to tell
     else:
-        code, _saved = run_here(settings.model_copy(update=WORDS), machine, log, root)
+        code, _saved = run_here(settings.model_copy(update=WORDS), machine, log)
         assert code == 1 and log.of("error") == [
             ("The voice's speech models could not be downloaded.", fetched, None)]
     assert log.of("script") == [] and log.of("save") == [] and log.of("done") == []
 
 
-def test_here_without_speech_to_speechs_python_installs_no_unit(settings, root):
+def test_here_without_speech_to_speechs_python_installs_no_unit(settings):
     log = Log()
     machine = FakeMachine(log, s2s="/bin/s2s", ready=False)
     machine.python = None
 
-    code, _saved = run_here(settings.model_copy(update=WORDS), machine, log, root)
+    code, _saved = run_here(settings.model_copy(update=WORDS), machine, log)
 
     assert code == 1 and log.of("script") == [] and log.of("save") == []
 
 
 def test_here_with_a_speech_model_keryx_cannot_name_leaves_it_to_the_first_start(
-    settings, root
+    settings
 ):
     """An owner's whisper-mlx, kept from before: it is no longer offered, but it is still
     set up — its models come with its first start, as they always did."""
     log = Log()
     chosen = settings.model_copy(update={**WORDS, "voice_server_stt": "whisper-mlx"})
 
-    code, _saved = run_here(chosen, FakeMachine(log, s2s="/bin/s2s", ready=False), log, root)
+    code, _saved = run_here(chosen, FakeMachine(log, s2s="/bin/s2s", ready=False), log)
 
     assert code == 0 and log.of("fetch") == []
     [(warning,)] = log.of("warn")
@@ -742,7 +718,7 @@ def test_here_with_a_speech_model_keryx_cannot_name_leaves_it_to_the_first_start
     assert log.of("wait")[0][-1] == voice.VOICE_START_S == 1200.0
 
 
-def test_models_ready_is_asked_of_the_voice_chosen_not_the_one_before(settings, root):
+def test_models_ready_is_asked_of_the_voice_chosen_not_the_one_before(settings):
     """A Kokoro voice is a file of its own: the models ready for af_heart are not ready for
     a newly chosen bm_george whose file is missing."""
     from keryx.localmodels import speech
@@ -757,7 +733,7 @@ def test_models_ready_is_asked_of_the_voice_chosen_not_the_one_before(settings, 
 
     machine.models_ready = models_ready
 
-    run_here(settings.model_copy(update=WORDS), machine, log, root, chosen="bm_george",
+    run_here(settings.model_copy(update=WORDS), machine, log, chosen="bm_george",
              platform="darwin")
 
     assert asked == ["bm_george"] and log.of("fetch")
@@ -777,12 +753,11 @@ def test_an_installer_that_times_out_is_killed_with_everything_it_started(
 
     monkeypatch.setattr(voice, "INSTALL_TIMEOUT_S", 0.5)
     pidfile = tmp_path / "child.pid"
-    script = tmp_path / "install-launchd.sh"
-    script.write_text(f"#!/bin/sh\n{sys.executable} -c 'import time; time.sleep(60)' &\n"
-                      f"echo $! > {pidfile}\nwait\n")
-    script.chmod(0o755)
+    script = (f"{sys.executable} -c 'import time; time.sleep(60)' &\n"
+              f"echo $! > {pidfile}\nwait\n")
+    monkeypatch.setattr(voice, "INSTALLER", ["/bin/sh", "-c", script])
 
-    assert voice.run_detached([str(script), "--voice"]) == voice.TIMED_OUT
+    assert voice.run_detached([*voice.INSTALLER, "--voice"]) == voice.TIMED_OUT
 
     child = int(pidfile.read_text())
     deadline = time.monotonic() + 5
@@ -818,7 +793,7 @@ def test_an_installer_cancelled_is_stopped_with_everything_it_started(tmp_path, 
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: Child())
 
     with pytest.raises(KeyboardInterrupt):
-        voice.run_detached(["/repo/scripts/install-launchd.sh", "--voice"])
+        voice.run_detached([*INSTALLER, "--voice"])
 
     assert killed and killed[0][0] == 4242
 
@@ -1181,12 +1156,12 @@ def test_a_server_that_answers_anything_short_of_a_server_error_is_reachable():
     assert voice.server_reachable(endpoint, get=refused) is False
 
 
-def test_a_voice_that_answered_but_could_not_be_saved_is_not_done(settings, root):
+def test_a_voice_that_answered_but_could_not_be_saved_is_not_done(settings):
     log = Log()
     answers = iter([True, False])
     code = voice.here(settings.model_copy(update=WORDS), FakeMachine(log, s2s="/bin/s2s"),
                       Recorder(log), choose_voice=lambda: "af_heart",
-                      save=lambda values: next(answers), root=root, platform="linux")
+                      save=lambda values: next(answers), platform="linux")
 
     assert code == 1 and log.of("done") == [] and log.of("wait")
 
@@ -1203,23 +1178,18 @@ def test_an_installer_runs_with_nothing_on_its_stdin_and_its_output_off_stdout(c
 
 
 def test_a_units_installer_that_hangs_is_stopped_and_said_to_have_failed(
-    tmp_path, monkeypatch, capfd
+    monkeypatch, capfd
 ):
     import sys
 
     monkeypatch.setattr(voice, "INSTALL_TIMEOUT_S", 0.2)
-    script = tmp_path / "install-launchd.sh"
-    script.write_text(f"#!{sys.executable}\nimport time; time.sleep(30)\n")
-    script.chmod(0o755)
+    monkeypatch.setattr(voice, "INSTALLER", [sys.executable, "-c", "import time; time.sleep(30)"])
 
-    code = voice.run_detached([str(script), "--voice"])
+    code = voice.run_detached([*voice.INSTALLER, "--voice"])
 
     assert code == voice.TIMED_OUT == 124
-    assert "install-launchd.sh did not finish within 0.2 s" in capfd.readouterr().err
-    assert voice.exited("install-launchd.sh --voice", voice.TIMED_OUT) == (
-        "install-launchd.sh --voice did not finish within 0.2 s")
-    assert voice.exited("install-launchd.sh --voice", 3) == "install-launchd.sh --voice exited " \
-                                                            "with 3"
+    assert "Keryx's installer did not finish within 0.2 s" in capfd.readouterr().err
+    assert voice.exited("brew install", 3) == "brew install exited with 3"
 
 
 def test_only_a_units_installer_is_timed_never_a_download(monkeypatch):
@@ -1247,22 +1217,21 @@ def test_only_a_units_installer_is_timed_never_a_download(monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr("os.killpg", lambda pgid, sig: pytest.fail("nothing to kill"))
 
-    voice.run_detached(["/repo/scripts/install-systemd.sh", "--voice", "--uninstall"])
+    voice.run_detached([*INSTALLER, "--voice", "--uninstall"])
     voice.run_detached(["uv", "tool", "install", "speech-to-speech"])
 
-    assert asked == {"/repo/scripts/install-systemd.sh": True,
-                     "/repo/scripts/install-systemd.sh timeout": voice.INSTALL_TIMEOUT_S,
+    assert asked == {INSTALLER[0]: True, f"{INSTALLER[0]} timeout": voice.INSTALL_TIMEOUT_S,
                      "uv": False, "uv timeout": None}
 
 
 # --- a live call is never cut off -----------------------------------------------------------
 
 
-def test_here_over_a_voice_here_with_a_live_call_is_refused_before_anything(settings, root):
+def test_here_over_a_voice_here_with_a_live_call_is_refused_before_anything(settings):
     log = Log()
     here_ = settings.model_copy(update={**WORDS, "voice_mode_explicit": "here"})
 
-    code, saved = run_here(here_, FakeMachine(log, s2s="/b/s2s", live=1), log, root)
+    code, saved = run_here(here_, FakeMachine(log, s2s="/b/s2s", live=1), log)
 
     assert code == 1 and saved == []
     assert log.kinds() == ["live_calls", "error"]
@@ -1270,11 +1239,11 @@ def test_here_over_a_voice_here_with_a_live_call_is_refused_before_anything(sett
 
 
 @pytest.mark.parametrize(("mode", "live"), [("openai", 2), ("here", 0), ("here", None)])
-def test_here_goes_on_when_no_call_could_be_cut_off(settings, root, mode, live):
+def test_here_goes_on_when_no_call_could_be_cut_off(settings, mode, live):
     log = Log()
     chosen = settings.model_copy(update={**WORDS, "voice_mode_explicit": mode})
 
-    code, _saved = run_here(chosen, FakeMachine(log, s2s="/b/s2s", live=live), log, root)
+    code, _saved = run_here(chosen, FakeMachine(log, s2s="/b/s2s", live=live), log)
 
     assert code == 0
     assert (("live_calls",) in log.lines) is (mode == "here")
@@ -1294,70 +1263,70 @@ WORKING = {**WORDS, "voice_mode_explicit": "here", "voice_server_voice": "af_hea
            "voice_server_port": 8765, "voice_base_url": "http://127.0.0.1:8765/v1"}
 
 
-def test_a_new_voice_that_does_not_come_up_puts_the_working_one_back(settings, root):
+def test_a_new_voice_that_does_not_come_up_puts_the_working_one_back(settings):
     log = Log()
     machine = FakeMachine(log, s2s="/b/s2s")
     answers = iter(["no answer", None])  # the new voice does not answer; the old one does
     machine.wait_for_server = lambda endpoint, kind, timeout: (
         log.lines.append(("wait", kind, endpoint.base_url, timeout)) or next(answers))
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
-    code, saved = run_here(settings.model_copy(update=WORKING), machine, log, root,
+    code, saved = run_here(settings.model_copy(update=WORKING), machine, log,
                            chosen="bm_george", platform="darwin")
 
     assert code == 1
-    assert [argv for (argv,) in log.of("script")] == [[script, "--voice"], [script, "--voice"]]
+    assert [argv for (argv,) in log.of("script")] == [[*script, "--voice"], [*script, "--voice"]]
     assert saved == [{"VOICE_SERVER_VOICE": "bm_george", "VOICE_SERVER_PORT": 8765},
                      {"VOICE_SERVER_VOICE": "af_heart", "VOICE_SERVER_PORT": 8765}]
     [(message, detail, _log)] = log.of("error")
     assert "the voice it had answers again" in message and detail == "no answer"
 
 
-def test_a_working_voice_that_does_not_come_back_either_has_its_unit_removed(settings, root):
+def test_a_working_voice_that_does_not_come_back_either_has_its_unit_removed(settings):
     log = Log()
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     code, _saved = run_here(settings.model_copy(update=WORKING),
                             FakeMachine(log, s2s="/b/s2s", server_problem="no answer"), log,
-                            root, chosen="bm_george", platform="darwin")
+                            chosen="bm_george", platform="darwin")
 
     assert code == 1
     assert [argv for (argv,) in log.of("script")] == [
-        [script, "--voice"], [script, "--voice"], [script, "--voice", "--uninstall"]]
+        [*script, "--voice"], [*script, "--voice"], [*script, "--voice", "--uninstall"]]
     [(message, _detail, _log)] = log.of("error")
     assert "did not come back either" in message
 
 
-def test_a_cancel_over_a_working_voice_puts_it_back_and_stays_a_cancel(settings, root):
+def test_a_cancel_over_a_working_voice_puts_it_back_and_stays_a_cancel(settings):
     log = Log()
     saved: list[dict] = []
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     with pytest.raises(KeyboardInterrupt):
         voice.here(settings.model_copy(update=WORKING),
                    FakeMachine(log, s2s="/b/s2s", server_problem=KeyboardInterrupt()),
                    Recorder(log), choose_voice=lambda: "bm_george",
-                   save=lambda values: saved.append(dict(values)) or True, root=root,
+                   save=lambda values: saved.append(dict(values)) or True,
                    platform="darwin")
 
     # The unit the new voice never answered on goes, and the old one's comes back.
-    assert [argv for (argv,) in log.of("script")][-1] == [script, "--voice"]
+    assert [argv for (argv,) in log.of("script")][-1] == [*script, "--voice"]
     assert saved[-1] == {"VOICE_SERVER_VOICE": "af_heart", "VOICE_SERVER_PORT": 8765}
 
 
-def test_a_cancel_over_a_voice_here_that_was_not_answering_removes_the_unit(settings, root):
+def test_a_cancel_over_a_voice_here_that_was_not_answering_removes_the_unit(settings):
     """`VOICE_MODE=here` with no server answering: nothing seen working is put back."""
     log = Log()
     saved: list[dict] = []
-    script = str(root / "scripts" / "install-launchd.sh")
+    script = INSTALLER
 
     with pytest.raises(KeyboardInterrupt):
         voice.here(settings.model_copy(update=WORKING),
                    FakeMachine(log, s2s="/b/s2s", server_problem=KeyboardInterrupt(),
                                realtime="no answer"),
                    Recorder(log), choose_voice=lambda: "bm_george",
-                   save=lambda values: saved.append(dict(values)) or True, root=root,
+                   save=lambda values: saved.append(dict(values)) or True,
                    platform="darwin")
 
-    assert [argv for (argv,) in log.of("script")][-1] == [script, "--voice", "--uninstall"]
+    assert [argv for (argv,) in log.of("script")][-1] == [*script, "--voice", "--uninstall"]
     assert saved == [{"VOICE_SERVER_VOICE": "bm_george", "VOICE_SERVER_PORT": 8765}]

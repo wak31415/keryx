@@ -3,15 +3,15 @@ nothing unlocks."""
 
 import pytest
 
-from keryx.config import GROUPS, Settings, env_var_name, field_group, is_secret
+from keryx.config import GROUPS, Settings, env_var_name, field_group, is_secret, permissions
 from keryx.config.permissions import (
     PROTECTED_KEYS,
+    canonical_key,
     current_actor,
     is_protected,
     service_writable,
     writable_keys,
 )
-from keryx.config.settings import canonical_key
 from keryx.config.store import ConfigError, ConfigStore
 
 KEYS = [env_var_name(name) for name in Settings.model_fields]
@@ -134,16 +134,9 @@ def test_the_actor_is_the_service_only_inside_keryx_serve(monkeypatch):
     assert current_actor() == "service"
 
 
-def test_the_name_from_before_the_release_marks_nothing(monkeypatch):
-    """No build ever shipped as Jarvis, so nothing sets `JARVIS_ACTOR`: one variable decides."""
-    monkeypatch.setenv("JARVIS_ACTOR", "service")
-
-    assert current_actor() == "owner"
-
-
 @pytest.mark.parametrize(
     "old",
-    ["FAKE_AGENTS", "SUBAGENT_MODEL", "LLM_SERVER_MODEL", "LLM_SERVER_PORT"],
+    ["SUBAGENT_MODEL", "LLM_SERVER_MODEL", "LLM_SERVER_PORT"],
 )
 def test_an_old_name_is_protected_exactly_as_the_current_one(old):
     """A setting's rules are the same whatever name it is asked for by."""
@@ -151,16 +144,17 @@ def test_an_old_name_is_protected_exactly_as_the_current_one(old):
     overrides = {old: True, new: True}
     assert is_protected(old) == is_protected(new)
     assert service_writable(old, overrides) == service_writable(new, overrides)
-    assert is_protected("FAKE_AGENTS")
 
 
-def test_an_old_name_cannot_be_unlocked_or_written_by_the_service():
+def test_an_old_name_cannot_be_unlocked_or_written_by_the_service(monkeypatch):
+    monkeypatch.setattr(permissions, "PROTECTED_PATTERNS",
+                        (*permissions.PROTECTED_PATTERNS, "AGENT_SERVER_PORT"))
     store = ConfigStore()
 
-    with pytest.raises(ConfigError, match="DEMO_MODE is protected"):
-        store.unlock("fake_agents")
+    with pytest.raises(ConfigError, match="AGENT_SERVER_PORT is protected"):
+        store.unlock("llm_server_port")
     with pytest.raises(ConfigError):
-        store.set({"FAKE_AGENTS": "true"}, actor="service")
+        store.set({"LLM_SERVER_PORT": "8099"}, actor="service")
 
-    store.set({"FAKE_AGENTS": "true"})  # the owner may, and it is stored under the new name
-    assert store.stored() == {"DEMO_MODE": True}
+    store.set({"LLM_SERVER_PORT": "8099"})  # the owner may, under the new name
+    assert store.stored() == {"AGENT_SERVER_PORT": 8099}

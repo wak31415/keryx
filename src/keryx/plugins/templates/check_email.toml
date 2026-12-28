@@ -1,10 +1,9 @@
 # check_email: questions about your email answered on a call in about five seconds, from
 # one Gmail read and one model call. Changes here count from the next call; no restart.
 #
-# It only reads Gmail: with the one Google sign-in (`keryx auth login google`), whose
-# token can also send mail and change the calendar for agents, it asks Google for a
-# read-only access token each time. It answers through the bundled claude CLI (the claude
-# extra). `keryx plugins remove check_email` turns this off.
+# It reads Gmail with your Google sign-in (`keryx auth login google`) and only ever reads,
+# and it answers through the bundled claude CLI (the claude extra).
+# `keryx plugins remove check_email` turns this off and leaves the sign-in alone.
 
 # The model that answers.
 model = {model}

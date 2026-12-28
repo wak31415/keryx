@@ -97,8 +97,9 @@ class Machine:
         return self.llama
 
     def run_script(self, argv) -> int:
-        self.run.lines.append(("script", [Path(argv[0]).name, *argv[1:]]))
-        return self.codes.get(tuple(argv[1:]), 0)
+        assert argv[:3] == voice.INSTALLER
+        self.run.lines.append(("script", argv[3:]))
+        return self.codes.get(tuple(argv[3:]), 0)
 
     def wait_for_server(self, endpoint: Endpoint, kind: str, timeout: float):
         self.run.lines.append(("wait", kind, endpoint.base_url))
@@ -142,15 +143,6 @@ def _next(answers):
     return answers.pop(0) if isinstance(answers, list) else answers
 
 
-@pytest.fixture
-def root(tmp_path) -> Path:
-    scripts = tmp_path / "checkout" / "scripts"
-    scripts.mkdir(parents=True)
-    for name in ("install-launchd.sh", "install-systemd.sh"):
-        (scripts / name).write_text("#!/bin/sh\n")
-    return tmp_path / "checkout"
-
-
 def on_disk(settings: Settings, entry=SMALL) -> None:
     path = model_path(settings.cache_dir, entry)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -170,9 +162,9 @@ class Saved(list):
         return self.ok
 
 
-def here(settings, machine, run, root, model=SMALL.key, saved=None):
+def here(settings, machine, run, model=SMALL.key, saved=None):
     saved = Saved() if saved is None else saved
-    code = voice_llm.here(settings, model, machine, run, save=saved, root=root,
+    code = voice_llm.here(settings, model, machine, run, save=saved,
                           platform="darwin")
     return code, saved
 
@@ -180,15 +172,15 @@ def here(settings, machine, run, root, model=SMALL.key, saved=None):
 # --- here ------------------------------------------------------------------------------------
 
 
-def test_here_downloads_installs_starts_checks_and_only_then_is_the_voice_llm(settings, root):
+def test_here_downloads_installs_starts_checks_and_only_then_is_the_voice_llm(settings):
     run = Run()
 
-    code, saved = here(settings, Machine(run), run, root)
+    code, saved = here(settings, Machine(run), run)
 
     assert code == 0
     assert run.steps() == ["download", "runtime", "unit", "start", "check", "configure"]
     assert run.of("pull") == [(SMALL.key,)] and run.of("progress") == [(100, 100)]
-    assert ("script", ["install-launchd.sh", "--voice-llm"]) in run.lines
+    assert ("script", ["--voice-llm"]) in run.lines
     assert run.of("wait") == [("models", OWN)] and run.of("served") == [(OWN,)]
     # The unit reads its model and port; the source is saved once it serves that model.
     assert saved == [{"VOICE_LLM_MODEL": SMALL.key, "VOICE_LLM_SERVER_PORT": 8091},
@@ -198,30 +190,30 @@ def test_here_downloads_installs_starts_checks_and_only_then_is_the_voice_llm(se
     assert run.of("done") == [("here", SMALL.key, OWN, False, False)]
 
 
-def test_here_on_disk_already_downloads_nothing(settings, root):
+def test_here_on_disk_already_downloads_nothing(settings):
     on_disk(settings)
     run = Run()
 
-    code, _saved = here(settings, Machine(run), run, root)
+    code, _saved = here(settings, Machine(run), run)
 
     assert code == 0 and "download" not in run.steps() and run.of("pull") == []
 
 
-def test_here_steps_past_the_agents_and_the_voice_servers_ports(settings, root):
+def test_here_steps_past_the_agents_and_the_voice_servers_ports(settings):
     run = Run()
     taken = settings.model_copy(update={"agent_server_port": 8092})
 
-    code, saved = here(taken, Machine(run, ports={8091: 8092}), run, root)
+    code, saved = here(taken, Machine(run, ports={8091: 8092}), run)
 
     assert code == 0
     assert saved[-1]["VOICE_LLM_SERVER_PORT"] == 8093  # 8091 was busy; 8092 is the agent's
 
 
-def test_here_keeps_the_port_its_own_running_server_has(settings, root):
+def test_here_keeps_the_port_its_own_running_server_has(settings):
     run = Run()
     ours = settings.model_copy(update={"voice_llm": "here", "voice_llm_model": "qwen3.5-9b"})
 
-    code, saved = here(ours, Machine(run, units={"voice_llm"}, ports={8091: 8092}), run, root)
+    code, saved = here(ours, Machine(run, units={"voice_llm"}, ports={8091: 8092}), run)
 
     assert code == 0 and run.of("free_port") == []
     assert saved[-1]["VOICE_LLM_SERVER_PORT"] == 8091
@@ -231,53 +223,44 @@ def test_here_keeps_the_port_its_own_running_server_has(settings, root):
     ("no-such-model", "There is no model called no-such-model."),
     ("/nowhere/voice.gguf", "That GGUF file is not there."),
 ])
-def test_here_refuses_a_model_that_is_not_there_before_anything(settings, root, model,
+def test_here_refuses_a_model_that_is_not_there_before_anything(settings, model,
                                                                  message):
     run = Run()
 
-    code, saved = here(settings, Machine(run), run, root, model=model)
+    code, saved = here(settings, Machine(run), run, model=model)
 
     assert code == 2 and saved == []
     [(kind, said, detail, _log)] = run.lines
     assert (kind, said) == ("error", message) and detail
 
 
-def test_here_takes_a_gguf_of_your_own_by_its_path(settings, root, tmp_path):
+def test_here_takes_a_gguf_of_your_own_by_its_path(settings, tmp_path):
     own = tmp_path / "voice.gguf"
     own.write_bytes(b"x")
     run = Run()
 
-    code, saved = here(settings, Machine(run, served=str(own)), run, root, model=str(own))
+    code, saved = here(settings, Machine(run, served=str(own)), run, model=str(own))
 
     assert code == 0 and run.of("pull") == []
     assert saved[-1]["VOICE_LLM_MODEL"] == str(own)
 
 
-def test_here_with_no_installer_is_refused_before_anything(settings, tmp_path):
-    run = Run()
-
-    code, saved = here(settings, Machine(run), run, tmp_path / "not-a-checkout")
-
-    assert code == 2 and saved == [] and run.kinds() == ["error"]
-    assert run.of("error")[0][0] == voice.NO_CHECKOUT
-
-
-def test_here_refuses_a_port_another_server_is_set_to(settings, root):
+def test_here_refuses_a_port_another_server_is_set_to(settings):
     """Its own server's port is kept, and that port is the agent's: no unit, no download."""
     run = Run()
     clash = settings.model_copy(update={"voice_llm": "here", "voice_llm_model": SMALL.key,
                                         "voice_llm_server_port": 8090})
 
-    code, saved = here(clash, Machine(run, units={"voice_llm"}), run, root)
+    code, saved = here(clash, Machine(run, units={"voice_llm"}), run)
 
     assert code == 2 and saved == [] and run.kinds() == ["error"]
     assert "both set to port 8090" in run.of("error")[0][0]
 
 
-def test_here_whose_download_stops_installs_no_unit_and_saves_nothing(settings, root):
+def test_here_whose_download_stops_installs_no_unit_and_saves_nothing(settings):
     run = Run()
 
-    code, saved = here(settings, Machine(run, pulled=1), run, root)
+    code, saved = here(settings, Machine(run, pulled=1), run)
 
     assert code == 1 and saved == [] and run.of("script") == []
     assert run.kinds()[-1] == "error"
@@ -290,15 +273,15 @@ def test_here_whose_download_stops_installs_no_unit_and_saves_nothing(settings, 
      "The voice LLM server serves another model, not Qwen3.5 4B, so its service was removed."),
 ])
 def test_a_here_switch_that_fails_leaves_the_previous_settings_and_removes_its_unit(
-    settings, root, arrange, said
+    settings, arrange, said
 ):
     run = Run()
     before = settings.model_copy(update={**AGENT, "voice_llm_model": "qwen3.5-9b"})
 
-    code, saved = here(before, Machine(run, **arrange), run, root)
+    code, saved = here(before, Machine(run, **arrange), run)
 
     assert code == 1
-    assert run.of("script")[-1] == (["install-launchd.sh", "--voice-llm", "--uninstall"],)
+    assert run.of("script")[-1] == (["--voice-llm", "--uninstall"],)
     # Saved for the unit to read, then put back as they were: the source never changed.
     assert saved == [{"VOICE_LLM_MODEL": SMALL.key, "VOICE_LLM_SERVER_PORT": 8091},
                      {"VOICE_LLM": None, "VOICE_LLM_MODEL": "qwen3.5-9b",
@@ -309,14 +292,14 @@ def test_a_here_switch_that_fails_leaves_the_previous_settings_and_removes_its_u
 
 
 def test_a_here_switch_cancelled_while_it_loads_removes_its_unit_and_puts_back_settings(
-    settings, root
+    settings
 ):
     run = Run()
 
     with pytest.raises(KeyboardInterrupt):
-        here(settings, Machine(run, wait=KeyboardInterrupt()), run, root)
+        here(settings, Machine(run, wait=KeyboardInterrupt()), run)
 
-    assert run.of("script")[-1] == (["install-launchd.sh", "--voice-llm", "--uninstall"],)
+    assert run.of("script")[-1] == (["--voice-llm", "--uninstall"],)
     assert run.of("done") == [] and run.of("error") == []
 
 
@@ -326,7 +309,7 @@ def test_a_here_switch_cancelled_while_it_loads_removes_its_unit_and_puts_back_s
                         "the voice here has no words until one is started."),
 ])
 def test_a_failed_switch_from_a_voice_llm_of_its_own_starts_the_old_one_again(
-    settings, root, again, said
+    settings, again, said
 ):
     """B replaced A under the one unit: A is started and checked again before the error."""
     run = Run()
@@ -334,12 +317,12 @@ def test_a_failed_switch_from_a_voice_llm_of_its_own_starts_the_old_one_again(
     machine = Machine(run, units={"voice_llm"}, wait=["no answer", again],
                       served=[NINE.key] if again is None else None)
 
-    code, saved = here(own, machine, run, root)
+    code, saved = here(own, machine, run)
 
     assert code == 1
     assert saved[-1] == {"VOICE_LLM": "here", "VOICE_LLM_MODEL": NINE.key,
                          "VOICE_LLM_SERVER_PORT": None}
-    assert [argv[1:] for (argv,) in run.of("script")] == [
+    assert [argv for (argv,) in run.of("script")] == [
         ["--voice-llm"], ["--voice-llm", "--uninstall"], ["--voice-llm"],
         *([] if again is None else [["--voice-llm", "--uninstall"]])]
     # Its unit, start and check again, told as `restore`; no check for one that never loaded.
@@ -351,44 +334,44 @@ def test_a_failed_switch_from_a_voice_llm_of_its_own_starts_the_old_one_again(
     assert run.kinds()[-1] == "error"
 
 
-def test_here_warns_when_it_and_the_agents_model_may_not_both_fit(settings, root):
+def test_here_warns_when_it_and_the_agents_model_may_not_both_fit(settings):
     run = Run()
     big = settings.model_copy(update={"agent_server_model": "gpt-oss-120b"})
 
-    code, _saved = here(big, Machine(run), run, root)
+    code, _saved = here(big, Machine(run), run)
 
     assert code == 0
     [(message, _detail)] = run.of("warn")
     assert "need about 79 GB together" in message and "36 GB" in message
 
 
-def test_here_whose_settings_are_refused_installs_no_unit(settings, root):
+def test_here_whose_settings_are_refused_installs_no_unit(settings):
     run = Run()
 
-    code, saved = here(settings, Machine(run), run, root, saved=Saved(ok=False))
+    code, saved = here(settings, Machine(run), run, saved=Saved(ok=False))
 
     assert code == 1 and len(saved) == 1
-    assert ["install-launchd.sh", "--voice-llm"] not in [argv for (argv,) in run.of("script")]
+    assert ["--voice-llm"] not in [argv for (argv,) in run.of("script")]
 
 
-def test_here_restarts_a_running_voice_server_onto_it_once_it_answers(settings, root):
+def test_here_restarts_a_running_voice_server_onto_it_once_it_answers(settings):
     run = Run()
     voice_here = settings.model_copy(update={"voice_mode_explicit": "here"})
 
-    code, saved = here(voice_here, Machine(run, units={"voice"}), run, root)
+    code, saved = here(voice_here, Machine(run, units={"voice"}), run)
 
     assert code == 0
     assert run.steps()[-2:] == ["configure", "voice"]
-    assert [argv[1:] for (argv,) in run.of("script")] == [["--voice-llm"], ["--voice"]]
+    assert [argv for (argv,) in run.of("script")] == [["--voice-llm"], ["--voice"]]
     assert run.of("wait")[-1] == ("realtime", "http://127.0.0.1:8765/v1")
     assert saved[-1]["VOICE_LLM"] == "here"
     assert run.of("done") == [("here", SMALL.key, OWN, True, False)]
 
 
-def test_here_says_a_voice_here_with_no_server_running_takes_it_when_started(settings, root):
+def test_here_says_a_voice_here_with_no_server_running_takes_it_when_started(settings):
     run = Run()
 
-    here(settings.model_copy(update={"voice_mode_explicit": "here"}), Machine(run), run, root)
+    here(settings.model_copy(update={"voice_mode_explicit": "here"}), Machine(run), run)
 
     assert run.of("done") == [("here", SMALL.key, OWN, False, True)]
 
@@ -398,7 +381,7 @@ def test_here_says_a_voice_here_with_no_server_running_takes_it_when_started(set
     ({**AGENT}, {"voice"}),
 ])
 def test_a_voice_server_that_does_not_answer_on_the_new_llm_goes_back_to_the_old(
-    settings, root, previous, units
+    settings, previous, units
 ):
     """B came up, but the voice did not answer on it: the old words are put back — A's own
     server started again, or B's removed when the words were the agent's — and the voice
@@ -408,11 +391,11 @@ def test_a_voice_server_that_does_not_answer_on_the_new_llm_goes_back_to_the_old
     machine = Machine(run, units=units, served=[SMALL.key, NINE.key],
                       realtime=["no Realtime socket", None])
 
-    code, saved = here(before, machine, run, root)
+    code, saved = here(before, machine, run)
 
     assert code == 1 and run.of("done") == []
     assert saved[-1]["VOICE_LLM_MODEL"] == previous.get("voice_llm_model")
-    flags = [argv[1:] for (argv,) in run.of("script")]
+    flags = [argv for (argv,) in run.of("script")]
     assert flags[:2] == [["--voice-llm"], ["--voice"]]
     if previous.get("voice_llm") == "here":
         assert flags[2:] == [["--voice-llm"], ["--voice"]]  # A again, then the voice on A
@@ -432,16 +415,16 @@ class Start(Run):
         self.lines.append(("done", url, served_model))
 
 
-def start(settings, machine, run, root):
-    return voice_llm.start(settings, machine, run, root=root, platform="darwin")
+def start(settings, machine, run):
+    return voice_llm.start(settings, machine, run, platform="darwin")
 
 
-def test_the_voice_llms_server_starts_for_the_model_chosen_and_saves_nothing(settings, root):
+def test_the_voice_llms_server_starts_for_the_model_chosen_and_saves_nothing(settings):
     chosen = settings.model_copy(update={"voice_llm_model": SMALL.key})
     on_disk(chosen)
     run = Start()
 
-    code = start(chosen, Machine(run), run, root)
+    code = start(chosen, Machine(run), run)
 
     assert code == 0
     assert run.steps() == ["runtime", "unit", "start", "check"]
@@ -450,62 +433,54 @@ def test_the_voice_llms_server_starts_for_the_model_chosen_and_saves_nothing(set
 
 @pytest.mark.parametrize("model", [None, SMALL.key, "/nowhere/voice.gguf"])
 def test_the_voice_llms_server_is_refused_until_its_model_is_chosen_and_there(
-    settings, root, model
+    settings, model
 ):
     run = Start()
 
-    code = start(settings.model_copy(update={"voice_llm_model": model}), Machine(run), run, root)
+    code = start(settings.model_copy(update={"voice_llm_model": model}), Machine(run), run)
 
     assert code == 2 and run.kinds() == ["error"]
     message, detail, _log = run.of("error")[0]
     assert message == voice_llm.NOT_READY and detail
 
 
-def test_the_voice_llms_server_is_refused_on_a_port_another_has(settings, root):
+def test_the_voice_llms_server_is_refused_on_a_port_another_has(settings):
     chosen = settings.model_copy(update={"voice_llm_model": SMALL.key,
                                          "voice_llm_server_port": 8765})
     on_disk(chosen)
     run = Start()
 
-    assert start(chosen, Machine(run), run, root) == 2
+    assert start(chosen, Machine(run), run) == 2
     assert "the voice server" in run.of("error")[0][0] and run.of("script") == []
 
 
-def test_the_voice_llms_server_with_no_installer_is_refused(settings, tmp_path):
+def test_the_voice_llms_server_that_does_not_come_up_has_its_unit_removed(settings):
     chosen = settings.model_copy(update={"voice_llm_model": SMALL.key})
     on_disk(chosen)
     run = Start()
 
-    assert start(chosen, Machine(run), run, tmp_path / "nowhere") == 2
-
-
-def test_the_voice_llms_server_that_does_not_come_up_has_its_unit_removed(settings, root):
-    chosen = settings.model_copy(update={"voice_llm_model": SMALL.key})
-    on_disk(chosen)
-    run = Start()
-
-    code = start(chosen, Machine(run, wait="no answer"), run, root)
+    code = start(chosen, Machine(run, wait="no answer"), run)
 
     assert code == 1
-    assert run.of("script")[-1] == (["install-launchd.sh", "--voice-llm", "--uninstall"],)
+    assert run.of("script")[-1] == (["--voice-llm", "--uninstall"],)
 
 
-def test_the_voice_llms_server_installs_llama_cpp_when_it_is_missing(settings, root):
+def test_the_voice_llms_server_installs_llama_cpp_when_it_is_missing(settings):
     chosen = settings.model_copy(update={"voice_llm_model": SMALL.key})
     on_disk(chosen)
     run = Start()
 
-    code = start(chosen, Machine(run, llama=None), run, root)
+    code = start(chosen, Machine(run, llama=None), run)
 
     assert code == 0 and ("download_llama_cpp",) in run.lines
 
 
-def test_a_unit_that_will_not_install_is_said_and_never_waited_for(settings, root):
+def test_a_unit_that_will_not_install_is_said_and_never_waited_for(settings):
     chosen = settings.model_copy(update={"voice_llm_model": SMALL.key})
     on_disk(chosen)
     run = Start()
 
-    code = start(chosen, Machine(run, codes={("--voice-llm",): 3}), run, root)
+    code = start(chosen, Machine(run, codes={("--voice-llm",): 3}), run)
 
     assert code == 1 and run.of("wait") == []
 
@@ -513,20 +488,20 @@ def test_a_unit_that_will_not_install_is_said_and_never_waited_for(settings, roo
 # --- remote ----------------------------------------------------------------------------------
 
 
-def remote(settings, machine, run, root, url="https://api.openai.com/v1", model="gpt-5-mini",
+def remote(settings, machine, run, url="https://api.openai.com/v1", model="gpt-5-mini",
            key=None, new_key=False, saved=None):
     saved = Saved() if saved is None else saved
     code = voice_llm.remote(settings, url, model, machine, run, key=key, new_key=new_key,
-                            save=saved, root=root, platform="darwin")
+                            save=saved, platform="darwin")
     return code, saved
 
 
 def test_remote_on_openai_is_asked_with_the_owners_key_and_saved_once_it_lists_the_model(
-    settings, root
+    settings
 ):
     run = Run()
 
-    code, saved = remote(settings, Machine(run), run, root)
+    code, saved = remote(settings, Machine(run), run)
 
     assert code == 0
     assert run.of("remote") == [("https://api.openai.com/v1", "test")]
@@ -536,22 +511,22 @@ def test_remote_on_openai_is_asked_with_the_owners_key_and_saved_once_it_lists_t
                                False)]
 
 
-def test_remote_elsewhere_is_never_sent_the_owners_openai_key(settings, root):
+def test_remote_elsewhere_is_never_sent_the_owners_openai_key(settings):
     run = Run()
 
-    code, _saved = remote(settings, Machine(run, listed=Probe(True, ())), run, root,
+    code, _saved = remote(settings, Machine(run, listed=Probe(True, ())), run,
                           url="http://gpu-box:11434", model="qwen3:4b")
 
     assert code == 0
     assert run.of("remote") == [("http://gpu-box:11434/v1", None)]
 
 
-def test_remote_with_a_key_of_its_own_asks_with_it_and_saves_it_only_when_new(settings, root):
+def test_remote_with_a_key_of_its_own_asks_with_it_and_saves_it_only_when_new(settings):
     run = Run()
 
-    _code, kept = remote(settings, Machine(run), run, root, key="vk-stored")
-    _code, typed = remote(settings, Machine(run), run, root, key="vk-new", new_key=True)
-    _code, cleared = remote(settings, Machine(run), run, root, key=None, new_key=True)
+    _code, kept = remote(settings, Machine(run), run, key="vk-stored")
+    _code, typed = remote(settings, Machine(run), run, key="vk-new", new_key=True)
+    _code, cleared = remote(settings, Machine(run), run, key=None, new_key=True)
 
     assert [asked[1] for asked in run.of("remote")] == ["vk-stored", "vk-new", "test"]
     assert "VOICE_LLM_API_KEY" not in kept[0]
@@ -564,11 +539,11 @@ def test_remote_with_a_key_of_its_own_asks_with_it_and_saves_it_only_when_new(se
      "The voice LLM's server did not answer."),
     (Probe(True, ("gpt-4.1",)), "api.openai.com does not list gpt-5-mini."),
 ])
-def test_remote_that_does_not_answer_or_list_the_model_saves_nothing(settings, root, listed,
+def test_remote_that_does_not_answer_or_list_the_model_saves_nothing(settings, listed,
                                                                      said):
     run = Run()
 
-    code, saved = remote(settings, Machine(run, listed=listed), run, root)
+    code, saved = remote(settings, Machine(run, listed=listed), run)
 
     assert code == 1 and saved == []
     assert run.of("error")[0][0] == said
@@ -576,106 +551,104 @@ def test_remote_that_does_not_answer_or_list_the_model_saves_nothing(settings, r
 
 @pytest.mark.parametrize(("url", "model"), [("ftp://box", "m"), ("http://me:pw@box", "m"),
                                             ("http://box", " ")])
-def test_remote_refuses_what_is_no_address_or_no_model_before_asking(settings, root, url,
+def test_remote_refuses_what_is_no_address_or_no_model_before_asking(settings, url,
                                                                      model):
     run = Run()
 
-    code, saved = remote(settings, Machine(run), run, root, url=url, model=model)
+    code, saved = remote(settings, Machine(run), run, url=url, model=model)
 
     assert code == 2 and saved == [] and run.of("remote") == []
     assert "pw" not in str(run.lines)
 
 
-def test_remote_warns_of_a_public_address_with_no_key(settings, root):
+def test_remote_warns_of_a_public_address_with_no_key(settings):
     run = Run()
 
-    remote(settings, Machine(run, listed=Probe(True, ())), run, root,
+    remote(settings, Machine(run, listed=Probe(True, ())), run,
            url="http://llm.example.com", model="m")
 
     assert any("public address" in message for message, _ in run.of("warn"))
 
 
-def test_remote_removes_the_voice_llms_own_server_which_nothing_uses_then(settings, root):
+def test_remote_removes_the_voice_llms_own_server_which_nothing_uses_then(settings):
     run = Run()
 
-    code, _saved = remote(settings, Machine(run, units={"voice_llm"}), run, root)
+    code, _saved = remote(settings, Machine(run, units={"voice_llm"}), run)
 
     assert code == 0
-    assert run.of("script") == [(["install-launchd.sh", "--voice-llm", "--uninstall"],)]
+    assert run.of("script") == [(["--voice-llm", "--uninstall"],)]
     assert run.steps() == ["check", "configure", "unit"]
 
 
 # --- shared ----------------------------------------------------------------------------------
 
 
-def shared(settings, machine, run, root, saved=None):
+def shared(settings, machine, run, saved=None):
     saved = Saved() if saved is None else saved
-    code = voice_llm.shared(settings, machine, run, save=saved, root=root, platform="darwin")
+    code = voice_llm.shared(settings, machine, run, save=saved, platform="darwin")
     return code, saved
 
 
-def test_shared_saves_the_local_agents_model_and_removes_the_voice_llms_own_unit(settings,
-                                                                                 root):
+def test_shared_saves_the_local_agents_model_and_removes_the_voice_llms_own_unit(settings):
     run = Run()
 
     code, saved = shared(settings.model_copy(update=AGENT), Machine(run, units={"voice_llm"}),
-                         run, root)
+                         run)
 
     assert code == 0 and saved == [{"VOICE_LLM": "shared"}]
-    assert run.of("script") == [(["install-launchd.sh", "--voice-llm", "--uninstall"],)]
+    assert run.of("script") == [(["--voice-llm", "--uninstall"],)]
     assert run.of("done") == [("shared", "qwen3-coder-30b-a3b", "http://127.0.0.1:8090/v1",
                                False, False)]
 
 
-def test_shared_with_no_unit_of_its_own_removes_nothing(settings, root):
+def test_shared_with_no_unit_of_its_own_removes_nothing(settings):
     run = Run()
 
-    code, _saved = shared(settings.model_copy(update=AGENT), Machine(run), run, root)
+    code, _saved = shared(settings.model_copy(update=AGENT), Machine(run), run)
 
     assert code == 0 and run.of("script") == [] and run.steps() == ["configure"]
 
 
-def test_shared_whose_unit_will_not_go_still_saves_and_says_so(settings, root):
+def test_shared_whose_unit_will_not_go_still_saves_and_says_so(settings):
     run = Run()
     machine = Machine(run, units={"voice_llm"}, codes={("--voice-llm", "--uninstall"): 1})
 
-    code, saved = shared(settings.model_copy(update=AGENT), machine, run, root)
+    code, saved = shared(settings.model_copy(update=AGENT), machine, run)
 
     assert code == 0 and saved == [{"VOICE_LLM": "shared"}]
     assert "still installed" in run.of("warn")[0][0]
 
 
-def test_shared_is_refused_while_the_voice_is_here_and_the_agent_has_no_model(settings, root):
+def test_shared_is_refused_while_the_voice_is_here_and_the_agent_has_no_model(settings):
     run = Run()
 
     code, saved = shared(settings.model_copy(update={"voice_mode_explicit": "here"}),
-                         Machine(run, units={"voice_llm"}), run, root)
+                         Machine(run, units={"voice_llm"}), run)
 
     assert code == 2 and saved == [] and run.of("script") == []
     assert run.of("error")[0][0] == voice_llm.NO_WORDS_LEFT
 
 
-def test_shared_with_no_local_model_and_no_voice_here_is_saved_with_a_warning(settings, root):
+def test_shared_with_no_local_model_and_no_voice_here_is_saved_with_a_warning(settings):
     run = Run()
 
-    code, saved = shared(settings, Machine(run), run, root)
+    code, saved = shared(settings, Machine(run), run)
 
     assert code == 0 and saved == [{"VOICE_LLM": "shared"}]
     assert "no model yet" in run.of("warn")[0][0]
     assert run.of("done") == [("shared", None, None, False, False)]
 
 
-def test_shared_restarts_a_running_voice_server_before_it_retires_the_old_unit(settings,
-                                                                               root):
+def test_shared_restarts_a_running_voice_server_before_it_retires_the_old_unit(settings):
     run = Run()
     here_ = settings.model_copy(update={**AGENT, "voice_mode_explicit": "here",
                                         "voice_llm": "here", "voice_llm_model": SMALL.key})
 
-    code, _saved = shared(here_, Machine(run, units={"voice", "voice_llm"}), run, root)
+    code, _saved = shared(here_, Machine(run, units={"voice", "voice_llm"}), run)
 
     assert code == 0
     assert run.steps() == ["configure", "voice", "unit"]
-    assert [argv[1:] for (argv,) in run.of("script")] == [
+    assert [argv for (argv,) in run.of("script")] == [
         ["--voice"], ["--voice-llm", "--uninstall"]]
     assert run.of("done")[0][-2:] == (True, False)
 
@@ -687,50 +660,50 @@ def test_shared_restarts_a_running_voice_server_before_it_retires_the_old_unit(s
                                            "so its service was removed.", True),
 ])
 def test_a_switch_the_voice_does_not_answer_on_keeps_the_old_unit_and_settings(
-    settings, root, realtime, said, voice_removed
+    settings, realtime, said, voice_removed
 ):
     run = Run()
     here_ = settings.model_copy(update={**AGENT, "voice_mode_explicit": "here",
                                         "voice_llm": "here", "voice_llm_model": SMALL.key})
 
     code, saved = shared(here_, Machine(run, units={"voice", "voice_llm"}, realtime=realtime),
-                         run, root)
+                         run)
 
     assert code == 1 and run.of("done") == []
     assert saved == [{"VOICE_LLM": "shared"}, {"VOICE_LLM": "here"}]
-    flags = [argv[1:] for (argv,) in run.of("script")]
+    flags = [argv for (argv,) in run.of("script")]
     assert ["--voice-llm", "--uninstall"] not in flags  # the old words' server is kept
     assert flags == [["--voice"], ["--voice"], *([["--voice", "--uninstall"]]
                                                  if voice_removed else [])]
     assert run.of("error")[-1][0].endswith(said)
 
 
-def test_a_switch_cancelled_while_the_voice_restarts_puts_the_old_words_back(settings, root):
+def test_a_switch_cancelled_while_the_voice_restarts_puts_the_old_words_back(settings):
     run = Run()
     here_ = settings.model_copy(update={**AGENT, "voice_mode_explicit": "here",
                                         "voice_llm": "here", "voice_llm_model": SMALL.key})
 
     with pytest.raises(KeyboardInterrupt):
         shared(here_, Machine(run, units={"voice", "voice_llm"}, realtime=KeyboardInterrupt()),
-               run, root)
+               run)
 
-    assert [argv[1:] for (argv,) in run.of("script")] == [["--voice"], ["--voice"]]
+    assert [argv for (argv,) in run.of("script")] == [["--voice"], ["--voice"]]
 
 
-def test_remote_restarts_a_running_voice_server_onto_it(settings, root):
+def test_remote_restarts_a_running_voice_server_onto_it(settings):
     run = Run()
     here_ = settings.model_copy(update={"voice_mode_explicit": "here"})
 
-    code, _saved = remote(here_, Machine(run, units={"voice"}), run, root)
+    code, _saved = remote(here_, Machine(run, units={"voice"}), run)
 
     assert code == 0 and run.steps() == ["check", "configure", "voice"]
 
 
-def test_shared_whose_save_is_refused_ends_without_done(settings, root):
+def test_shared_whose_save_is_refused_ends_without_done(settings):
     run = Run()
 
     code, _saved = shared(settings.model_copy(update=AGENT), Machine(run, units={"voice_llm"}),
-                          run, root, saved=Saved(ok=False))
+                          run, saved=Saved(ok=False))
 
     assert code == 1 and run.of("done") == [] and run.of("script") == []
 
@@ -787,21 +760,21 @@ def test_the_machine_asks_through_each_module_when_asked(monkeypatch):
 # --- the rarer ways it stops -----------------------------------------------------------------
 
 
-def test_here_with_no_free_port_is_refused_before_anything(settings, root):
+def test_here_with_no_free_port_is_refused_before_anything(settings):
     run = Run()
 
     class Full(Machine):
         def free_port(self, port: int) -> int:
             raise OSError("no free port from 8091 up")
 
-    code, saved = here(settings, Full(run), run, root)
+    code, saved = here(settings, Full(run), run)
 
     assert code == 2 and saved == []
     assert run.of("error") == [("There is no free port for the voice LLM's server.",
                                 "no free port from 8091 up", None)]
 
 
-def test_here_whose_llama_cpp_cannot_be_installed_saves_nothing(settings, root):
+def test_here_whose_llama_cpp_cannot_be_installed_saves_nothing(settings):
     on_disk(settings)
     run = Run()
 
@@ -809,12 +782,12 @@ def test_here_whose_llama_cpp_cannot_be_installed_saves_nothing(settings, root):
         def download_llama_cpp(self, cache, machine, progress) -> str:
             raise RuntimeError("no release build")
 
-    code, saved = here(settings, NoLlama(run, llama=None), run, root)
+    code, saved = here(settings, NoLlama(run, llama=None), run)
 
     assert code == 1 and saved == [] and run.of("script") == []
 
 
-def test_here_whose_source_cannot_be_saved_ends_without_done(settings, root):
+def test_here_whose_source_cannot_be_saved_ends_without_done(settings):
     run = Run()
 
     class Second(Saved):
@@ -822,15 +795,15 @@ def test_here_whose_source_cannot_be_saved_ends_without_done(settings, root):
             super().__call__(values)
             return "VOICE_LLM" not in values
 
-    code, _saved = here(settings, Machine(run), run, root, saved=Second())
+    code, _saved = here(settings, Machine(run), run, saved=Second())
 
     assert code == 1 and run.of("done") == []
 
 
-def test_remote_whose_choice_cannot_be_saved_removes_nothing(settings, root):
+def test_remote_whose_choice_cannot_be_saved_removes_nothing(settings):
     run = Run()
 
-    code, _saved = remote(settings, Machine(run, units={"voice_llm"}), run, root,
+    code, _saved = remote(settings, Machine(run, units={"voice_llm"}), run,
                           saved=Saved(ok=False))
 
     assert code == 1 and run.of("script") == [] and run.of("done") == []
@@ -849,8 +822,7 @@ def test_a_model_already_on_this_machine_is_told_as_the_download_step(settings):
                          ("error", "It needs more room.", "on /models", None)]
 
 
-def test_the_voice_llms_server_whose_llama_cpp_cannot_be_installed_starts_nothing(settings,
-                                                                                   root):
+def test_the_voice_llms_server_whose_llama_cpp_cannot_be_installed_starts_nothing(settings):
     chosen = settings.model_copy(update={"voice_llm_model": SMALL.key})
     on_disk(chosen)
     run = Start()
@@ -859,7 +831,7 @@ def test_the_voice_llms_server_whose_llama_cpp_cannot_be_installed_starts_nothin
         def download_llama_cpp(self, cache, machine, progress) -> str:
             raise RuntimeError("no release build")
 
-    assert start(chosen, NoLlama(run, llama=None), run, root) == 1
+    assert start(chosen, NoLlama(run, llama=None), run) == 1
     assert run.of("script") == [] and run.of("done") == []
 
 
@@ -870,10 +842,10 @@ def test_the_voice_llms_server_whose_llama_cpp_cannot_be_installed_starts_nothin
     Probe(True, ("vk-secret-echoed",)),
     Probe(False, problem="llm.example.com refused vk-secret-echoed"),
 ])
-def test_a_server_that_echoes_the_key_never_has_it_said(settings, root, listed):
+def test_a_server_that_echoes_the_key_never_has_it_said(settings, listed):
     run = Run()
 
-    code, _saved = remote(settings, Machine(run, listed=listed), run, root,
+    code, _saved = remote(settings, Machine(run, listed=listed), run,
                           url="https://llm.example.com", model="small", key="vk-secret-echoed",
                           new_key=True)
 
@@ -882,7 +854,7 @@ def test_a_server_that_echoes_the_key_never_has_it_said(settings, root, listed):
     assert "[redacted]" in str(run.of("error"))
 
 
-def test_a_voice_that_answers_on_neither_llm_has_its_unit_removed(settings, root):
+def test_a_voice_that_answers_on_neither_llm_has_its_unit_removed(settings):
     """B came up but the voice did not answer on it, and A would not come back: no voice
     unit is left restarting with no words."""
     run = Run()
@@ -891,17 +863,16 @@ def test_a_voice_that_answers_on_neither_llm_has_its_unit_removed(settings, root
     machine = Machine(run, units={"voice", "voice_llm"}, wait=[None, "no answer"],
                       served=[SMALL.key], realtime="no Realtime socket")
 
-    code, _saved = here(before, machine, run, root)
+    code, _saved = here(before, machine, run)
 
     assert code == 1
-    assert [argv[1:] for (argv,) in run.of("script")][-1] == ["--voice", "--uninstall"]
+    assert [argv for (argv,) in run.of("script")][-1] == ["--voice", "--uninstall"]
     message, detail, _log = run.of("error")[-1]
     assert "the voice LLM it had did not come back, so its service was removed" in message
     assert "no Realtime socket" in detail and "no answer" in detail
 
 
-def test_a_switch_cancelled_while_it_loads_puts_the_one_it_replaced_back_at_once(settings,
-                                                                                 root):
+def test_a_switch_cancelled_while_it_loads_puts_the_one_it_replaced_back_at_once(settings):
     """Cancelled: A's settings and A's unit go back together, Cancel held off between them,
     with no wait for A to load — the owner asked to stop."""
     run = Run()
@@ -909,14 +880,14 @@ def test_a_switch_cancelled_while_it_loads_puts_the_one_it_replaced_back_at_once
     machine = Machine(run, units={"voice_llm"}, wait=[KeyboardInterrupt()])
 
     with pytest.raises(KeyboardInterrupt):
-        here(own, machine, run, root)
+        here(own, machine, run)
 
-    assert [argv[1:] for (argv,) in run.of("script")] == [
+    assert [argv for (argv,) in run.of("script")] == [
         ["--voice-llm"], ["--voice-llm", "--uninstall"], ["--voice-llm"]]
     assert run.of("wait") == [("models", OWN)] and run.of("served") == []
 
 
-def test_a_cancelled_switch_holds_off_a_second_cancel_while_it_puts_a_back(settings, root,
+def test_a_cancelled_switch_holds_off_a_second_cancel_while_it_puts_a_back(settings,
                                                                            monkeypatch):
     held: list[bool] = []
     real = voice.cancel_held_off
@@ -932,12 +903,12 @@ def test_a_cancelled_switch_holds_off_a_second_cancel_while_it_puts_a_back(setti
     own = settings.model_copy(update={"voice_llm": "here", "voice_llm_model": NINE.key})
 
     with pytest.raises(KeyboardInterrupt):
-        here(own, Machine(run, units={"voice_llm"}, wait=[KeyboardInterrupt()]), run, root)
+        here(own, Machine(run, units={"voice_llm"}, wait=[KeyboardInterrupt()]), run)
 
     assert len(held) >= 2  # around the save and A's unit, and around the reinstall itself
 
 
-def test_a_cancel_with_no_words_to_go_back_to_removes_the_voice_unit(settings, root):
+def test_a_cancel_with_no_words_to_go_back_to_removes_the_voice_unit(settings):
     """Cancelled while the voice restarts, and the old words could not be saved back: no
     voice unit is left restarting with words that are not there."""
     run = Run()
@@ -952,12 +923,12 @@ def test_a_cancel_with_no_words_to_go_back_to_removes_the_voice_unit(settings, r
             return len(self) < 3
 
     with pytest.raises(KeyboardInterrupt):
-        here(before, machine, run, root, saved=ThirdRefused())
+        here(before, machine, run, saved=ThirdRefused())
 
-    assert [argv[1:] for (argv,) in run.of("script")][-1] == ["--voice", "--uninstall"]
+    assert [argv for (argv,) in run.of("script")][-1] == ["--voice", "--uninstall"]
 
 
-def test_a_cancel_while_the_voice_restarts_puts_a_back_and_the_voice_on_it(settings, root):
+def test_a_cancel_while_the_voice_restarts_puts_a_back_and_the_voice_on_it(settings):
     run = Run()
     before = settings.model_copy(update={"voice_llm": "here", "voice_llm_model": NINE.key,
                                          "voice_mode_explicit": "here"})
@@ -965,13 +936,13 @@ def test_a_cancel_while_the_voice_restarts_puts_a_back_and_the_voice_on_it(setti
                       realtime=KeyboardInterrupt())
 
     with pytest.raises(KeyboardInterrupt):
-        here(before, machine, run, root)
+        here(before, machine, run)
 
-    assert [argv[1:] for (argv,) in run.of("script")] == [
+    assert [argv for (argv,) in run.of("script")] == [
         ["--voice-llm"], ["--voice"], ["--voice-llm"], ["--voice"]]
 
 
-def test_a_source_that_cannot_be_saved_and_cannot_be_put_back_says_both(settings, root):
+def test_a_source_that_cannot_be_saved_and_cannot_be_put_back_says_both(settings):
     run = Run()
     own = settings.model_copy(update={"voice_llm": "here", "voice_llm_model": NINE.key})
 
@@ -980,7 +951,7 @@ def test_a_source_that_cannot_be_saved_and_cannot_be_put_back_says_both(settings
             super().__call__(values)
             return len(self) == 1
 
-    code, _saved = here(own, Machine(run, units={"voice_llm"}), run, root,
+    code, _saved = here(own, Machine(run, units={"voice_llm"}), run,
                         saved=AllButFirstRefused())
 
     assert code == 1
@@ -994,18 +965,18 @@ VOICE_HERE = {"voice_mode_explicit": "here", **AGENT}
 
 
 @pytest.mark.parametrize("switch", ["here", "shared", "remote"])
-def test_a_switch_is_refused_while_a_call_is_live_on_the_voice_server_here(settings, root,
+def test_a_switch_is_refused_while_a_call_is_live_on_the_voice_server_here(settings,
                                                                            switch):
     run = Run()
     live = settings.model_copy(update=VOICE_HERE)
     machine = Machine(run, units={"voice", "voice_llm"}, live=2)
 
     if switch == "here":
-        code, saved = here(live, machine, run, root)
+        code, saved = here(live, machine, run)
     elif switch == "shared":
-        code, saved = shared(live, machine, run, root)
+        code, saved = shared(live, machine, run)
     else:
-        code, saved = remote(live, machine, run, root)
+        code, saved = remote(live, machine, run)
 
     assert code == 1 and saved == []
     assert run.kinds() == ["live_calls", "error"]
@@ -1018,11 +989,11 @@ def test_a_switch_is_refused_while_a_call_is_live_on_the_voice_server_here(setti
     (VOICE_HERE, set(), 3, False),          # no voice server running here: nothing to cut off
     (AGENT, {"voice"}, 3, False),           # the voice is not here: calls do not use it
 ])
-def test_a_switch_goes_on_when_no_call_could_be_cut_off(settings, root, update, units, live,
+def test_a_switch_goes_on_when_no_call_could_be_cut_off(settings, update, units, live,
                                                        asked):
     run = Run()
 
     code, _saved = shared(settings.model_copy(update=update),
-                          Machine(run, units=units, live=live), run, root)
+                          Machine(run, units=units, live=live), run)
 
     assert code == 0 and (("live_calls",) in run.lines) is asked

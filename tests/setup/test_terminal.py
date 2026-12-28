@@ -1,195 +1,173 @@
-"""A sign-in's child behind a pseudo-terminal, and the text its screen shows.
+"""What is left waiting at the terminal after a question: drained, then flushed."""
 
-The child here is a few lines of this interpreter's own Python: a terminal to run on is the
-thing under test, and no agent's CLI is ever started.
-"""
-
-import errno
-import os
-import signal
 import sys
-import time
+import termios
 
 import pytest
 
 from keryx.setup import terminal
-from keryx.setup.terminal import PtyChild, visible
-
-#: Says whether it has a terminal and how wide, reads one line, says it back, exits 3.
-ECHO = (
-    "import os, sys; "
-    "print('tty', sys.stdin.isatty(), sys.stdout.isatty(), os.get_terminal_size().columns, "
-    "flush=True); "
-    "line = sys.stdin.readline(); print('got', line.strip().upper(), flush=True); "
-    "sys.exit(3)"
-)
-#: Never ends by itself, and ignores SIGTERM: `stop` must still end it.
-STUBBORN = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
 
 
-def drain(child: PtyChild, *, until: str = "", seconds: float = 10.0) -> str:
-    """Everything `child` shows until `until` is on screen, or it closes, or time runs out."""
-    seen, deadline = b"", time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        chunk = child.read(0.1)
-        if chunk is None:
-            break
-        seen += chunk
-        if until and until in visible(seen.decode()):
-            break
-    return visible(seen.decode())
+class Terminal:
+    def isatty(self):
+        return True
+
+    def fileno(self):
+        return 7
 
 
-def test_a_child_runs_on_a_wide_terminal_takes_a_line_and_its_exit_is_read():
-    child = PtyChild([sys.executable, "-c", ECHO], None, pause=lambda seconds: None)
-    try:
-        assert "tty True True 500" in drain(child, until="tty")
-        child.submit("code#state")
-        assert "got CODE#STATE" in drain(child)
-        assert child.wait(5) == 3
-        assert child.read(0.1) is None  # it has closed its end, for good
-    finally:
-        child.stop()
+def test_a_paste_arriving_in_several_writes_is_drained_then_flushed(monkeypatch):
+    chunks = [b'"client_id": "x",\n', b'"client_secret": "y"\n}\n']
+    reads, flushed, cleared = [], [], []
+    monkeypatch.setattr(sys, "stdin", Terminal())
+    monkeypatch.setattr(terminal.select, "select",
+                        lambda r, w, x, timeout: (r if chunks else [], [], []))
+    monkeypatch.setattr(terminal.os, "read",
+                        lambda fd, size: reads.append(fd) or chunks.pop(0))
+    monkeypatch.setattr(termios, "tcflush", lambda fd, how: flushed.append((fd, how)))
+    import prompt_toolkit.input.typeahead as typeahead
+
+    monkeypatch.setattr(typeahead, "clear_typeahead", lambda given: cleared.append(given))
+    monkeypatch.setattr("prompt_toolkit.input.defaults.create_input", lambda: "the input")
+
+    terminal.drop_typed_ahead()
+
+    assert reads == [7, 7] and chunks == []
+    assert flushed == [(7, termios.TCIFLUSH)]
+    assert cleared == ["the input"]
 
 
-def test_stop_ends_a_child_that_ignores_sigterm_and_a_second_stop_is_harmless():
-    child = PtyChild([sys.executable, "-c", STUBBORN], None, stop_after=0.5)
-    time.sleep(0.2)  # long enough for the handler to be set
+def test_a_drain_stops_at_its_limit_however_much_keeps_coming(monkeypatch):
+    clock = iter(range(100))
+    monkeypatch.setattr(sys, "stdin", Terminal())
+    monkeypatch.setattr(terminal.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(terminal.select, "select", lambda r, w, x, timeout: (r, [], []))
+    monkeypatch.setattr(terminal.os, "read", lambda fd, size: b"more")
+    monkeypatch.setattr(termios, "tcflush", lambda fd, how: None)
 
-    child.stop()
+    terminal.drop_typed_ahead(limit_s=3)
 
-    assert child.wait(1) is not None
-    assert child.read(0.1) is None
-    child.stop()
-
-
-def test_ink_cursor_moves_read_as_spaces_and_colour_and_links_vanish():
-    screen = (
-        "\x1b[2GPaste\x1b[8Gcode\x1b[13Ghere\x1b[18Gif\x1b[21Gprompted\x1b[30G>\r\r\n"
-        "\x1b]8;id=1;https://example.com/a\x07\x1b[38;5;246mhttps://example.com/a\x1b[39m"
-        "\x1b]8;;\x07\x1b7\x1b8"
-    )
-
-    text = visible(screen)
-
-    assert "Paste code here if prompted >" in " ".join(text.split())
-    assert "\x1b" not in text and "\x07" not in text
-    assert text.count("https://example.com/a") == 1
+    assert next(clock) < 10
 
 
-def test_a_program_that_is_not_there_raises_and_leaves_no_terminal_open(tmp_path):
-    before = len(os.listdir("/dev/fd"))
+def test_nothing_happens_without_a_terminal(monkeypatch):
+    monkeypatch.setattr(terminal.select, "select", lambda *a: (_ for _ in ()).throw(
+        AssertionError("no terminal to read")))
 
-    with pytest.raises(FileNotFoundError):
-        PtyChild([str(tmp_path / "no-such-cli")], None)
-    assert len(os.listdir("/dev/fd")) == before
-
-
-def test_a_quiet_child_reads_as_nothing_yet_and_sigterm_ends_it():
-    child = PtyChild([sys.executable, "-c", "import time; time.sleep(60)"], None)
-
-    assert child.read(0.05) == b""
-    child.stop()
-    assert child.wait(1) is not None
+    terminal.drop_typed_ahead()  # pytest's standard input is not a terminal
 
 
-def test_a_closed_terminal_that_says_so_with_eio_is_the_end(monkeypatch):
-    child = PtyChild([sys.executable, "-c", "print('x')"], None)
-    child.wait(5)
-
-    def closed(fd, size):
-        raise OSError(errno.EIO, "Input/output error")  # how Linux says it
-
-    monkeypatch.setattr(terminal.os, "read", closed)
-    assert child.read(1) is None
-    child.stop()
-
-
-def test_typing_into_a_child_that_has_gone_is_harmless():
-    child = PtyChild([sys.executable, "-c", "pass"], None, pause=lambda seconds: None)
-    drain(child)
-
-    child.submit("too late")
-    assert child.read(0.1) is None
-    child.stop()
-
-
-#: Starts a grandchild in its own process group (the session's), says its pid, and exits.
-ORPHANING = (
-    "import subprocess, sys; "
-    "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
-    "print('grandchild', p.pid, flush=True)"
-)
-
-
-def gone(pid: int, seconds: float = 5.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+def test_a_standard_input_with_no_descriptor_is_left_alone(monkeypatch):
+    class Odd:
+        def isatty(self):
             return True
-        time.sleep(0.05)
-    return False
+
+        def fileno(self):
+            raise ValueError("no descriptor")
+
+    monkeypatch.setattr(sys, "stdin", Odd())
+
+    terminal.drop_typed_ahead()
 
 
-def test_stop_ends_what_a_child_left_running_after_it_exited():
-    child = PtyChild([sys.executable, "-c", ORPHANING], None, stop_after=0.5)
-    seen = drain(child, until="grandchild")
-    grandchild = int(seen.split("grandchild")[1].split()[0])
-    assert child.wait(5) == 0
+class Typed:
+    """Standard input with lines waiting, a terminal or not."""
 
-    child.stop()
+    def __init__(self, text, tty=False):
+        self.lines, self.tty = text.splitlines(keepends=True), tty
 
-    assert gone(grandchild)
+    def isatty(self):
+        return self.tty
 
+    def fileno(self):
+        return 7
 
-def test_a_second_cancel_while_stopping_still_kills():
-    child = PtyChild([sys.executable, "-c", STUBBORN], None, stop_after=30)
-    time.sleep(0.2)  # long enough for the handler to be set
-    real_wait = child.wait
-
-    def interrupted(timeout):
-        child.wait = real_wait
-        raise KeyboardInterrupt  # Cancel, again, during the grace period
-
-    child.wait = interrupted
-
-    with pytest.raises(KeyboardInterrupt):
-        child.stop()
-    assert child.wait(5) == -signal.SIGKILL
+    def readline(self):
+        return self.lines.pop(0) if self.lines else ""
 
 
-def test_a_cancel_that_cuts_the_kill_short_is_followed_by_another_kill():
-    child = PtyChild([sys.executable, "-c", STUBBORN], None, stop_after=0.2)
-    time.sleep(0.2)  # long enough for the handler to be set
-    real_signal, cut = child._signal, []
+def test_a_file_pasted_over_several_lines_is_read_whole(monkeypatch, capsys):
+    pretty = '{\n  "installed": {\n    "client_id": "x"\n  }\n}\n'
+    monkeypatch.setattr(sys, "stdin", Typed(pretty + "the next answer\n"))
 
-    def interrupted(signum):
-        if signum == signal.SIGKILL and not cut:
-            cut.append(signum)
-            raise KeyboardInterrupt  # Cancel, again, before the first SIGKILL went out
-        real_signal(signum)
-
-    child._signal = interrupted
-
-    with pytest.raises(KeyboardInterrupt):
-        child.stop()
-    assert child.wait(5) == -signal.SIGKILL
+    assert terminal.read_hidden_paste("Paste it") == pretty.rstrip("\n")
+    assert sys.stdin.lines == ["the next answer\n"]  # read no further than the file
+    assert capsys.readouterr().out == "Paste it: \n"
 
 
-def test_a_group_seen_empty_is_never_signalled_again(monkeypatch):
-    child = PtyChild([sys.executable, "-c", "pass"], None, stop_after=0.2)
-    assert child.wait(5) == 0  # reaped: its pid could now be anyone's
-    sent, real_killpg = [], os.killpg
+def test_one_line_that_is_not_json_is_all_there_is(monkeypatch):
+    monkeypatch.setattr(sys, "stdin", Typed("not json\nmore\n"))
 
-    def killpg(pgid, signum):
-        sent.append(signum)
-        real_killpg(pgid, signum)
+    assert terminal.read_hidden_paste("Paste it") == "not json"
 
-    monkeypatch.setattr(terminal.os, "killpg", killpg)
 
-    child.stop()
+def test_a_file_cut_short_is_read_to_the_end_of_input(monkeypatch):
+    monkeypatch.setattr(sys, "stdin", Typed('{\n  "a": 1,\n'))
 
-    # Asked once whether the group is still there, and told nothing after the answer.
-    assert sent == [0]
+    assert terminal.read_hidden_paste("Paste it") == '{\n  "a": 1,'
+
+
+def test_nothing_to_read_is_the_end_of_input(monkeypatch):
+    monkeypatch.setattr(sys, "stdin", Typed(""))
+
+    with pytest.raises(EOFError):
+        terminal.read_hidden_paste("Paste it")
+
+
+def test_at_a_terminal_the_echo_is_off_while_it_is_read_and_back_after(monkeypatch):
+    modes = []
+    monkeypatch.setattr(sys, "stdin", Typed('{"a": 1}\n', tty=True))
+    monkeypatch.setattr(termios, "tcgetattr", lambda fd: [0, 0, 0, termios.ECHO | 1, 0, 0, []])
+    monkeypatch.setattr(termios, "tcsetattr", lambda fd, when, mode: modes.append(mode[3]))
+    monkeypatch.setattr(terminal, "drop_typed_ahead", lambda: modes.append("dropped"))
+
+    assert terminal.read_hidden_paste("Paste it") == '{"a": 1}'
+    assert modes == [1, termios.ECHO | 1, "dropped"]
+
+
+def test_a_terminal_whose_mode_cannot_be_read_is_read_as_it_is(monkeypatch):
+    def refuse(fd):
+        raise termios.error("no")
+
+    monkeypatch.setattr(sys, "stdin", Typed('{"a": 1}\n', tty=True))
+    monkeypatch.setattr(termios, "tcgetattr", refuse)
+    monkeypatch.setattr(terminal, "drop_typed_ahead", lambda: None)
+
+    assert terminal.read_hidden_paste("Paste it") == '{"a": 1}'
+
+
+def at_a_terminal(monkeypatch, text, *, arriving):
+    """A terminal with `text` waiting, where `arriving()` says whether the next line comes
+    within the moment a paste is given between two of its lines."""
+    monkeypatch.setattr(sys, "stdin", Typed(text, tty=True))
+    monkeypatch.setattr(termios, "tcgetattr", lambda fd: [0, 0, 0, 0, 0, 0, []])
+    monkeypatch.setattr(termios, "tcsetattr", lambda fd, when, mode: None)
+    monkeypatch.setattr(terminal, "drop_typed_ahead", lambda: None)
+    monkeypatch.setattr(terminal.select, "select",
+                        lambda r, w, x, timeout: (r if arriving() else [], [], []))
+
+
+def test_a_paste_that_stops_arriving_is_over(monkeypatch):
+    """Braces that never close do not swallow what is typed later."""
+    at_a_terminal(monkeypatch, '{\n  "a": 1,\ntyped later\n', arriving=iter([True, False]).__next__)
+
+    assert terminal.read_hidden_paste("Paste it") == '{\n  "a": 1,'
+    assert sys.stdin.lines == ["typed later\n"]
+
+
+def test_a_blank_line_ends_a_paste(monkeypatch):
+    at_a_terminal(monkeypatch, '{\n\ntyped later\n', arriving=lambda: True)
+
+    assert terminal.read_hidden_paste("Paste it") == "{"
+    assert sys.stdin.lines == ["typed later\n"]
+
+
+def test_a_terminal_that_cannot_be_waited_on_ends_the_paste(monkeypatch):
+    at_a_terminal(monkeypatch, '{\n"a": 1}\n', arriving=lambda: True)
+
+    def refuse(r, w, x, timeout):
+        raise OSError("gone")
+
+    monkeypatch.setattr(terminal.select, "select", refuse)
+
+    assert terminal.read_hidden_paste("Paste it") == "{"

@@ -17,19 +17,21 @@ environment measured about 760 MB, 510 MB with Codex alone, 410 MB with Claude a
 160 MB with neither (dev tools included in all four). The Codex SDK is pinned to one exact
 version, because Keryx reads its messages field by field.
 
+The one-line installer (`install.sh`) installs both. Elsewhere:
+
 | Command | Installs |
 |---|---|
 | `uv sync` (in a clone) | both agents — the default `agents` group is `keryx[all]` |
 | `uv sync --no-group agents --extra codex` | Codex only (`--extra claude`: Claude only) |
 | `uv sync --no-group agents` | neither: `keryx serve --demo` only |
 | `uv sync --extra codex` | both still: the default group comes along |
-| `pip install '.[all]'`, `'.[codex]'`, `'.[claude]'` | what it names; plain `pip install .` installs neither |
+| `pip install 'keryx-voice[all]'`, `[codex]`, `[claude]` | what it names; plain `keryx-voice` installs neither |
 
 Python packaging has no default extras (PEP 771 is a draft, and uv 0.11 has no
 `default-extras`), which is why the default is a dependency group. One consequence: `uv run`
 syncs the environment back to the defaults before it runs, so on a narrowed checkout give it
 the same flags (`uv run --no-group agents --extra codex keryx …`) or set `UV_NO_SYNC=1` —
-the service units run `uv run`, and would otherwise put every agent back.
+a clone's service unit runs `uv run`, and would otherwise put every agent back.
 
 An agent that is not installed says so in `doctor` and `keryx setup`, with the command that
 installs it; it is never offered to the voice model; and `keryx serve` refuses to start with
@@ -45,12 +47,12 @@ name it out loud — "have Codex look at the build" — and a model name picks i
 follow-up always goes back to the agent that started the task: a session belongs to the
 agent that issued it.
 
-`uv run keryx setup` is the way in: its "Coding agents" section shows what is installed and
+`keryx setup` is the way in: its "Coding agents" section shows what is installed and
 signed in, asks which agents and which is the default, runs the sign-in each one is missing
 (and leaves one that can already run alone), and runs one real task through each as a smoke
 test. From the command line: `keryx auth login claude|codex`, `keryx config set
 AGENT_BACKEND …`, and `keryx auth status --smoke` (or `keryx auth smoke claude|codex|local`
-for one agent, told as it runs). `uv run keryx doctor` checks the same
+for one agent, told as it runs). `keryx doctor` checks the same
 things on every run.
 
 ## Signing in
@@ -111,21 +113,28 @@ checked is marked, and listed under "possible".
 | Turn cap and dollar cap | ✅ `SUBAGENT_MAX_TURNS`, `SUBAGENT_MAX_BUDGET_USD` | — | turn cap in Claude Code; no dollar cap |
 | Tokens recorded on the task (`keryx tasks show`, per project in `keryx tasks usage`) | ✅ | ✅ | ✅ as the server reports them |
 | Dollar cost recorded on the task | ✅ | — a plan call has no price | — a local model has none |
-| Slack, through the server the `send_to_slack` plugin names (`mcp_server`) | ✅ | ✅ handed over from `~/.claude.json` | as its harness |
-| Gmail and Calendar | ✅ claude.ai connectors | ✅ with `GOOGLE_WORKSPACE_MCP=true` | with `GOOGLE_WORKSPACE_MCP=true` |
+| Slack, through the server the `slack_report` plugin names (`mcp_server`), while Keryx has no Slack app of its own | ✅ | ✅ handed over from `~/.claude.json` | as its harness |
+| Slack, as your own app, once it is connected: `keryx slack report`, text and files | ✅ a command the agent runs; a text report and an image confirmed in the app's direct messages on a real workspace | 🟡 the same command, not yet confirmed from a Codex task | 🟡 the same command |
+| Slack read and sent as you (`keryx slack read`, `keryx slack message`), with that box ticked | 🟡 a command the agent runs; not yet confirmed on a real workspace | 🟡 the same command | 🟡 the same command |
+| Gmail, Calendar, Drive, Docs, Sheets and Slides, from `keryx auth login google` | ✅ | ✅ | ✅ |
+| Gmail and Calendar with no Google sign-in | ✅ claude.ai connectors | — | — |
 | Its own instructions file | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | its harness's |
 | Its own skills, listed to the voice model | `SKILLS_DIR` | `~/.codex/skills` | its harness's |
-| Nothing to install beyond `uv sync` (extra `claude` / `codex`) | ✅ | ✅ bundled CLI (~350 MB) | a model server: `keryx setup` installs one |
+| Nothing to install beyond Keryx (extra `claude` / `codex`) | ✅ | ✅ bundled CLI (~350 MB) | a model server: `keryx setup` installs one |
 | `doctor`, `keryx setup`, `keryx auth`, `--demo` | ✅ | ✅ | ✅ (no sign-in: it has an address) |
 | Approval bridge for your on-screen sessions | ✅ | — | — |
 <!-- agents:end -->
 
 Two of those are worth knowing before you switch:
 
-- **Gmail and Calendar.** Claude gets them from its claude.ai connectors, which live on the
-  Anthropic account. Codex has none, so with Codex enabled, sign in to Google in
-  `uv run keryx setup` (or `keryx auth login google`) and turn on `GOOGLE_WORKSPACE_MCP`,
-  which signing in does not do; `doctor` warns until you have.
+- **Google.** One sign-in, `keryx auth login google` (or the Google section of
+  `keryx setup`), gives both agents the same tools for the services you connect: Gmail,
+  Calendar, Drive, Docs, Sheets and Slides. Without it, Claude still has whatever its
+  claude.ai connectors carry, which live on the Anthropic account, and Codex has nothing;
+  `doctor` says so until you have signed in. `GOOGLE_WORKSPACE_MCP=false` keeps the
+  sign-in for the answers on a call (the email, calendar and document plugins) and takes
+  the tools away from both, and
+  `keryx auth logout google` ends the sign-in altogether.
 - **The approval bridge** (`keryx approvals`) is for Claude Code sessions on your own
   screen that stop and ask you something. It has nothing to do with which agent Keryx
   dispatches to, and it stays Claude Code only.
@@ -172,8 +181,8 @@ Two more that are true of both, and worth knowing:
 
 ## Not easily possible
 
-- **claude.ai connectors for Codex.** They belong to the Anthropic account. Codex uses
-  `workspace-mcp` instead.
+- **claude.ai connectors for Codex.** They belong to the Anthropic account. Both agents
+  use `workspace-mcp` instead, on your Google sign-in.
 - **Handing a task from one agent to the other.** Session ids are not portable, so a
   follow-up always stays with the agent that started the task.
 - **A spend figure for subscription use.** Neither subscription exposes what one call

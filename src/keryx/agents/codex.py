@@ -22,7 +22,7 @@ What Claude gets from its SDK options, Codex gets from the thread:
 - the rendered `subagent_suffix.md` as `developer_instructions` (re-sent on a resume);
 - `bypassPermissions` as the full-access sandbox with approvals never asked for, because
   the phone PIN gates the dispatch, not the agent;
-- MCP servers (`workspace-mcp` for Gmail and Calendar, the Slack server) as the thread's
+- MCP servers (`workspace-mcp` for the owner's Google account, the Slack server) as the thread's
   `mcp_servers` config, with their secrets forwarded by *name* through `env_vars` and the
   values in the app-server's environment only.
 
@@ -69,7 +69,7 @@ from keryx.agents.auth import (
     endpoint_auth,
     redact,
 )
-from keryx.agents.base import SteerUnavailable, TokenUsage, google_mcp_server_config
+from keryx.agents.base import SteerUnavailable, TokenUsage
 from keryx.agents.session import (
     AdapterRunner,
     AgentContext,
@@ -84,6 +84,7 @@ from keryx.agents.session import (
 from keryx.config import Settings, secure_dir, secure_file
 from keryx.config.files import claude_user_config
 from keryx.endpoints import Endpoint
+from keryx.install import add_agent_command
 from keryx.integrations.slack import mcp_server_config
 from keryx.tasks.models import Task
 
@@ -251,7 +252,8 @@ def ensure_login_home(
 
         binary = codex_cli()
         if binary is None:
-            raise RuntimeError(f"the bundled codex CLI is missing ({CLI_PACKAGE}); run uv sync")
+            raise RuntimeError(f"the bundled codex CLI is missing ({CLI_PACKAGE}): "
+                               f"{add_agent_command('codex')}")
         blank = dict.fromkeys(CREDENTIAL_VARIABLES, "")
         result = run(
             [binary, "login", "--with-api-key"],
@@ -277,17 +279,17 @@ def ensure_login_home(
 
 
 def mcp_servers(settings: Settings) -> dict[str, Mapping[str, Any]]:
-    """The MCP servers a Codex subagent gets: Google when asked for, Slack when named.
+    """The MCP servers a Codex subagent gets beside Google's: Slack's, when one is named.
 
-    Claude reaches both through its own configuration (claude.ai connectors, the user-scope
-    servers in `~/.claude.json`); Codex has neither, so they are handed over explicitly.
-    Slack's server is the one the `send_to_slack` plugin names, and none while it is off.
+    Claude reaches Slack through its own configuration (the user-scope servers in
+    `~/.claude.json`); Codex has none, so it is handed over explicitly. It is the server the
+    `slack_report` plugin names, and none while that is off, or once Keryx has a Slack app
+    of its own, which outranks it (`plugins.slack._route`). Google's is added for both
+    agents by `AgentContext.build`.
     """
     from keryx.plugins.slack import slack_route
 
     servers: dict[str, Mapping[str, Any]] = {}
-    if settings.google_workspace_mcp:
-        servers["google"] = google_mcp_server_config(settings)
     route = slack_route(settings)
     if route is not None and route.mcp_server:
         slack = mcp_server_config(route.mcp_server)
@@ -606,7 +608,7 @@ class CodexAgentRunner(AdapterRunner):
             config = {**(config or {}), **local_provider_config(self._endpoint)}
             options["model_provider"] = LOCAL_PROVIDER
         options["config"] = config
-        env = {**server_env, **credentials}
+        env = {**context.task_env, **server_env, **credentials}
         client = self._client_factory(env, context.cwd)
         try:
             if resume:

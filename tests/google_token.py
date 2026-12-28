@@ -3,9 +3,12 @@ need there to be one."""
 
 from pathlib import Path
 
-from keryx.config import Settings, write_private
-from keryx.integrations.gmail import token_for
+from keryx.config import Settings
+from keryx.integrations import google
 
 
-def signed_in(settings: Settings, address: str = "sam@example.com", text: str = "{}") -> Path:
-    return write_private(token_for(settings, address), text)
+def signed_in(settings: Settings, address: str = "sam@example.com",
+              services: tuple[str, ...] = tuple(google.SERVICES)) -> Path:
+    return google.write_token(settings, google.GoogleToken(
+        refresh_token="rt", client_id="cid", client_secret="csecret",
+        scopes=google.requested_scopes(services), email=address))

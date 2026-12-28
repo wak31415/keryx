@@ -1,22 +1,21 @@
 """`keryx service`: Keryx's five units — itself, its tunnel, the model server, the voice
 server and the voice LLM's own server — as the service manager finds them, installing or
-removing them through the checkout's own installer, and stopping or starting them without
+removing them through Keryx's own installer, and stopping or starting them without
 either (`control`), so the Mac app needs no terminal for any of it.
 
 A unit counts as installed when its manager has it loaded *or* its unit file is on disk:
 `keryx service stop` boots a launchd job out and disables it, which leaves its plist where
 it was and launchd knowing nothing of it, and that is a stopped unit, not a missing one.
 
-The units are asked about through `restart.service`'s probes, which only ask; the installers
-are `scripts/install-launchd.sh` and `install-systemd.sh`, found by `localmodels.voice`'s
-`installer`, run as they would be at a terminal, their output captured so a failure can be
-said in the script's own last line.
+The units are asked about through `restart.service`'s probes, which only ask; the installer is
+`keryx.setup.service`, run as a command of its own (`localmodels.voice`'s `installer`) so that
+one that hangs is stopped with everything it started, its output captured so a failure can be
+said in its own last line.
 """
 
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from keryx.child_env import operational_env, redact_known
@@ -34,9 +33,9 @@ TIMED_OUT = voice_setup.TIMED_OUT
 #: The units, in the order `keryx service` lists them: the one list of them, which
 #: anything that walks every unit reads.
 KINDS = ("agent", "tunnel", "llm", "voice", "voice_llm")
-#: The installers' flag for each model server's unit, and the unit it is.
+#: The installer's flag for each model server's unit, and the unit it is.
 FLAGS = {"--llm": "llm", "--voice": "voice", "--voice-llm": "voice_llm"}
-#: Each unit's name, by service manager: what `scripts/install-*.sh` installs (the agent's
+#: Each unit's name, by service manager: what the installer writes (the agent's
 #: is `SERVICE_UNIT` when that is set).
 NAMES = {
     "launchd": {"agent": LAUNCHD_LABEL, "tunnel": "dev.keryx.tunnel",
@@ -47,7 +46,7 @@ NAMES = {
 
 
 def unit_name(settings: Settings, manager: str, kind: str) -> str:
-    """The `kind` unit's name under `manager`: the installers' own, or `SERVICE_UNIT`'s."""
+    """The `kind` unit's name under `manager`: the installer's own, or `SERVICE_UNIT`'s."""
     if kind == "agent" and settings.service_unit:
         return settings.service_unit
     return NAMES[manager][kind]
@@ -111,8 +110,8 @@ def status(
 
 @dataclass(frozen=True)
 class Outcome:
-    """How an install or removal ended: its exit code, and what to say about it — with a
-    `detail` only on a refusal of units another `KERYX_HOME` rendered (`owner_mismatch`)."""
+    """How an install or removal ended: its exit code, what to say about it, and what the
+    installer said besides."""
 
     code: int
     message: str
@@ -136,8 +135,8 @@ def run_captured(argv: Sequence[str]) -> tuple[int, str, str]:
             out, err = child.communicate(timeout=INSTALL_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             voice_setup.stop_child(child, group=True)
-            name = Path(argv[0]).name
-            return TIMED_OUT, "", f"{name} did not finish within {INSTALL_TIMEOUT_S:g} s"
+            return TIMED_OUT, "", (f"{voice_setup.THE_INSTALLER} did not finish within "
+                                   f"{INSTALL_TIMEOUT_S:g} s")
         except BaseException:
             voice_setup.stop_child(child, group=True)
             raise
@@ -156,38 +155,36 @@ def install(
     voice: bool = False,
     voice_llm: bool = False,
     uninstall: bool = False,
-    root: Path,
     platform: str | None = None,
     run: Callable[[Sequence[str]], tuple[int, str, str]] = run_captured,
 ) -> Outcome:
     """Install (or, with `uninstall`, remove) Keryx and its tunnel, or with `llm`/`voice`/
-    `voice_llm` the model servers' units, through the checkout at `root`. 2 for no
-    installer here — no checkout, no service manager — or units another `KERYX_HOME`
-    rendered (`owner_mismatch`, asked before the installer runs, or the installer's own
-    check refusing them: exit 2 saying `KERYX_HOME`), 1 with the script's last error line, 0
-    when done."""
+    `voice_llm` the model servers' units. 2 with no service manager here, or units another
+    `KERYX_HOME` rendered (`owner_mismatch`, asked before the installer runs, or the
+    installer's own check refusing them), 1 with the installer's last error line — and what
+    came before it, which a terminal runs, as the `detail` — 0 when done, its own words the
+    `detail`."""
     chosen = {"llm": llm, "voice": voice, "voice_llm": voice_llm}
     flags = [flag for flag, kind in FLAGS.items() if chosen[kind]]
-    script, problem = installer(" ".join(flags), root=root, platform=platform)
-    if script is None:
+    argv, problem = installer(" ".join(flags), platform=platform)
+    if argv is None:
         return Outcome(REFUSED, problem or "no installer")
     kinds = [FLAGS[flag] for flag in flags] or list(MAIN_KINDS)
     found = service.platform_manager(platform or voice_setup.PLATFORM)
     settings = settings or Settings()
     if foreign := owner_mismatch(settings, kinds, service_manager=found):
         return Outcome(REFUSED, foreign.message, foreign.detail)
-    argv = [str(script), *flags, *(["--uninstall"] if uninstall else [])]
-    code, out, err = run(argv)
+    code, out, err = run([*argv, *(["--uninstall"] if uninstall else [])])
     if code == REFUSED and service.HOME_ENV in err:
-        # The installer's own check (`scripts/lib.sh::require_own_units`) refused: said as
-        # this one says it, the path-free sentence first and the installer's lines after.
+        # The installer's own check refused: said as this one says it, the path-free
+        # sentence first and the installer's lines after.
         lines = [line.strip() for line in err.splitlines() if line.strip()]
         return Outcome(REFUSED, service.FOREIGN_UNITS, " ".join(lines))
     if code != 0:
-        return Outcome(FAILED, _last_line(err) or f"{script.name} {' '.join(argv[1:])} exited "
-                                                  f"with {code}")
+        said = err.strip().splitlines() or [voice_setup.exited(voice_setup.THE_INSTALLER, code)]
+        return Outcome(FAILED, said[-1].strip(), "\n".join(said[:-1]).strip() or None)
     names = ", ".join(unit_name(settings, found, kind) for kind in kinds)
-    return Outcome(OK, f"{'removed' if uninstall else 'installed'} {names}")
+    return Outcome(OK, f"{'removed' if uninstall else 'installed'} {names}", out.strip() or None)
 
 
 # --- stopping and starting them ----------------------------------------------------------

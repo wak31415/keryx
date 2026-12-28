@@ -3,13 +3,19 @@
 Keryx: a Twilio phone voice-assistant service, backed by the OpenAI Realtime API and Claude
 Agent SDK subagents. The assistant it puts on the line has a name of its own
 (`ASSISTANT_NAME`, Lyra by default; see "Two names"). Until 2026-09-29 the service was called
-Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is not part of
+Jarvis; nothing reads that name any more, but older commits and trailers use it. The local
+wake-word channel is developed on `feat/local-wakeword` and is not part of
 `main`.
 
 ## Commands
 
-- Install: `uv sync` (every coding agent, via the default `agents` group); one agent only:
-  `uv sync --no-group agents --extra codex` (or `claude`); with pip, `keryx[all|claude|codex]`
+- Install, for a user: `curl -fsSL …/install.sh | sh` (`install.sh`: `uv tool install
+  keryx-voice[all]`, then `keryx setup`); update with `keryx upgrade` (an installer install
+  only; it restarts the service onto the new release), or on a call (`restart_service` with
+  `upgrade`)
+- Install, in a clone: `uv sync` (every coding agent, via the default `agents` group); one
+  agent only: `uv sync --no-group agents --extra codex` (or `claude`); with pip,
+  `keryx-voice[all|claude|codex]`
 - Run tests: `uv run pytest -q` (coverage: `uv run pytest -q --cov`, floor 97%)
 - Lint: `uv run ruff check src tests`
 - Run the CLI: `uv run keryx --help`
@@ -99,40 +105,101 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   a rule for anything else, or an upstream's own URL, is never taken — read from disk only, never the network, null when none, and nothing else of
   those files ever leaves, since they can hold the tunnel's token). The numbers are the owner's own, shown to the owner, and never
   logged but as `mask_number`
-- Sign-ins: `uv run keryx auth login claude|codex|google [--headless]
-  [--client-file PATH] [--callback-url URL]` (google is two steps: a link, then the address
-  the browser landed on; one sign-in and one token for Gmail and Calendar — see "One Google
-  sign-in"; `gmail` and `google-workspace` are read as `google` for one release),
-  `uv run keryx auth status [--json] [--smoke]`, `uv run keryx auth
-  smoke claude|codex|local [--json]` (`auth status --smoke`'s one real task on one agent —
-  `agents.run_smoke`, as the service — told as it runs, `setup/smoke_stream.py`: refused as
-  an `error` while it is not installed or not signed in; `--json` is a `step` (`dispatch`,
-  then `answering`), then one of `done` (`ok`, `summary`, `detail`), `error`, `cancelled`;
-  exit 0 passed, 1 failed or refused, 2 no such agent, 130 stopped), `uv run keryx auth
-  logout google [--json]` (the owner's alone: removes the token the Google sign-in stored,
-  and the old Gmail one — never the OAuth client file)
-- The same sign-ins from the Mac app: `uv run keryx auth login NAME [--client-file PATH]
-  --json` (`keryx/setup/auth_stream.py`), one JSON-lines stream each: `open` (`url`, and
-  Codex's `code`), Claude's `code` (the one line it then reads on stdin, as google reads the
-  address), then one ending, `done` naming `google` whichever name was asked. Claude's drives `claude setup-token` behind a pty
-  (`setup/terminal.py`) and stores the token it prints as `CLAUDE_CODE_OAUTH_TOKEN`; that
+- Sign-ins: `uv run keryx auth login claude|codex|google|slack`, each with its own options
+  and refusing the others'. `claude|codex [--headless]` runs the agent's own login.
+  `google [--headless] [--services a,b] [--account ADDRESS] [--client-file PATH]
+  [--callback-url -]` is one sign-in for everything: with `--headless` it prints a link and
+  takes back the address the browser landed on, and with no terminal that is two commands,
+  the second reading the address from standard input so its code is never on a command
+  line; `--account` says which account is meant when it is not the saved one; `gmail` and
+  `google-workspace` still mean it, for one release. **With no client of the owner's on
+  file, at a terminal, it makes one first, in the same command** (the owner's ruling of
+  2026-11-24): it says why in a sentence (Google's terms forbid a shared client in an
+  open-source app), asks which Google account the owner will sign in to Keryx with (a
+  personal Google account, recommended; or a work or school account: the owner's ruling
+  of 2026-12-01, see "Google is one sign-in"), shows only that
+  way's steps (for the first, it opens Google's Personal mode page, or prints it for
+  another device, and shows the three clicks), and **always asks for the downloaded file
+  or the Client ID**,
+  never assuming where it went (Google's own steps for that page end with copying the ID
+  and secret, and may offer no file): Enter takes the newest Desktop `client_secret_*.json`
+  in `~/Downloads` (else the folder), a folder takes its newest, a Client ID asks for its
+  secret hidden and is kept as the same client JSON a download is, `paste` takes the
+  file's contents hidden (the command reads every line of it with the echo off, `setup.terminal.read_hidden_paste`; the wizard takes one line), and nothing typed that may hold a secret is ever
+  said back. The typed `other` of 2026-11-25 is gone: the second way is the question's
+  second answer. `skip` stops; Ctrl-C at the account question saves nothing, as at the
+  others. **The command takes three wrong answers at most; the wizard asks until
+  the owner stops**, and keeps the steps on screen above each refusal. A Client Secret
+  is checked for shape (not a Client ID, no spaces, not too short; `GOCSPX-` is not
+  required, older secrets lack it), and an answer is quoted back only when it looks like a
+  path and holds nothing of a client file. After every hidden question and every refused
+  answer, what is left of a paste is drained and dropped (`setup.terminal`), and the
+  wizard never offers a refused answer back on Esc (`Recorder.withhold_last`). Without a
+  terminal the refusal is short, names nothing as failed, and gives the page,
+  `--client-file` and the guide, which has both ways. The wizard's Google section asks
+  the same questions, from the same constants, with nothing put in the answer box.
+  `slack [--workspace NAME]
+  [--no-test]` **at a terminal is one command with no option, which waits** (the owner's
+  rulings of 2026-11-23, no second command, and 2026-11-24, boxes to tick): it shows a
+  box for each thing Keryx may do there beyond sending reports and files (ticked as the
+  workspace stands, when it is connected), prints the link that creates the owner's
+  Slack app for exactly what was ticked (for an app there is, the manifest that adds to
+  it, or that gives an app made before user tokens the one it now needs; whatever was
+  unticked is taken away at once, with nothing asked of Slack), then asks for each token
+  that takes, hidden, one on file kept with Enter (never argv: the bot token always,
+  the app-level one with `requests`, and the user token with `read` or `send` or while
+  no owner is on file), checks them together, learns
+  who the owner is from the user token, turns `slack_report` on (and `slack_read` or
+  `slack_message` with their boxes) and sends one test message. A token that is the
+  wrong kind, or that Slack refuses, is named and asked for again, a bounded number of
+  times; leaving a question saves nothing more and says the same command picks it up.
+  Without a terminal what is ticked is `--allow requests|read|send`, once for each, or
+  `--allow none`: it prints the steps and ends, and `slack --stdin --allow …` takes the
+  tokens on standard input, one to a line, which is a coding agent's or a pipe's way
+  (`--stdin` typed at a terminal asks without the steps), and on both of those too
+  whatever `--allow` leaves out is taken away first; with nothing connected and no
+  `--allow` it prints the choices and guesses none;
+  nothing changes whose messages are acted on but a logout and a new login;
+  see "Slack runs both ways". `uv run keryx auth logout google` revokes the grant at Google
+  and removes every file a sign-in left; `auth logout slack [--workspace NAME]` forgets a
+  Slack workspace's tokens and settings (the app is the owner's own, so nothing is
+  revoked).
+  `uv run keryx auth status [--json] [--smoke]` exits 1 for a failed sign-in Keryx needs;
+  Google and Slack are `optional` in it, reported and never failing it
+- One agent's smoke test: `uv run keryx auth smoke claude|codex|local [--json]` (`auth status
+  --smoke`'s one real task on one agent — `agents.run_smoke`, as the service — told as it
+  runs, `setup/smoke_stream.py`: refused as an `error` while it is not installed or not
+  signed in; `--json` is a `step` (`dispatch`, then `answering`), then one of `done` (`ok`,
+  `summary`, `detail`), `error`, `cancelled`; exit 0 passed, 1 failed or refused, 2 no such
+  agent, 130 stopped)
+- The same sign-ins from the Mac app: `uv run keryx auth login NAME --json`
+  (`keryx/setup/auth_stream.py`), one JSON-lines stream each: `open` (`url`, which the app
+  opens, and Codex's `code`), Claude's `code` (the one line it then reads on stdin), then
+  one ending; an `error` carries a `reason` the app acts on (`no_client`, `bad_client`,
+  `wrong_account`, `bad_token` with its `token`), null when there is none. Google's takes
+  `--client-file PATH`, or `--client-id ID` with the secret as one line on stdin, and its own
+  listener takes the redirect; Slack's opens nothing and takes the tokens on stdin with
+  `--allow`. `auth login google|slack --describe --json` is what the app shows first — the
+  account question with each way's steps, the permission boxes, the tokens and the link — in
+  the terminal's own words, read and never saved. Claude's drives `claude setup-token` behind a pty
+  (`setup/pty_child.py`) and stores the token it prints as `CLAUDE_CODE_OAUTH_TOKEN`; that
   screen carries the token, so it is never echoed, logged or quoted in an error — only fixed
   sentences, and a screen that no longer parses says "use an API key instead". A link is
   opened only when it is https on exactly the vendor's host (no user info, no port, nothing
   a browser reads differently), and every login child runs with no secret of Keryx's in its
   environment, whatever the case of its name (`keryx/child_env.py`, the agents'
   workspace-mcp server's too); so does every operational child — speech-to-speech's download, the package
-  installers, the checkout's unit installer — which keeps only the Hugging Face tokens
+  installers, Keryx's own unit installer — which keeps only the Hugging Face tokens
 - The accounts Keryx connects to, as the Mac app's Integrations section shows them: `uv run
   keryx integrations [--json]` (google, slack, github, openai-admin, anthropic-admin:
   connected or not, `why` in the app's words, the secrets — set or not — and settings each
   card edits, its sign-in, and the plugins that use it; only reads, and asks `gh` only while
   issue reports are on; `keryx/integrations/accounts.py`)
-- Run the agent: `uv run keryx serve` (`--demo` / `--host` / `--port`; a hidden
-  `--no-wakeword` is accepted and ignored, for units installed before it left `main`); `scripts/dev.sh` adds the Cloudflare tunnel
+- Run the agent: `uv run keryx serve` (`--demo` / `--host` / `--port`); `scripts/dev.sh` adds
+  the Cloudflare tunnel
 - Approval bridge: `uv run keryx approvals` (`--limit N`, `--disable` / `--enable` for
-  the kill switch, `--json` for the shape the Mac app reads — refused together with either
-  switch); install the Claude hook with `scripts/install-claude-hook.sh`
+  the kill switch, `--install-hook` / `--uninstall-hook` to put the Claude hook in or out,
+  `--json` for the shape the Mac app reads — refused together with any of them)
 - Inspect tasks: `uv run keryx tasks list [--status …] [--limit N] [--internal] [--json]`,
   `uv run keryx tasks show <id> [--json]` (the `TOLD` column is `NO` until the assistant has
   said it; `--json` on either is the shape the Mac app reads — `keryx/tasks/export.py` —
@@ -144,19 +211,35 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
 - Read what the assistant remembers between calls: `uv run keryx memory` (`--path` for the file;
   `--json` for `path`, `exists` and `text`, which is null when there is none or it cannot
   be read)
-- The plugins (Slack, email, billing, cluster stats): `uv run keryx plugins [list] [--json]`,
+- The plugins (Slack reports, reading and messages, email, the calendar, documents,
+  billing, cluster stats): `uv run keryx plugins [list] [--json]`,
   `plugins hosts [--json]` (the ssh hosts `cluster_stats` could ask), `plugins install NAME
   [--set KEY=VALUE …] [--cluster ALIAS=PARTITION …] [--guard PATH] [--template]`, `plugins
-  install [NAME] --from-settings` (moves the settings they replaced), `plugins remove NAME
-  [--yes]`, `plugins set NAME KEY=VALUE … [--cluster ALIAS=PARTITION …]` (an installed
-  plugin's file settings, with install's validation, nothing reinstalled; not installed
-  exits 1); install, remove and set refuse the running service, and each takes `--json`
+  remove NAME [--yes]` (removing `slack_report` turns `slack_read` and `slack_message`
+  off with it); an install is
+  the one thing that renames a plugin's files from a name it had before), `plugins set NAME
+  KEY=VALUE … [--cluster ALIAS=PARTITION …]` (an installed plugin's file settings, with
+  install's validation, nothing reinstalled; not installed exits 1); install, remove and set
+  refuse the running service, and each takes `--json`
   (`{name, on, message}`; remove then asks nothing). `plugins list --json` also describes
   each for the Mac app: `title`, `description`, typed `fields`, the integrations it
   `needs` (any one will do), and `ready` — would it work on a call once turned on, read
   beside `on` — with `why` in the app's words. `set` can repair a file that does not
   validate: the change goes over the raw file, and only a result that validates is written
   (one that does not parse is left for the owner, as the wizard leaves it)
+- Slack, for a coding agent (each allowed inside a task; see "Slack reads with one tool
+  and sends with two"): `uv run keryx slack read [--conversation NAME_OR_REF] [--thread
+  REF] [--text WORDS] [--from PERSON] [--only waiting|mentions] [--days N] [--question Q]
+  [--limit N] [--before REF|TS] [--workspace NAME] [--json]` (the `slack_read` tool's
+  filters and planner; fenced context, never a token), `slack conversations [WORDS]` and
+  `slack members [WORDS]` (names and ids), `slack report [--task ID] [--workspace NAME]
+  [--file PATH …]` (standard input, to the owner as Keryx, or into the thread a
+  Slack-typed task was asked in; inside a task it is that task's; `--file` sends files to
+  that same place, with standard input as the words that go with them, which may be
+  none), and with sending ticked `slack message --to RECIPIENT
+  [--confirm] [--workspace NAME]` (standard input, as the owner, in two runs: without
+  `--confirm` it prints who a name is and the id to send to and sends nothing, and with
+  it `--to` is that id)
 - The owner's own voice tools: `uv run keryx tools [--json]` (what `DATA_DIR/tools` holds
   and what the next call would refuse; exits 1 while anything is)
 - Start that memory before any call has: `uv run keryx memory seed --file FILE|- [--force]
@@ -171,15 +254,15 @@ Jarvis. The local wake-word channel is developed on `feat/local-wakeword` and is
   `uv run keryx restart --status` for the last one, including what the logs said
 - Regenerate `docs/configuration.md` with
   `uv run python -m keryx.config.reference > docs/configuration.md`
-- Background service: `scripts/install-systemd.sh [--uninstall]` on Linux,
-  `scripts/install-launchd.sh [--uninstall]` on macOS; `--llm` / `--voice` install the local
-  model servers' units instead (`keryx models serve llm|voice`)
-- The same without a terminal (the Mac app): `uv run keryx service [--json]` (`manager`, and
+- Background service: `uv run keryx service install|uninstall` (`setup/service.py`: systemd
+  user units on Linux, launchd agents on macOS, each with its tunnel; `python -m
+  keryx.setup.service --llm|--voice|--voice-llm [--uninstall]` is the model servers' units,
+  which only the commands that start and check them run). `uv run keryx service [--json]` (`manager`, and
   each of `agent`, `tunnel`, `llm`, `voice`, `voice_llm` installed and active — asked,
   never changed;
   `keryx/units.py`), `service install [--json]` and `service uninstall [--llm] [--voice]
-  [--json]` (runs the checkout's installer with those flags: `{"ok", "message"}`; exit 1 with
-  the script's last error line, 2 with no checkout or service manager). `service install
+  [--json]` (runs that installer in a process of its own: `{"ok", "message", "detail"}`; exit 1
+  with its last error line, 2 with no service manager). `service install
   --llm|--voice` is refused, exit 2 (`{"ok": false, "message"}` with `--json`): `models
   start` and `voice use here` own those units — install, start, check, and, when the server
   does not come up, the working one it replaced put back, or else the unit removed — so none
@@ -323,11 +406,11 @@ parsing plus wiring, one module per command group: `apps` holds the Typer object
 what more than one group needs, and a test patches a name any of them uses with
 `tests/cli_patch.py::patch_cli`, since each imports it by name. The `doctor` checks live in
 `keryx/doctor.py`, everything behind
-`keryx setup` and `keryx auth` in `keryx/setup/`, and the settings in `keryx/config/`. Service
-templates are in `ops/systemd/` (Linux) and `ops/launchd/` (macOS), rendered by the matching
-`scripts/install-*.sh`; `scripts/lib.sh` holds the scaffolding those scripts share
-(argument parsing, `config_value` — every setting read through `keryx config get`, never a
-grep — the PATH checks, `render`), so an installer is only its platform-specific half.
+`keryx setup` and `keryx auth` in `keryx/setup/`, and the settings in `keryx/config/`. The
+service's units are written by `setup/service.py` (`keryx service install`, which the wizard's
+last section runs, and the model servers' units), escaped for systemd or by `plistlib`;
+`install.sh` at the root is the one-line installer, and `scripts/dev.sh` is a contributor's
+foreground loop.
 
 Eleven groups are named here because the file you want is rarely the one whose name you
 remember:
@@ -366,30 +449,78 @@ remember:
   `skills/keryx-custom-tools` is how a subagent writes one, and every subagent's prompt
   points at it. A file may raise `ToolUnavailable` while it loads to be refused with a
   reason, and reads its loader's settings from `LOADING_SETTINGS`.
-- **plugins** — `plugins/` is the optional voice tools (`send_to_slack`, `check_email`,
-  `check_billing`, `cluster_stats`), none registered from the source tree. `PLUGINS` in
+- **plugins** — `plugins/` is the optional voice tools (`slack_report`, `slack_read`,
+  `slack_message`, `check_email`, `check_calendar`, `add_calendar_event`, `find_document`, `check_billing`,
+  `cluster_stats`), none registered from the source tree. `PLUGINS` in
   `plugins/__init__.py` is the table everything reads (its `important` keys are what the
-  wizard asks; `retired` the settings each replaced; `needs` the integrations it reads), with
-  the file helpers (`install`, `remove`, `write_config`, `status`, `move_from_settings`) and
+  wizard asks; `needs` the integrations it reads; `google` names the service of the one sign-in
+  a plugin uses, `claude` that it answers through the bundled CLI, `default_when_connected`
+  that a first walk ticks it only once that service is connected, which is never true of one
+  that writes), with the file helpers (`install`, `remove`, `write_config`, `status`) and
   `describe`, the Mac app's view of one (its fields typed by `FIELD_TYPES`, and whether it
-  is ready, with `app_sentence` keeping commands out of `why`). One module per plugin builds its
-  tool (`<name>_tool(config_path, fake=…)`), `ssh_hosts` reads `~/.ssh/config`, and
+  is ready, with `app_sentence` keeping commands out of `why`). One module per service builds its
+  tools (`<name>_tool(config_path, fake=…)`; `calendar` builds two), `ssh_hosts` reads `~/.ssh/config`, and
   `templates/` is data — a one-line `.py` and a commented `.toml` per plugin, copied into
   `DATA_DIR/tools`, never imported from there. So a plugin *is* a custom tool: loaded per
   call, gated by `needs_pin`, no restart. The logic stays here with its tests so a fix
   reaches installed copies. The wizard's section is `setup/plugins.py`; `keryx plugins`
-  is the command line.
+  is the command line. **A renamed plugin's old name is read, never moved unasked, for
+  one release**, in the spirit of a renamed setting's: `slack_report` was `send_to_slack`
+  until 2026-11-23 (`Plugin.formerly`), and a machine that installed it then has
+  `send_to_slack.py`/`.toml`. Every path goes by the name the files have on that machine
+  (`plugins.files_name`), so they load, are read and are written where they are, and the
+  tool they define is offered under the new name (`send_to_slack_tool` stays an entry
+  point for the installed one line). Only the owner's `keryx plugins install` renames
+  the pair (`plugins.adopt`), because several builds share one tools directory here and
+  an older one finds its plugin only under the name it knows; there is a test named
+  after that. With both pairs in the directory (an older build made its own after this
+  one did), the old entry point stands aside (`ToolUnavailable`), so the new pair is
+  the one loaded and there is one state to show. `keryx plugins` shows one plugin, and the old name is still taken on a
+  command line.
 - **notify** — `notify/deliver.py` holds `announce_to_live_sessions` and `safe_send_sms`.
-  The `can_text` gate is asserted there and nowhere else. Slack reaches the notifier (the
-  PIN-lockout alert) only through `plugins.slack.slack_route`, asked at alert time.
+  The `can_text` gate is asserted there and nowhere else. Slack reaches the notifiers only
+  through `plugins.slack`, asked at send time: the PIN-lockout alert through `slack_route`,
+  and every finished task's whole report through `report_route`, which says which
+  workspace and which thread. What comes *in* from Slack is not here: it is
+  `keryx/slack_inbox.py` (see "Slack runs both ways").
 - **integrations** — `integrations/` is one module per outside service (`billing`,
-  `cluster`, `gmail`, `slack`, `web_search`): the *clients*, each behind one voice tool —
-  `web_search` behind a built-in, the rest behind a plugin, which is where the tool is
-  built. Their builders take explicit values, never a plugin's file. `accounts` is the one
-  that is not a client: the accounts `keryx integrations` lists, composed from the one
-  Google token (`gmail.token_path`), the settings and `issues.gh_status`, with `used_by`
-  read from each plugin's `needs`. `gmail` also owns where that token is (`token_for`, in
-  workspace-mcp's own naming).
+  `calendar`, `cluster`, `drive`, `gmail`, `slack`, `web_search`): the *clients*, each behind a
+  voice tool — `web_search` behind a built-in, the rest behind a plugin, which is where the
+  tool is built (`calendar` behind two, one that reads and one that adds). Their builders
+  take explicit values, never a plugin's file. Three have no voice tool of their own:
+  `google` is the Google account itself (see "Google is one sign-in"), `google_api` is the
+  one authorized request every Google tool makes, and `summariser` is the one bare model
+  call a tool makes over what it read (see "Google answers on the call").
+  `slack_read` is the bounded, read-only client behind the `slack_read` plugin and `keryx
+  slack read`, `slack_query` the filters and the one planner both go through,
+  `slack_write` the separate two-method client that sends as the owner, and
+  `slack_context` is where everything read from Slack is fenced as context.
+  `slack` is also where connecting Slack lives. Each owner has a Slack app of their own,
+  because an app Keryx published could not hand a command line a bot token without a
+  server holding its client secret: `app_manifest(allowed, assistant=…)` is that app
+  for any set of the three permissions, named after the assistant, and the only place its
+  scopes are written
+  (a manifest cannot carry an icon, so the mark ships as `setup/slack_app_icon.png` and
+  uploading it is an optional last step, with the file's path printed), `new_app_url` is
+  Slack's link that opens it ready to create, and `auth_test`, `open_connection` and `post_text` are what
+  setup does with the pasted tokens (`setup/slack.py`, and the wizard's Slack step
+  through three `Probes` fields). `slack_socket` is the Socket Mode
+  connection a workspace is heard over, and `SlackFiles` (with `local_file`, which says
+  which paths may be sent) is a file in Slack's three steps, behind `keryx slack report
+  --file`. A
+  member id is a valid `channel_id` (`chat.postMessage` delivers it to that member's
+  messages from the app), so reports go to the member the owner's user token names, and
+  nobody copies a channel id out of Slack. A Slack refusal is repeated as its error code
+  and nothing else it said. **A token brings its destination with it**
+  (`setup.slack.keeps`): a direct message's id belongs to the app that opened it, so a
+  token that is not the one on file is never paired with one, in the plugin's file or in a
+  named MCP server's config; the owner is looked up again, and a member's or a channel's id
+  is kept. Neither path says Slack is connected without a test message that went or a line
+  saying none was sent, and the command line saves nothing until it has a token Slack
+  takes and a destination for it.
+  `accounts` is the one that is no client: the accounts `keryx integrations` lists, composed
+  from the Google sign-in, the Slack workspaces, the settings and `issues.gh_status`, with
+  `used_by` read from each plugin's `needs`.
 - **config** — `config/` is the settings and where they live: `settings` (every field with
   a `description`, a `title`, a `group`, `advanced` and a default `service_writable`,
   declared with `setting(...)`; the title is the sentence-case name the Mac app shows in
@@ -405,15 +536,20 @@ remember:
 - **setup** — `setup/` is `keryx setup` and `keryx auth`: `wizard` (section order, what is
   left, the closing summary), one module per large section (`agents`, `phone`, `google`,
   `issues`, `plugins`, `profile`, `project_context`) and `sections` for the small ones,
-  `auth_stream` (`auth login --json`), `smoke_stream` (`auth smoke`), `terminal` (the pty it drives Claude's sign-in
+  `auth_stream` (`auth login --json`), `smoke_stream` (`auth smoke`), `terminal` (hidden pastes, and what is left of one dropped), `pty_child` (the pty it drives Claude's sign-in
   behind), `child_env` (a re-export: `keryx/child_env.py` is every login and operational
   child's environment, scrubbed of Keryx's secrets), `context` (the `SetupContext` every section gets, and `Probes` — everything that reaches
-  the network, a login or a subagent, replaced wholesale in tests), `ui` (the `Prompter` protocol and the
-  rich/questionary one, one question to a screen), `rewind` (Esc goes back a question and
+  the network, a login, a browser or a subagent, replaced wholesale in tests), `ui` (the `Prompter` protocol and the
+  rich/questionary one, one question to a screen; `ask_checkbox` is its list of boxes
+  for a command that is not the wizard), `rewind` (Esc goes back a question and
   Tab skips to the first unanswered one, both by running the section again from a record
-  of its answers and probe results, so no probe runs twice), `auth`, `plan` (`keryx setup
-  plan`/`mark`: the wizard's `section_statuses` cut into the app's steps), and `guides/*.md`,
-  which the wizard renders and the wiki links, so each set of instructions is written once.
+  of its answers and probe results, so no probe runs twice; what a replay says is held
+  until a question or a probe is live, so a section Tab passes over says nothing but its errors and warnings, and one
+  that stops says it all, in order; a section that saves before
+  its last answer has to be safe to run again, which the Slack step's untick is: see
+  "Slack runs both ways"), `auth`, `plan` (`keryx setup plan`/`mark`: the wizard's
+  `section_statuses` cut into the app's steps), and `guides/*.md`, which the wizard renders and
+  the wiki links, so each set of instructions is written once.
 - **localmodels** — `localmodels/` is the model on this machine: `hardware` (the GPU, the
   memory, the disk), `catalog` (the models offered, each pinned to a Hugging Face `revision`, with verified files and checksums, the
   memory budget and what fits it, the recommendation, the owner's rule for a voice LLM, the
@@ -493,15 +629,34 @@ remember:
   the speech models' share, is `catalog.VOICE_SERVER_GB`) — so renaming a field fails
   pytest, not the app at runtime.
 
-`logging_util.mask_number` is the only shape a phone number may take in a log line.
+`logging_util.mask_number` is the only shape a phone number may take in a log line, and
+`logging_util.configure_logging` is the only thing that turns logging on (the CLI and the
+watchdog): it holds `httpx`, `httpcore` and `websockets` at WARNING whatever `LOG_LEVEL`
+says, because at INFO the first two log every request's whole address, which for Google is a
+calendar's id (somebody's email address), the words searched for, and file ids, and at DEBUG
+`websockets` logs every handshake header and both ends of every frame, which for the
+Realtime socket is the OpenAI key and what was said on the call. uvicorn is held back
+where it is built (`cli/serve.py::_build_server`, the only place): `uvicorn_log_level` never hands it
+a level below `info`, because at DEBUG `uvicorn.error` logs the frames of the Twilio media
+socket, which are the keypad digits of a PIN and the caller's number, and
+`drop_queries_from_the_access_log` cuts the query string from `uvicorn.access`, which for
+`/reports/<id>?t=…` is the token. A new route keeps a secret out of its path, where that
+filter does not reach. Never call `logging.basicConfig` anywhere else. The Google request layer quiets them again for itself
+(`quiet_http_loggers`, in `GoogleReader`), so the rule holds in a process that set its
+logging up some other way.
 
 ## One task kind
 
 There is one `TaskKind` (`agent`) and no per-kind tool restriction: every subagent gets
-the full built-in tool set, the Google MCP server, the installed skills and subagents of
-its own, and decides for itself what a request needs. The voice model's only routing
+the full built-in tool set, the Google MCP server once the owner has signed in (see "Google
+is one sign-in"), the installed skills and subagents of its own, and decides for itself what
+a request needs. The voice model's only routing
 decision is answer-it-myself (small facts go through its `web_search` tool, backed by the
-Responses API) versus dispatch. Do not reintroduce kinds to express "this one is
+Responses API; a quick read of their mail, calendar or a document goes through the plugin
+that reads it, and one new event on their own calendar through the plugin that adds one,
+when it is on) versus dispatch. The voice prompt says that without naming
+a plugin, since which ones a machine has is its owner's choice: "when you have a tool for
+it on this call", and dispatch for what such a tool does not do. Do not reintroduce kinds to express "this one is
 read-only" — the phone PIN gates every dispatch instead.
 
 ## Two harnesses, three agent names, one of them per task
@@ -645,13 +800,27 @@ The service is **Keryx**: the package, the command, the directories, the units, 
 the repository, and everything the service says in its own voice — the watchdog's alert,
 a text, a refusal, the approval broker's note to Claude Code. The **assistant** on the phone
 is whatever `ASSISTANT_NAME` says (`keryx/persona.py`): Lyra by default, Jarvis as the
-other built-in persona, or any name of the owner's. Three rulings:
+other built-in persona, or any name of the owner's. Four rulings:
 
 - **Messages from the service say Keryx; the assistant's own speech uses its name.** A
   prompt says `{assistant}` wherever the assistant means itself (the voice prompt, the first
   call, the memory update, the subagent suffix). Python wording the voice model hears — a
   tool description, a call-back context — says "you" or "yourself" instead, so no name is
   threaded through it.
+- **On Slack the app is the assistant, so what it posts in its own conversation does not
+  say Keryx.** The owner's Slack app and its bot carry `ASSISTANT_NAME`
+  (`integrations.slack.app_name` fits it: letters, digits, spaces and `- ' . _` kept, cut
+  to Slack's 35, and Keryx when nothing usable is left or Slack keeps the username for
+  itself), so a refusal that began "Keryx could not…" under the name Lyra would read as
+  somebody else's message. The sentences the app posts about itself there — the inbox's
+  refusals (`slack_inbox`), the test message — name nobody, or name only what the owner
+  would type (`@{app}`). Everything said *about* the app to the owner follows the name too:
+  `setup/slack.py` writes `{app}` wherever it says what to type in Slack. Terminal output,
+  logs, `doctor`, the docs and a report's own body still say Keryx, and nothing about
+  triggering reads the name: a mention is of the bot's member id, and the write path asks
+  Slack what that member goes by. Slack learns a name only from a manifest, so an app
+  keeps the one it was made with until its manifest is saved again; a connected workspace
+  is always shown that manifest by `keryx auth login slack`.
 - **A persona is a name and a voice.** `PERSONAS` gives each built-in its Realtime voice
   (Lyra `marin`, Jarvis `cedar`), and any other name speaks in `OPENAI_VOICE`, or `marin`.
   `Settings.voice` is what a call uses: on OpenAI, `OPENAI_VOICE` when set, else the
@@ -662,7 +831,7 @@ other built-in persona, or any name of the owner's. Three rulings:
   name and never explains the pairing: choosing a name there unsets `OPENAI_VOICE`, so the
   name's own voice follows (`AppModel.set`).
 - **A renamed setting's old name is read, never written, for one release.** Its old name is
-  an alias (`FAKE_AGENTS` → `DEMO_MODE`; `SUBAGENT_MODEL` → `CLAUDE_MODEL`,
+  an alias (`AliasChoices(NEW, OLD)`: `SUBAGENT_MODEL` → `CLAUDE_MODEL`,
   `LLM_SERVER_MODEL`/`_PORT` → `AGENT_SERVER_MODEL`/`_PORT`), `canonical_key` turns it into
   the current one wherever a rule is asked, and the store writes under the current name.
   The old name is read, and kept in step where it is already stored, for one release;
@@ -672,6 +841,8 @@ other built-in persona, or any name of the owner's. Three rulings:
   are read by the current name, and the current name's wins where both are there. `doctor`
   names a setting still said only under its old name, in the store or the environment
   ("old setting names", soft); one kept in step beside its new name is not one.
+  The service's own old name is gone: `JARVIS_*`, `~/.jarvis`, `.jarvis-brief.md` and
+  `keryx migrate`. A Jarvis install moves with 0.1.2's `keryx migrate` first.
 
 ## Trust has three levels
 
@@ -710,7 +881,11 @@ Four rulings, and `SECURITY.md` is the threat model:
   needs=…)` says which kind each announcement is: news needs nothing, an approval needs a
   call that could answer it. `Announced.delivered` still takes `POSSESSION`, because a
   stranger hearing the news is not the owner having been told, so the text and the call-back
-  still go out.
+  still go out. The call-back goes out *after* that call, though, when it is on the number
+  the call-back would ring (`SessionRegistry.on_the_line`): ringing a phone that is on the
+  line with Keryx is a second call on top of the one they are on. When it ends, a PIN given
+  on it after hearing the result counts as delivery, as it would have before; otherwise it
+  rings. A spoofer can delay a call-back that way, never absorb it.
 - **The read-only tools over that same material follow it.** `list_projects`, `list_tasks`,
   `get_task_status` and `get_task_result` are the caller asking for a bit of the briefing out
   loud, and gating them while the prompt states the same facts is incoherent; `read_gate` is
@@ -723,8 +898,10 @@ Four rulings, and `SECURITY.md` is the threat model:
 - **Possession is who is holding the phone, not that they meant to spend the machine.** It
   buys `send_followup` and `request_callback` (the answer to the question Claude came back
   with — the point of the tier), the two approval tools, and `mark_reported` on anything.
-  Dispatch, `recall`, `send_to_slack` and `restart_service` still need the PIN.
-  `possession_gate` is the gate; `pin_gate` is unchanged and still means `FULL`.
+  Dispatch, `recall`, `slack_report` and `restart_service` still need the PIN.
+  `possession_gate` is the gate; `pin_gate` is unchanged and still means `FULL`. All of
+  this is the *phone*. A message the owner types to their own Slack app is another
+  channel with a rule of its own, and no trust level: see "Slack runs both ways".
 - **Voicemail must not be able to act.** An outbound call can be answered by an answering
   machine, which will listen to a result and say something machine-shaped back. Listening is
   unchanged; *acting* on speech at `POSSESSION` wants one DTMF press earlier in the same call
@@ -732,7 +909,9 @@ Four rulings, and `SECURITY.md` is the threat model:
   Two things can want that keypad, so `Keypad.armed` hands it a digit only while a menu is
   actually waiting on one, and `PIN_ENTRY_KEY` (`*`, which is neither part of a PIN nor a menu
   option) toggles it back to the PIN when one is. Both halves are needed: the first for the
-  call with no menu up, the second for the call with one. A spoken PIN was always the third
+  call with no menu up, the second for the call with one. A PIN already being typed when the
+  menu opens (a buffer younger than `DTMF_RESET_SECONDS`) finishes as a PIN: its digits never
+  answer the menu, or a PIN's `1` would approve. A spoken PIN was always the third
   way through — `submit_pin` is ungated at every level.
 
 What has not moved, and there is a test named after each: `mark_reported` below `POSSESSION`
@@ -758,11 +937,20 @@ Keryx knows at the top of a call is assembled every time by
   (`reads_before_pin`; see "Trust has three levels" — a machine with no PIN at all is
   handed none of it). Exactly one
   thing stamps it: the voice model's `mark_reported` tool, after it has spoken the result.
-  Do not stamp it from a delivery path — hearing something twice is recoverable, never
-  hearing it is not.
+  A result announced mid-call asks for the stamp in its own `[system]` note
+  (`VoiceSession.announce`), never in a response's `instructions`, which replace the whole
+  voice prompt for that turn (#82). One announced before the PIN cannot be stamped then;
+  the PIN asks for it, and keeps it out of the after-PIN nudge (`_brief_after_pin`). Do not
+  stamp it from a delivery path — hearing something twice is recoverable, never hearing it
+  is not. A report posted to Slack is a delivery path like the rest, a task asked for on
+  Slack included: it is in the next call's digest until the voice has said it.
+  A call the carrier says is over is no session to tell: `/twilio/status` ends it at once
+  (`VoiceSession.call_ended`), `stop` on the stream or not, because a media socket can
+  outlive its call, and a result announced into that gap was stamped as told to nobody.
 - **The memory.** `keryx/continuity/memory.py` owns `data_dir/memory.md` outright — the
   file API *and* the writer. It subscribes to `SessionEnded` and, for an authorized call only,
-  dispatches a subagent (`prompts/memory_update.md`) that folds the call into the file; the
+  dispatches a subagent (`prompts/memory_update.md`) that folds the call into the file —
+  one at a time, each waiting for the last, because each rewrites the whole file; the
   next call reads it back through `briefing`. Its headings are nested one level when
   embedded, so its sections cannot be mistaken for instructions. `memory_skeleton(owner)` is
   the only place its sections are written down — the update prompt renders it, and
@@ -796,10 +984,9 @@ it is running. Do not make a subagent restart Keryx itself; it is inside the cgr
 settings are the exception: every one but its secret lives in `DATA_DIR/tools/<name>.toml`
 beside it, written only by `keryx.plugins` (validated, then quoted, so no value can add a
 key), and so out of `set_config`'s reach — the budget and the email model included, an
-accepted cost. Its secrets (`SLACK_BOT_TOKEN`, `OPENAI_ADMIN_KEY`, `ANTHROPIC_ADMIN_KEY`)
-stay protected in `secrets.toml`. A setting a plugin replaced (`plugins.RETIRED_KEYS`) is
-ignored where it is left, named by `doctor`, and moved by `keryx plugins install
---from-settings`, which only `ConfigStore.drop_retired` then removes. Four rulings:
+accepted cost. Its secrets (the Slack tokens: `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`,
+`SLACK_USER_TOKEN` and the table `SLACK_WORKSPACE_TOKENS`; `OPENAI_ADMIN_KEY`,
+`ANTHROPIC_ADMIN_KEY`) stay protected in `secrets.toml`. Four rulings:
 
 - **Secrets in a 0600 file, not a keyring.** Plain settings in `KERYX_HOME/config.toml`,
   every `repr=False` field in `secrets.toml`, both 0600 in an 0700 directory and replaced
@@ -818,12 +1005,14 @@ ignored where it is left, named by `doctor`, and moved by `keryx plugins install
   `[service_writable]`. `PROTECTED_KEYS` (every secret, the PIN, trust, approvals, publishing
   issues, spending, deletion, the network, the debug switches) can never be unlocked, and a hand edit that
   tries is ignored and reported by `doctor`. The service may tune a limit in
-  `permissions.NEVER_OFF` but never set it to 0 ("no limit"), and every write is checked
+  `permissions.NEVER_OFF` but never set it to 0 ("no limit") or above `NEVER_OFF_CEILING`
+  times its default, which is no limit by another name, and every write is checked
   against the whole store, so nothing it saves can stop `keryx serve` from starting. The
   commands that write what the service may not — `auth login|logout`,
   `memory seed`, `setup`, `setup mark`, `setup profile --apply`, `setup project-context
   --explore|--folder|--apply`, `pin set`, `config lock|unlock`,
-  `plugins install|remove|set`, `models use`, `voice use` (before any install, handshake or
+  `plugins install|remove|set`, `upgrade`, `forget`, `approvals
+  --enable|--install-hook|--uninstall-hook`, `models use`, `voice use` (before any install, handshake or
   save), `voice download`, `models start|stop`, `service install|uninstall|stop|start`, `phone
   webhooks --apply` (before Twilio is asked anything) — refuse
   outright under
@@ -860,7 +1049,8 @@ relative one ignored as the specification says (`config/files.py::xdg_home`):
 - `~/.config/keryx` — `KERYX_HOME`: `config.toml`, `secrets.toml`, `pin`, the Google
   client file. Only the environment moves it.
 - `~/.local/share/keryx` — `DATA_DIR`: `tasks.db`, `tasks/`, `calls/`, `memory.md`,
-  `projects/`, `workspace/`, `tools/` (the owner's own voice tools and the plugins), the sign-in tokens,
+  `projects/`, `workspace/`, `tools/` (the owner's own voice tools and the plugins), the
+  sign-in tokens (`google_token.json`, and `google/`, its copy for the agents' MCP server),
   `codex/`, and `pin-failures.json`.
 - `~/.local/state/keryx` — `STATE_DIR`: `logs/`, `restart.json`, the version stamps,
   `approvals/` and `approvals.sock` together, so the hook needs one directory.
@@ -868,19 +1058,16 @@ relative one ignored as the specification says (`config/files.py::xdg_home`):
   (`models/`), a llama.cpp build Keryx installed (`llama.cpp/`), and on `feat/local-wakeword`
   the wake-word models.
 
-Four rulings:
+Three rulings:
 
 - **The PIN is in the configuration directory, not the data one.** Where the PIN is must not
   depend on a setting: at `DATA_DIR/pin`, a `DATA_DIR` pointed at an empty directory found
   no PIN, and no PIN is an open enrolment door. `pin-failures.json` stays with the data,
   not the state, because people treat state as disposable and losing it hands a guesser a
   fresh budget.
-- **Nothing is read from the working directory.** No `.env`, no `.secrets/`, and nothing
-  refuses to start beside one either: Keryx was only ever released as Keryx, so there is
-  no older layout to move, and `keryx migrate` went with it (2026-10-18, the owner's ruling:
-  a migration is written when there is one to make, never kept for a name that was not
-  released).
-  The directories are made by `ensure_dirs` on any command.
+- **Nothing is read from the working directory.** No `.env`, no `.secrets/`. Nothing
+  refuses to start beside one either, because an installed service starts in the owner's home directory,
+  where a `.env` is as likely to be another tool's.
 - **The service resolves what its installer's terminal resolved.** The units render
   `KERYX_HOME` and the four `XDG_*_HOME`, and the restart watchdog's transient unit is
   handed them with `--setenv`: a user manager's environment is not the service's. A
@@ -906,11 +1093,816 @@ Four rulings:
   unit file are its `detail`, which a terminal prints beneath it), before anything runs — `service install|uninstall|stop|start`, `models start|stop`, `voice
   use here`, `voice llm here|shared|remote`, `restart`, the voice's `restart_service` under
   a `SERVICE_MANAGER` named outright, and the setup wizard's install — and
-  `scripts/lib.sh::require_own_units` is the same check in the
-  installers (their exit 2 is said, by `units.install`, in the same path-free sentence). There is no `--force`: moving a home is an uninstall
+  `setup/service.py::_require_own` is the same
+  check in the installer (its exit 2 is said, by `units.install`, in the same path-free
+  sentence). There is no `--force`: moving a home is an uninstall
   from the home that owns the units. The suite stands in for `account_home` and
-  `manager_owners` (the conftest; for the installers an `id` stub and `launchctl`/`systemctl`
-  stubs with nothing loaded), so no test reads or asks about the owner's real units.
+  `manager_owners` (the conftest), so no test reads or asks about the owner's real units.
+
+## Google is one sign-in
+
+`keryx auth login google` (and the wizard's Google section) connects Gmail, Calendar, Drive,
+Docs, Sheets and Slides at once, for everything: the Google plugins (see "Google answers on
+the call") and the coding agents alike.
+`keryx/integrations/google.py` is the account (scopes, client, token, the agents' server)
+and `keryx/setup/google.py` is the flow. Seven rulings:
+
+- **One table says what is asked for.** `SERVICES` maps each service to the scopes it
+  requests and what they enable, and nothing else restates a scope. Every scope has to be
+  justified to Google, so the set is the narrowest the agents' tools work with: no full
+  `drive`, no full `calendar`, no `gmail.settings.basic`, and `gmail.modify` alone for Gmail
+  (asking for `gmail.readonly` beside it is redundant, and reviewers say so). Google lets
+  the owner untick any scope, so the token keeps exactly what was granted, and a service is
+  connected only when every scope it needs was. Reading Gmail is the one test with two
+  answers (`reads_gmail`): this sign-in's `gmail.modify`, or an older one's `gmail.readonly`.
+  A sign-in replaces the token, so it asks again for whatever is connected now
+  (`offer`): `--services calendar` adds Calendar and ends nothing. Taking access away is
+  its own act, `keryx auth logout google`.
+- **One token, and Keryx owns it.** `DATA_DIR/google_token.json` (0600, `write_private`) is
+  the only Google credential Keryx writes. The agents' `workspace-mcp` server reads a
+  *copy* of it (`export_for_mcp`, into `DATA_DIR/google/<address>.json`), rewritten only
+  when it is missing or is a different sign-in, so the access token the server refreshes
+  into that file is not thrown away. A sign-in also removes every other account's file
+  from that directory, because the server's tools take an address as an argument. The
+  server is started with that directory and the address and **no OAuth client**: through
+  `env -u`, which takes the variables it would read one from out of its environment, since
+  it inherits Keryx's. Not by handing them over empty, which depends on what an agent's
+  CLI does with an empty value. So it can use the sign-in and can never start a consent
+  flow of its own, and a tool the token cannot serve is an error (on the way to which
+  2.6.0 starts its own callback listener on `localhost:8000` for the life of that task's
+  server, with nothing it could complete). The Claude SDK puts the whole server config on
+  the CLI's command line, so nothing in it may ever be a secret. Its credentials are in a
+  file rather than its environment, so they reach the redaction through
+  `AgentContext.mcp_secrets`, which reads the file each time it is asked: the server
+  writes a fresh access token into it while the task runs, and `AdapterSession` redacts
+  with what is there then. Nothing
+  is attached at all until somebody has signed in, nor for a client with no secret, which
+  the server's library would send empty.
+- **The pin, the scope table and the disabled tools move together.** `WORKSPACE_MCP_VERSION`
+  is exact, because `MCP_SCOPED_TOOLS` — the tools that check for a scope the table does not
+  request — was read from that release's decorators. A tool is switched off unless the
+  token holds its scope, so an agent never meets one whose only answer is "authorize again".
+  Bump the pin only with that list re-read from the new source.
+- **One client, the owner's, and Keryx never ships one.** Google's API Terms, §4(b):
+  "Developer credentials may not be embedded in open source projects"
+  (<https://developers.google.com/terms>). So `resolve_client` is the owner's own
+  (`GOOGLE_OAUTH_CLIENT_ID`/`SECRET`, or the client file) or None, and there is no
+  packaged client, no list of what one was approved for, and no sentence about a service
+  "Keryx's app" does not offer: a client the owner made offers everything. Do not add a
+  published client back, in the wheel or anywhere else in the repository. **There are two
+  ways to make one, and one question chooses** (the owner's ruling of 2026-12-01: keep it
+  simple, always recommend a way, and say when to use which). With no client on file, the
+  command and the wizard first ask which Google account the owner will sign in to Keryx
+  with (`setup.google.ACCOUNT_QUESTION`, a select in both, never a flag or a typed word):
+  a personal Google account, recommended and the default; or a work or school account,
+  which is told it also needs a personal one to make the app. **The question is about the
+  account signed in with, never the one that makes the app**: worded "a personal account,
+  or one that can create Google Cloud projects", it was read by an owner with a
+  university account as the personal account that makes the app (his live test of
+  2026-12-01, which ended in a Personal mode project Google will never publish). One
+  line says when to pick which (`which_note`), and only the chosen way's steps are
+  shown. The first is Google's
+  Personal mode (a Desktop client only the account that made it can use: no unverified
+  warning, no user cap, no seven-day expiry), made from one console page that
+  `keryx auth login google` opens for them, signed in as the account Keryx will use. The
+  second (`setup.google.PUBLISHED_STEPS`) is an External app in a **new** project of a
+  personal account (never one Personal mode made or offered, and Audience External, never
+  Personal: a Personal mode project cannot be published or opened to another account),
+  **published, never left in Testing** (where every sign-in ends after seven
+  days; the step says publishing sends nothing for review and the warning stays), and
+  signed in to with the work account past one "unverified" warning. The question is not
+  asked while a client is on file, and is asked again whenever a client is being given
+  anew (a staged one included, and the wizard's "give the client again"), because a
+  Personal mode client made by another account is refused on Google's own page
+  ("restricted to personal use only", `client_user_mismatch`) and the wait says to pick
+  the second way (`mismatch_note`). Its links are the
+  console's pages as Google's Workspace MCP guide links them
+  (developers.google.com/workspace/guides/configure-mcp-servers: `flows/enableapi` with
+  comma-separated ids, `auth/clients/create`), and the six API ids are `API_IDS`; the
+  guide carries the same links, and a test holds them together. An organization that
+  blocks unapproved apps shows `admin_policy_enforced` on Google's own page and never
+  redirects, so the wait says what that means (`BLOCKED_NOTE`), and the sentence for it
+  is there should the error ever reach the redirect. **A client given in this run
+  replaces the one on file only once a sign-in with it works, and is thrown away only
+  when Google refuses it** (`ClientRefused`, an `invalid_client`/`unauthorized_client`
+  exchange): a wrong client typed in must not get stuck on file, where no later login
+  would ask for it again, and a right one must not be lost to an unrelated failure, since
+  Personal mode shows its secret once. Until then it is
+  `KERYX_HOME/google_client_secret.new.json` (0600, `stage_client`, which also leaves a
+  configured pair out of the copy it signs in with), and `adopt_client` makes it the
+  client file after the sign-in is kept. Any other ending (Ctrl-C at the wait, nothing
+  granted, a network error, a no to an unexpected account, leaving the wizard) keeps it
+  staged, and the next client question, in the command or the wizard, offers it first
+  (`staged_offer`: "Enter takes the client you gave last time"; the command shows that as
+  its default, never the staged file's path). A staged client beside one on file is never
+  passed over in silence: the next sign-in asks one yes or no first (`staged_question`,
+  yes by default; no throws the staged one away), and without a terminal it is used and
+  said in one line. A sign-in kept with another client, and `keryx auth logout google`,
+  throw a staged client away. A client already on file
+  is never touched by a failed attempt, and a refusal or the wait's note says what to do
+  by the situation (`refused_advice`, `client_not_found_note`); the wizard's retry always
+  offers to give the client again, or another one. The two commands of a pasted-back
+  sign-in without a terminal stage the same way: the pending sign-in records it
+  (`Pending.staged_client`), and the second command signs in with the staged client and
+  adopts it. PKCE, `state` and a loopback-only
+  redirect are what protect the exchange. A client with no secret sends none, never an
+  empty one.
+- **Two ways to finish, chosen before the link is made.** With a browser on this machine, a
+  listener on `127.0.0.1` on a port the OS picks takes the redirect: one request that
+  carries this sign-in's `state`, nothing logged (the request line holds the code), every
+  connection cut after five seconds, and it is shut. **The consent link never goes on a
+  command line**, which every user of the machine can read: the browser is opened on the
+  listener's `/start`, which redirects to Google once, and a second request for it stops
+  the sign-in, because nobody can tell which of the two was the owner (SECURITY.md has the
+  race that remains). Every connection is served on its own thread, or a few held open
+  would queue the owner's browser behind them and that second request would never run;
+  `tests/setup/test_google_listener.py` holds this over a real loopback socket, the one
+  place the suite opens one. With the browser elsewhere the redirect is a dead loopback address
+  and the owner pastes it back. In the wizard each is a `Probes` field that returns a plain
+  value (the grant), *a failure included*: a probe that raises is not recorded, and would
+  run the sign-in again on Esc.
+- **A sign-in is a grant in memory until it is kept.** `exchange` gets it and saves
+  nothing; `keep` writes the token and its copy, both or neither, and leaves the sign-in
+  before it in place when it cannot. Between the two is `admit`: a grant that came back as
+  an account other than the saved `USER_GOOGLE_EMAIL` is refused and revoked (the wizard
+  asks, defaulting to no; the command line wants `--account`), because an unexpected
+  account is how every way of finishing somebody else's sign-in shows. Only the token
+  endpoint is believed about what was granted: an answer with no `scope` grants nothing.
+  A grant that is refused is revoked rather than left at Google unheld, except when a
+  saved sign-in shares it (Google revokes by account and client, so that would end the
+  one that works).
+- **A sign-in turns the agents' tools on once, and at once.** What a kept sign-in implies
+  is saved before anything further is asked or said: the address, and
+  `GOOGLE_WORKSPACE_MCP`, which is set by the first sign-in and never again once the owner
+  has stored a value for it (`agents_switched_off`): false is how they keep the sign-in
+  for the plugins only. Once somebody is signed in the wizard asks a different question
+  with different answers, so an answer recorded before the sign-in is never offered after
+  it, where it would mean signing in a second time.
+
+`keryx auth logout google` is the one way access is taken away (`sign_out`): every grant
+Keryx holds is revoked at Google, and the token, its copies, a sign-in in progress and an
+older sign-in's files are removed whether or not Google answers. Google's user-data policy
+wants an app to offer exactly this, so do not fold it into something else.
+
+An install from before this keeps working until its owner signs in again, and nothing of
+its is rewritten: `check_email` still reads an older `gmail_token.json` while no Google
+token reads Gmail (the first sign-in that does removes it; one that leaves Gmail out does
+not, or email answers would stop), and a credential `workspace-mcp` wrote itself into
+`DATA_DIR/google` is still served, with the tools its own scopes cover, until a sign-in
+replaces it. It is never adopted as Keryx's token: its scopes are whatever that flow asked
+for.
+
+## Google answers on the call
+
+A dispatch takes tens of seconds to minutes, so the Google questions worth answering
+inside the call are plugins: `check_email` (`integrations/gmail.py`), `check_calendar`
+and `add_calendar_event` (`integrations/calendar.py`), and `find_document`
+(`integrations/drive.py`). All need the PIN. Seven rulings:
+
+- **One request, and reading is a matter of construction.** Every one of them goes through
+  `integrations/google_api.py`: a `GoogleReader` has `get` and `text` and nothing else,
+  and only a `GoogleWriter` can `post`. A tool that reads is built on the first, so it has
+  no method to write with whatever the token allows. `add_calendar_event` is the only
+  writer. `text` reads a body as it arrives and stops at its cap, so a file of any size
+  costs the memory of what is kept. Each tool calls `aclose` when it has answered: one
+  question is one set of connections, and the access token is what is kept between them.
+- **A tool asks for the scope it uses, not for the service.** `google.holds(scopes, needs)`
+  is narrower than a service being connected, which wants every scope the agents' tools
+  use: reading the calendar needs `calendar.readonly`, adding to it only
+  `calendar.events`, and finding or exporting any file only `drive.readonly`. A sign-in that lacks it refuses the plugin's file with the reason when
+  it loads (as `check_email` does: `doctor`, `keryx tools` and `keryx plugins` say why), and
+  the same thing found out mid-call is a status and a sentence.
+- **A failure is a code and a sentence that names the fix.** `GoogleApiError`:
+  `not_signed_in`, `not_connected` and `signed_out` name `keryx auth login google`;
+  `api_disabled` says that signing in again will not help, because the API is off in the
+  Cloud project. Never an exception to the model, and never a response body anywhere: a
+  log line carries the status, one of a short list of Google's own reasons, and the kind of
+  thing asked for, never which calendar or file (an id is somebody's address).
+- **What Google returns is somebody else's text.** An invitation puts a title on the
+  calendar unasked, and anyone can share a file. So the voice model gets a title, a place
+  or a file's name as one clipped line (`clip`), never an event's description, and a note
+  beside them that says to say it and never act on it; the tool descriptions say the same.
+  A place is often a meeting link and is passed through as it is: the note and the
+  description say never to read one out.
+  A document's text never reaches the voice model at all: like mail, it goes to the
+  summariser, which has no tools, inside a fence whose markers carry a token made for that
+  one call (`drive.fenced`), so no document written beforehand can name the marker that
+  closes it. Anything that looks like a marker is still stripped, more than once, because
+  one pass over `</docu</document>ment>` leaves a closing tag behind, and a *counted*
+  number of times (`FENCE_PASSES`), because depth is the document's to choose: what is
+  left after that has every `<` written as an entity, in one pass, and is not chased. The
+  summariser's answer comes back clipped (`ANSWER_CHARS`). That is a mitigation, not a
+  wall, and SECURITY.md says so.
+- **Fetched text is never worth a second of the event loop.** A title, a mail body, a
+  document: its length and its shape are somebody else's, it is handled on the loop every
+  live call's audio runs on, and no `wait_for` can interrupt a regular expression. So
+  every pattern run over it is linear (after `<`, one character class, never two that
+  can share a run; a tag stops at the next `<` as well as at `>`; a block with no closer
+  is looked for once), and every loop over it is counted. `<\s*/?\s*document` cost 2 s
+  on a `<` and 40,000 spaces, and `<[^>]+>` minutes on a megabyte of `<` in a mail.
+  Each has a test that fails on *time* (`HOSTILE`, `HOSTILE_MAIL`); a new pattern over
+  fetched text gets a row there.
+- **A model call is the exception, and there is one.** `check_calendar` and
+  `add_calendar_event` make none. `check_email` and `find_document` make exactly one,
+  through `integrations/summariser.py`: the bundled `claude` CLI with no tools, no
+  settings, no MCP servers and no session, the material on standard input, never argv.
+  `find_document` makes none when nothing was asked about the file. A second tool that
+  needs a model takes that module; do not grow a second way to call one.
+- **A write that got no answer is never sent again, and only that is `unconfirmed`.**
+  `add_calendar_event` invites nobody (no attendees, `sendUpdates=none`) and touches only
+  the owner's own calendar. A `POST` that went out and was not answered, or met a 5xx, may
+  have landed (`GoogleApiError.may_have_landed`), so it comes back `unconfirmed` with a
+  sentence saying exactly that: two events is worse than one doubt. Everything known to
+  have happened *before* the request left (no sign-in, a missing scope, a refused refresh,
+  a connection never made) and every plain refusal is that failure with its own sentence,
+  because "it may or may not be there" is false then and sends the owner to look for
+  nothing. There is no client-made event id to make a retry safe, on purpose: a
+  deterministic one would make adding again an event they deleted fail (SECURITY.md has
+  the accepted risk).
+- **Nothing is written into the past.** A bare weekday is the next one, and when it is
+  today and the time named has gone it is next week's. A start that has passed, however it
+  was named, is `in_the_past`: refused, with when it would have been, and nothing sent.
+  "Passed" has a quarter of an hour's grace (`START_GRACE`), for the refusal and for the
+  roll to next week alike: the model's "now" is the `Time` line it was given when the call
+  began, so "block from now until four" always arrives minutes old.
+  The confirmation always carries the weekday and the date, and the description tells the
+  model to say both, because a wrong week is only ever caught by ear. A bare hour is
+  refused too (`parse_time`): "3" is 03:00 to the 24-hour clock and three in the
+  afternoon to whoever said it.
+
+A day reaches the calendar tools the way it was said when that is a word `resolve_day`
+knows (today, tomorrow, a bare weekday), resolved in the zone of the owner's own calendar,
+never the machine's. Anything else ("next Thursday", "the third") the model works out
+from the `Time` line of its prompt and passes as a date, and the tool's answer says the
+weekday and the date back, which is the check on that arithmetic.
+
+A list from Google is followed past its first page. `events.list`, `calendarList` and
+Drive's `files.list` may each return a short or an empty page with a token for the next
+while more matches, so each is followed while the answer is still short of its cap, for a
+bounded number of pages, and the result says there may be more when pages were left. The
+usual question still costs the round trips it did. "What's next" drops what is not next
+(started, all day, declined) before anything is counted, never after.
+
+Nothing the voice model says is spliced into a request. A Drive search term goes through
+`drive.escape` into a quoted term of a query built from constants, and everything else is
+a query parameter httpx escapes. An id in a path is Google's, and is still not trusted: a
+file id is matched against a pattern first, wherever it came from, and a calendar's id,
+which is an address and may hold a `#`, is percent-encoded whole.
+
+## Slack runs both ways
+
+Until 2026-11-23 Slack only carried things out. What the owner's app may do now is **a
+set of permissions they tick** (`integrations.slack.Permission`; the owner's ruling of
+2026-11-24, which replaced four ordered levels he had to ask the meaning of: "when i
+install slack, i want to be asked which permission levels I want to activate. both in
+the wizard, as well as the `keryx auth login slack` command. multi-select checkbox. that
+should give me the app manifest"). Sending them reports and
+files is the base, always on, and three things may be added, **independent of each
+other, so every combination is one app**:
+
+**A user token to connect, whatever is ticked, and on file only while `read` or `send`
+is ticked** (the owner's rulings of 2026-11-24: "let's always require a user token",
+then that it is kept only while something ticked uses it): a bot token names the bot,
+not whoever installed it, so the install issues the owner a user token and `auth.test`
+on it is how Slack itself says who the owner is. With neither `read` nor `send` the
+manifest asks for exactly one user scope
+(`IDENTITY_USER_SCOPES`, `emoji:read`: "View custom emoji in a workspace", granted to user
+tokens, not legacy, and nothing it shows is anybody's), because Slack issues a user token
+only for a user scope; Keryx never calls the method it allows, and with neither ticked
+it shows the token to Slack once and does not save it. The bot reads nothing
+about members: `users:read` and `users:read.email` went with the address lookup.
+
+- **The base** — Keryx posts, a file included (`chat:write` and `files:write`, the two
+  bot scopes every app has); nothing listens, nothing is read.
+- **`requests`** — Keryx is sent the direct messages typed to the app itself, and
+  nothing else: `im:history` as a bot scope, the `message.im` bot event, Socket Mode, the
+  Messages tab writable, and `reactions:write` for the acknowledgement. One more token,
+  the app-level `xapp-` with `connections:write`.
+- **`read`** — the user token (`xoxp-`) may read Slack as the owner: the four
+  `*:history` scopes and search (`READ_USER_SCOPES`), and the lookups
+  (`LOOKUP_USER_SCOPES`: the four `*:read` listings and `users:read`; see "Slack reads
+  with one tool and sends with two").
+- **`send`** — that user token may post as the owner (`SEND_USER_SCOPES`: `chat:write`,
+  and `im:write` to open a direct conversation they have not had before): one message to
+  a person or a channel, or one reply in a thread, when they ask for exactly that.
+  **Alone it gets the lookups and no history or search**: `slack_write.recipient`
+  resolves a name through the reader's lists of conversations and members and nothing
+  else, so `send` without `read` sees names and ids, never a message, and its box says
+  so.
+- **`requests` and `read` together** — the app is also sent the mentions of it in
+  conversations it was added to (`integrations.slack.mentions`: `app_mentions:read`, the
+  `app_mention` bot event; anyone's mention arrives, and only the owner's is acted on,
+  and answered there). The pair and neither alone: something has to listen, and the
+  thread around a mention is other people's words, which only the owner's own token may
+  read, so without `read` the work would be handed one line of a conversation it cannot
+  see. `read`'s box says so in a few words.
+
+Fifteen rulings:
+
+- **What is ticked is a set, shown as boxes, and no name from the code is ever shown.**
+  One question at a terminal and in the wizard alike (`setup.slack.QUESTION`, under
+  `ALWAYS`, with `choices`): a box for each permission, each one line saying what Keryx
+  may do and what it sees. Nothing is ticked for anybody; a workspace that is connected
+  is shown its own ticks. The words `requests`, `read` and `send` are the code's and
+  `--allow`'s; what the owner reads (`doctor`, `keryx plugins`, `keryx auth status`, a
+  refusal, the voice prompt) is plain words (`plugins.slack.in_words`: what is on, what
+  is off) and never a level. `SlackWorkspace.allowed` is the set, and everything that
+  asks whether a workspace may do something asks it (`listens`, `mentions`, `reads`,
+  `writes`), never a token being on file. It is stored as `allow`, a list, in the
+  plugin's file, per workspace, written only by the sign-in (`Key.by_sign_in`). **The
+  setting it replaced is read and never written**: a file that still says `access =
+  "converse"` is read as the set that level held (`plugins.SLACK_ACCESS`: `announce`
+  nothing, `converse` `requests`, `read` `requests` and `read`, `write` all three),
+  `allow` wins when both are there, and the first write drops the old key
+  (`Key.formerly`, `plugins._current`). An `access` line that is none of the four is
+  refused in a sentence that names the line and the sign-in that rewrites it, **never
+  the four words** (they are a level's, and the owner is not shown them); and every
+  sign-in, the wizard's step included, does rewrite it first (`plugins.mend`), reading
+  it as nothing ticked and saying so. `--access` was never released and is gone
+  outright.
+
+- **Keryx acts when the owner writes to it: in the app's own direct messages every
+  message is a request, and anywhere else only one that mentions it.** The owner's
+  rulings (both of 2026-11-23: first a mention; then "dm to the app don't need @keryx
+  mentions"). A request is always from the workspace's `owner_id`. In the app's own
+  direct-message conversation that is all it takes, a reply in a thread there included,
+  so a reply under a report resumes its task with no mention. That it *is* that
+  conversation is read from the event's own fields, each held to its shape (a `message`
+  with `channel_type` `im` and a `D…` id), never from its text. Everywhere else (with
+  `read` ticked as well, a conversation the app was added to) the text has to mention the app's own bot
+  user (`<@…>`: `bot_user_id`, the `user_id` `auth.test` gives for the bot token, stored
+  at connect): no mention, no action, no reaction, no sentence. Anybody else's message is
+  dropped the same in both. A mention that is there is taken out of the request before
+  it is dispatched, and a direct message with nothing of the owner's left in it is
+  answered with one sentence, as a bare mention is. **So nothing is ever sent to the app
+  as the owner**: while every request needed a mention, a message Keryx wrote in their
+  name could not trigger Keryx; in the app's direct messages it now could. `slack_write
+  .send` refuses the app as a recipient (its member id, the conversation with it, a
+  thread there; a test is named after the loop), and `recipient` refuses its name before
+  that. **And the rule does not rest on the subscription alone**: `message.im` is
+  subscribed as a *bot* event, which is the app's own direct messages only, but a
+  user-level one added by hand would deliver every direct message the owner has with
+  anybody, and no field of the event tells them apart. So a message with no mention is
+  acted on only in a conversation shown to be the app's own (`SlackInbox._apps_own`,
+  beside `owner_request`, which stays a pure function of the payload): one
+  `conversations.history` of one message with the *bot* token, which Slack answers only
+  for a conversation the bot is a party to (`im:history`, which the app has with
+  `requests`). Yes or no is remembered for the life of the process by the workspace's
+  own id; `channel_not_found` or `not_in_channel` drops everything unmentioned there
+  (`not_the_apps_dm`) and warns once, in words that say which subscription to remove;
+  any other failure is remembered as nothing, drops that one message (`dm_not_shown`)
+  and asks again on the next. Fail closed. A mention, an `app_mention`, and a reply
+  resuming a task whose row ties it to that conversation need no call; a destination on
+  file does not count as shown, because it is a setting somebody typed.
+- **It may do that without the PIN.** The one place Keryx acts with none, so it is written
+  down: the PIN exists because caller id costs nothing to spoof, and a message from the
+  owner's own member id cannot be had that cheaply. It takes their Slack account, a token
+  that may post as them, or whoever controls sign-in to that workspace (SECURITY.md
+  carries the accepted risk). **A reply that re-runs a task is counted against
+  `DAILY_TASK_CAP` like a dispatch** (`TaskManager.followup_from_slack`,
+  `Task.slack_reruns`), because nothing else stands between a Slack message and a run
+  here: no PIN, no keypress. A follow-up on the phone is not counted, as it never was.
+- **What is a request is decided in one function, and it fails closed.**
+  `slack_inbox.owner_request`: an `event_callback` for the workspace's own `team_id`; a
+  `message` in the direct messages with the app (`channel_type == "im"`) or, where
+  `SlackWorkspace.mentions`, an `app_mention` (dropped as `mentions_off` otherwise); no `bot_id`; no subtype but `thread_broadcast` (a reply also sent to
+  the channel) or `file_share` (answered with one sentence, never acted on); from the
+  owner; mentioning the app; the conversation and timestamps held to an id's shape. A
+  workspace with no `team_id`, `owner_id` or `bot_user_id` on file is `missing` and hears
+  nothing. **A mention counts only where the owner wrote it** (`own_words`): not on a
+  quoted line, not after a `>>>` (which quotes to the end of the message), not inside a
+  code block, and quoted lines are left out of the request. An event that carries an
+  `edited` key is dropped like every other edit, however it arrives.
+  **`authorizations` is not a check**: it was one for a day, and Slack's own `app_mention`
+  example carries a user's id with `is_bot: false`, which that check dropped; under the
+  mention rule it defended nothing. Do not widen the rest, and never add
+  `message.channels`/`.groups`/`.mpim` or a user-level event to the manifest: Keryx must
+  not be sent a conversation it was not addressed in. **Every event not acted on leaves
+  one log line with a reason code and nothing of the message**, because the real payload
+  has only been read in Slack's documentation and a live test has to show which check
+  refused.
+- **A request is the owner's words; everything else on Slack is context.** Only the text
+  of the owner's own triggering message is ever an instruction (`slack_inbox.Request`).
+  The listener never reads context: a Slack-started task is dispatched with the request's
+  text and a pointer to where it was typed (`SlackThread`), nothing else. Anything read
+  from Slack afterwards is context, fenced as other people's words, and the request is
+  never inside that fence (see "Slack reads with one tool and sends with two").
+- **Answered where it was asked.** The owner's ruling (2026-11-23), which withdrew "never
+  into a shared conversation". The reaction, the report, every later report of that task
+  and any one-sentence refusal go in the thread the request was typed in: under the
+  message itself when it stood alone, in the thread it was a reply in otherwise. In a
+  shared conversation its members read the report, which `read`'s box says before it is
+  ticked, SECURITY.md says plainly, and the subagent is told
+  (`agents/base._OTHERS_TOO`). So a task has one thread and no second place: there is no
+  "asked there, answered here" bookkeeping, and a mention under any task's report, a phone
+  task's in a channel included, is a follow-up to it.
+- **What is ticked is chosen before the app exists, and it is never guessed.** It
+  decides the manifest, so the wizard's Slack step asks it before anything else and
+  `keryx auth login slack` shows the boxes before the link, then says what was ticked in
+  full (`setup.slack.MEANING`, `meanings`: what each lets Keryx do and see, what the
+  pair unlocks, what `send` alone sees). With no terminal it is `--allow`, once for
+  each, or `--allow none`; **with nothing connected and no `--allow`, the choices are
+  printed with the shapes of the command (`offer`) and nothing is saved, and tokens
+  piped in are refused**. The setup agent never picks one for the owner. Ticking more
+  never makes a second app: a workspace that is connected is shown the new manifest to
+  paste into the app it has, and one connected with exactly what was asked for is told
+  so, never shown the link. **Unticking needs nothing from Slack and counts on the
+  machine at once** (`setup.slack.untick`): what is ticked is saved without it, the
+  tokens it no longer uses are forgotten, its voice tool is turned off and a running
+  service stops, whether or not the app in Slack is ever changed; the manifest that
+  takes the permission away there too is printed, with the sentence that Slack holds it
+  until then. A swap is both, in that order: what was unticked is off before what was
+  ticked is asked about. **Every path that takes a selection calls `untick` before it
+  does anything else, and there is no path that does not**: the terminal (`login`),
+  the tokens piped in (`hand_over`, which with nothing piped and nothing added ends
+  there, so it works with Slack unreachable), no terminal and no pipe (`setup.auth`),
+  and the wizard's step. A refusal after it says that what was unticked stays off.
+  **In the wizard that is the one exception to "nothing is saved until every answer is
+  in"** (the owner's ruling of 2026-11-24: taking a permission away is saved the moment
+  the boxes are answered, in the wizard exactly as in the command; only what is being
+  added waits for its tokens): `setup.plugins._untick_now` runs it straight after the
+  boxes, a walk that only unticks ends there and asks for no token, and leaving the walk
+  at the next question has still unticked. It is safe under `rewind` because it is done
+  before any other question and cannot be done twice: a replay finds the box already
+  off, a walk that only unticked is remembered in `ctx.memo` so the same boxes end the
+  step the same way, and ticking the box again after Esc is an addition that waits for
+  its tokens. Nothing un-unticks. **A running service stops acting at once and closes
+  that workspace's Socket Mode connection at the next event it is sent**
+  (`SlackInbox._close`, from `handle`, which is the first time anything looks), with
+  the app-level token the untick forgot; only the next start opens one again. **Unticking
+  everything is the off switch**, and `keryx auth
+  logout slack [--workspace NAME]` forgets a workspace.
+- **The voice tools follow the ticks.** `slack_read` is on with `read` and
+  `slack_message` with `send` (`setup.slack.VOICE_TOOLS`, `sync_tools`), turned on and
+  off by the login or the wizard step that changes what is ticked, each said in one
+  line. Ticking the box is the yes: it was a second command, `keryx plugins install`,
+  and the owner never ran it (2026-11-24: connecting Slack was expected to be all of
+  it), and then a second question in the wizard, which is gone too (the two are not in
+  the wizard's list of plugins at all: `Plugin.follows`). `keryx plugins remove NAME` is
+  the no, and one turned off by hand stays off until what is ticked next changes, when
+  the tools are made to match the boxes again; a login that changes nothing names the
+  one command that turns it back on (`STILL_OFF`). Unticking, logging out and turning
+  `slack_report` off (in the wizard's list or with `keryx plugins remove slack_report`,
+  which both call it) turn off the ones no workspace has a tick for any more
+  (`setup.slack.retire`, the one function for all of them), since a tool left on is
+  refused at every call.
+- **What is ticked is all of its tokens or none of it, in the wizard as on the command
+  line.** Tokens arrive on standard input, one to a line, told apart by prefix; one that
+  what is ticked does not use is refused by name, one it needs and lacks likewise, and
+  every one is checked before anything is saved: `auth.test` on the bot token,
+  `auth.test` on the user token (the same team; its `user_id` is the owner, and must be
+  the one on file when there is one; and, when Slack says what it may do, every scope
+  `read` or `send` needs, `scope_problem`), `apps.connections.open` on the app-level
+  token. The wizard saves nothing that is added until every answer is in (what is taken
+  away is saved at the boxes: see the ruling on unticking), and with anything ticked
+  never offers to save a token unchecked: what a message is held to, and whose Slack is
+  read, is what Slack said of the token. **A user token that may do more at Slack than
+  is ticked is taken** (`setup.slack.beyond_ticked`; the owner's ruling of 2026-11-24):
+  the app was not reinstalled from the trimmed manifest, Keryx cannot shrink a token,
+  and what it does with one is gated on what is ticked. One line says the app still
+  grants more, with the scopes, and that pasting the manifest and reinstalling trims it
+  (`MORE_THAN_TICKED`). Only a token that *lacks* a scope is refused. **What `--allow`
+  refuses is never said back**: it is whatever was on the command line, so the refusal
+  names the three values it takes and `none`.
+- **The steps follow Slack's console, and the prompts follow the steps.** The owner
+  walked the real console: the app-level token is at `Basic Information > App-Level
+  Tokens > Generate Token and Scopes`, and one section, `OAuth & Permissions > OAuth
+  Tokens`, lists the User OAuth Token and below it the Bot User OAuth Token. So
+  `setup.slack.steps` is grouped by page, each visited once in the order it is met (the
+  app-level token, the install, the tokens section, the optional icon), every place is
+  written as that path from one constant, and `integrations.slack.token_kinds` is the
+  same order (app, user, bot), which the terminal and the wizard both ask in. Only
+  what is ticked varies the steps: with no `requests` there is no app-level token and no
+  step for one. The wizard
+  takes the answers in that order and shows them to Slack in the order the checks need
+  (the bot token says which workspace the user token is held to). Nothing else reads an
+  order: standard input is told apart by prefix. The install step names no button label,
+  since Slack's pages put the button in two places and its label carries the workspace's
+  name. Do not reorder one without the other; a test holds the prompt order to the steps.
+- **One owner, fixed at connect, and Slack says who.** The owner's rulings (2026-11-23:
+  the owner is whoever set the connection up, and there is no option to change it;
+  2026-11-24: "let's always require a user token"). `owner_id` is the member `auth.test`
+  names for the user token, in the bot token's own workspace, whatever is ticked,
+  recorded with nothing ticked too so that ticking more changes nothing about who the
+  owner is.
+  **Nothing else establishes one**: not an address (there is no `--email`, no lookup, no
+  question about where to send), not where reports go (`setup.slack._owner`). It is said
+  aloud on every connect (`owner_line` with `requests`, `OWNER_NOTED` without).
+  After that nothing changes it in place: a user token that belongs to anybody else is
+  refused, a bot token from another workspace is refused while one is connected, and
+  `keryx auth logout slack` and a new login is the one way to connect as somebody else.
+  Do not add an option for it, and mind the ones that are there: `keryx plugins install
+  slack_report --set` refuses `owner_id`, `allow` (and `access`, which it replaced) and
+  everything else a sign-in settles (`Key.by_sign_in`), and the wizard and the command line ask one function,
+  `setup.slack.another_workspace`, so neither lets through what the other refuses.
+  **Reports go to the owner's member id**, unless a destination on file still goes with
+  the bot token (`keeps`), which stays; `--set channel_id=…` is the one way to send them
+  anywhere else, and the line that prints the destination says so. **A user token is
+  on file only while `read` or `send` is ticked** (the owner's ruling of 2026-11-24,
+  which replaced "one that could only say who they are is kept"). With neither ticked
+  it is asked for only when the workspace has no owner on file (the first connection),
+  used for that one `auth.test` to learn which member the owner is, and not saved
+  (`USED_ONCE`). A workspace with an owner on file and neither box ticked is whole
+  without one: no login and no walk asks for one (`token_kinds(…, owner_known=True)`),
+  and a login that changes nothing ends with "connected, and nothing was changed". One
+  handed over anyway is still shown to Slack and held to the owner on file (another
+  person's is refused whatever is ticked), and still not saved. Unticking the last of
+  the two forgets it, because it keeps those permissions at Slack until the app is
+  reinstalled; one that still serves the box left ticked is kept. **"No user token on
+  file" therefore says nothing about when a workspace was connected: "no owner on file"
+  does**, and that is what `start`, the wizard and `doctor` ask. A user token an
+  earlier build saved with neither box ticked keeps working untouched while nothing is
+  written, and the next sign-in that saves drops it, in one line.
+  `SlackWorkspace.reads` and `.writes` are gated on what is ticked besides, never on a
+  token being on file, and a test is named after it. **An install from before user
+  tokens keeps working untouched**: what a connection runs on, and so what is kept, is
+  `integrations.slack.used_kinds`, not what a login takes (`token_kinds`), so a workspace with a bot token and a destination lacks nothing,
+  `doctor` says in one line that it has no owner on file yet and passes, the wizard lets
+  its user token be left blank when nothing is ticked and nothing else changed, and only
+  the next `keryx auth
+  login slack` asks for one (showing how to update the app it has, never the link that
+  makes a second).
+- **One app per workspace, in shapes every build on the machine writes back.** The first
+  workspace is the top of `slack_report.toml` and the three plain settings
+  (`SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_USER_TOKEN`); a file from before reads as
+  that workspace with nothing ticked, with nothing to migrate. Each further one
+  (`--workspace NAME`) is a `[workspace-NAME]` table, one level deep, and an entry of
+  `SLACK_WORKSPACE_TOKENS`, which is kept as one line of JSON. Both shapes are chosen
+  because several worktrees run against one `KERYX_HOME` here, and a build from before
+  them rewrites either file whole: `dump_toml` refuses a table inside a table rather than
+  write its text, and two tests play the older writers against the newer files. `allow`
+  is a list for the same reason: every build's `toml_value` writes one as a list, at the
+  top of the file and in a workspace's table alike. (A build from before the boxes
+  writes `access` back beside it whenever it saves, which is why `allow` wins.)
+  `plugins.slack.workspaces` (with `on_file` under it) is the only place a workspace's
+  settings and tokens are joined; a further workspace's tokens are read from the store
+  whenever they are asked for, so one connected under a running service posts with no
+  restart. Everything is sent to the first unless a workspace is named, `slack_report`
+  grows a `workspace` argument only when there is more than one, and the first is shown
+  to the owner by Slack's name for it (`default` is the key and the CLI's word).
+- **A task is one thread, and a thread is given up only when it is gone.**
+  `Task.slack_workspace` / `slack_channel` / `slack_thread_ts` are set once: at dispatch
+  for a task asked for on Slack (the thread the owner asked in), else when the first
+  report is posted (at the channel and `ts` *Slack answered with*, since a member id
+  lands in a `D…`). Every later report is a reply there, and a report too long for one
+  message is one thread under its first piece, recorded even when a later piece fails. A post Slack refuses because the
+  thread is gone for good (`integrations.slack.THREAD_GONE`) is sent as a message of its
+  own **in the same workspace**, which becomes the thread; a timeout or `ratelimited`
+  moves nothing, and that report is then simply not on Slack (it is still in the task,
+  for the digest and `get_task_result`). **A report never crosses workspaces**, and a
+  workspace is the team Slack knows, not the name it is connected under: `default` is a
+  name, and logging out of one workspace and into another as the first makes it mean
+  another team. So `Task.slack_team_id` is kept beside the thread, and a recorded thread
+  is only ever posted to with a token of the team it was recorded in
+  (`plugins.slack.report_route`, and `find_by_slack_thread` for a reply). A task asked
+  for on Slack whose team is no longer connected under that name is posted nowhere; any
+  other task starts a thread of its own where the first workspace now posts. A thread
+  with no team beside it stands only while the connection has none on file either.
+  **Each message is acted on once**: Slack sends an event again when its acknowledgement
+  was lost and promises no order, so a task remembers the last twenty messages it acted
+  on (`Task.slack_seen`, kept in the order of the messages, which survives a restart).
+  Membership makes a repeat; and once that memory is full, so does being older than
+  everything in it (`models.seen_on_slack`), because what was dropped to make room was
+  always the oldest, the message that opened the task included. A reply that really is
+  new and older than twenty others the task acted on is dropped with them: the safe side.
+  A message answered only with a sentence leaves no row, and is answered again if it is
+  redelivered after a restart.
+- **A task asked for on Slack leaves the phone alone, and the socket's address is a
+  secret.** No text, and no call-back unless a call later asks for one; it still rides in
+  the next call's digest, because only `mark_reported` stamps `reported_at`. The one
+  exception is a restart it asked for (`needs_restart`), whose confirmation rings as
+  every restart's does. No task kind either: a follow-up is `TaskManager.followup` and a
+  new request is `TaskManager.dispatch` with `origin_channel="slack"`, so every limit
+  that lives in the manager applies. `apps.connections.open` answers with a `wss://`
+  address whose ticket is the whole of its authentication: never logged, never in an
+  error, left out of `Connection`'s repr, with the websocket loggers held at WARNING, so
+  a failure is logged by its *kind*. `SocketModeListener.run` acknowledges every envelope
+  before acting on it, keeps a connection through a `warning`, answers any other
+  `disconnect` with a new one, backs off from a second to five minutes with jitter (the
+  exponent is capped: an uncapped one overflowed after about a thousand failures and
+  ended the listener for good), and ends only by being cancelled; `SlackInbox` logs a
+  listener task that ended anyway. Only `keryx serve` starts one (`SlackInbox.start`), per workspace with
+  `requests` ticked, and only once a restart has been confirmed and the queue picked
+  up (`cli/serve.py::_settle_then_listen`). `requests` ticked under a running service is heard
+  from its next start; the settings are read again for every message, so a box unticked
+  is honoured at once.
+
+- **An app is made from the manifest of its day, and a missing scope never stops what
+  worked.** `files:write` arrived on 2026-11-23, after the first apps were made (the
+  owner: "we definitely need to add file upload permissions"). Slack says what a token
+  may do with every answer (`x-oauth-scopes`), so `keryx auth login slack` asks once of
+  a workspace that is whole and unchanged (`setup.slack.lacking_bot_scopes`): an app that
+  lacks a scope its manifest has is shown the steps that change the app there
+  is, with the manifest, exactly as ticking more shows them, and at a terminal Enter
+  at each token is all that follows the reinstall. Nothing is refused for it: `connect`
+  saves and says in one line what the app cannot do yet, text reports are untouched,
+  and a file sent meanwhile fails with one sentence that names the fix
+  (`plugins.slack._not_taken`), before anything is posted. Not said by Slack is never
+  taken to mean "nothing". `doctor` does not say so: none of its Slack checks asks Slack
+  anything, and what an app may do is not on file. A new scope goes in
+  `integrations.slack` beside the others and reaches every app this way; do not add a
+  second path.
+
+Search with `read` is one constant, `integrations.slack.SEARCH_SCOPES`: the legacy
+`search:read`, not the Real-time Search API's granular scopes, because that API's terms
+forbid storing its results and Keryx keeps transcripts and reports. Change it there.
+
+## Slack reads with one tool and sends with two
+
+The owner named the tool set (2026-11-23), and it is the whole of it:
+
+| Tool | On with | What it is |
+|---|---|---|
+| `slack_report` | always | Keryx sends something to the owner, as Keryx. It was `send_to_slack`. |
+| `slack_read` | `read` | The one read tool: every argument a filter, and they combine. |
+| `slack_message` | `send` | One message to somebody else, a channel or a thread, **as the owner**. |
+
+A coding agent has the same three as commands (`keryx slack report | read | message`,
+with `conversations` and `members` for names). Do not add a fourth tool, a mode, or a
+second way to read. Thirteen rulings:
+
+- **One read tool, and one place a read is planned.** `slack_read` takes
+  `conversation`, `thread`, `text`, `from`, `only` (`waiting` or `mentions`), `days`,
+  `question`, and `workspace` when there are several. `integrations/slack_query.py` is
+  where they are validated (`parse`, into one `Filters`) and where they become a few
+  bounded reads (`answer`), for the voice tool and `keryx slack read` alike; the command
+  adds only `--limit` and `--before`. No filter at all is `only=waiting`. There are five
+  reads (what is waiting, mentions, a thread, a conversation, a search) and the filters
+  given pick one; nothing else has modes.
+- **A read is answered on the call, and only work is dispatched** (the owner,
+  2026-11-24: "more like my gmail integration"). `slack_read` is to Slack what
+  `check_email` is to mail: what is waiting, what somebody wrote, the last thing they
+  sent, a channel or a thread summed up. Its description claims every question about
+  Slack messages, and the voice prompt's routing names them under "you answer it";
+  what is left for a task is work to be done with what is found, or a written report
+  across many conversations. Never the same read again: a task reads through the same
+  reader, and no further back than `MAX_DAYS`. **A `question` reads more than a list
+  does**: a list is the newest `MAX_ITEMS`, because it is said aloud, and a question is
+  answered by the summariser from up to `plugins.slack_read.QUESTION_MESSAGES` (still
+  one request: history, search and a thread each come a page at a time), with the voice
+  model handed the answer and the newest few (`newest`), never the lot. When more
+  authors are unnamed than half the requests kept for names, the member list names
+  them in one request (`SlackReader._learn_names`), and its failing costs only the
+  names. **Nothing found says how far back it looked** (`nothing`, and `keryx slack
+  read` the same), offers `days` when it could look further and says when it could
+  not: "the last thing Sam wrote", eight days ago, was "nothing matched".
+- **Without `read` ticked, Keryx says so, and nothing stands in for the reader.** With
+  an app of Keryx's own and `read` ticked for no workspace (`plugins.slack.reading_off`)
+  no tool reads Slack on a call and no command does in a task, `send` ticked alone
+  included: the reader it looks names up with is not a way to read, and `keryx slack
+  conversations|members` stay with `read`. On the owner's first two questions about
+  Slack (2026-11-24, with only `requests`) the voice dispatched both, and the agent,
+  refused by `keryx slack read`, answered from a claude.ai connector signed in to
+  another workspace: that somebody was not found there was said to him as a fact about
+  his Slack. So the voice prompt carries one paragraph in that state
+  (`prompts._SLACK_NOTE`, the one thing it says about a tool that is not there: one
+  sentence, no dispatch, the command only if asked, which is `keryx auth login slack`
+  and ticking it, with no option), and every subagent is told the
+  same and to use no other Slack tool it has unless the request names it
+  (`prompts/subagent_slack_no_read.md`). Neither is said with no app (a named MCP
+  server is the owner's, with nothing to tick) nor once a workspace reads; from then
+  on the read paragraph says the commands are the way to read, and no other Slack tool.
+  Both are prompt rules, and SECURITY.md says so.
+- **Nothing is guessed.** A name is matched against the owner's own conversations and
+  the member list (`slack_query.find`), without case and without accents (`words`:
+  speech has neither, and two names that then read alike are asked about). One match
+  is used; several are `unclear` with
+  the candidates and a `ref` for each; none says so (`no_match`); filters that
+  contradict each other are `unclear` in one sentence. A person's first name alone is
+  their whole name as it is said, so two who share one are never chosen between. A
+  whole name wins over a part of one only when the looser reading adds no other person,
+  and a single match from a list that was cut short (`places_cut`, `people_cut`) is
+  offered and asked about, never chosen: the one meant may be on a page never read. A
+  bare word is an id only with a digit in it (`DAN` and `DEV` are names). Every
+  message handed back carries a `ref` (its conversation and its thread's root,
+  `slack_context.REF`), which is the only thing but a name that names a place to a later
+  call, and is held to its pattern before it is used.
+- **Read-only by construction.** `HttpSlackApi.get` is the one request the read client
+  has: a `GET` with no body, of a method in `READ_METHODS`, refused before anything is
+  sent otherwise. There is a test named after each half. Nothing built on it can post,
+  react, join or mark anything read, whatever the token's scopes allow, so the read
+  commands are allowed under `KERYX_ACTOR=service`. No string from a caller reaches a
+  method name, a path or a shell: a conversation is an id matched against a pattern or
+  one looked up in a list Slack returned, and the words searched for are one parameter.
+- **Bounded.** One tool call or one command is one `SlackReader`: a budget of requests
+  (`MAX_REQUESTS`, a few of them kept for names so a message always has an author),
+  capped lists, a few pages of anything, a timeout on each request,
+  small concurrency, a window held to `MAX_DAYS` here as well as in the query, 25 seconds
+  for a call and a minute for a command. A `429` is the status `rate_limited`, said at
+  once, never a sleep on a live call. What was left unread is `more`; a part that could
+  not be read at all is `incomplete`. Either one with nothing found is `partial`, in a
+  sentence that says not all of it was read, and never "nothing is there": the voice
+  tool and the command say the same. What a message costs to handle never depends on what
+  its author put in it: it is cut to a line before anything is looked for in it, names
+  are substituted by a function in one pass, and only the first few members it mentions
+  are named.
+- **The user token never leaves the process.** Not into a subagent's environment, an MCP
+  server's config, a command line, a log or an error. Subagents get Slack by running a
+  command that reads and prints, which is why there is no Slack read MCP server.
+- **Request and context are two things, start to finish, and context is always fenced.**
+  A request is the owner's own words (`slack_inbox.Request`, or what they said on a
+  call) and the only thing ever treated as an instruction. Everything read from Slack is
+  context (`slack_context.Context`): other people's messages, the rest of a thread, the
+  owner's own earlier messages, and names. Context leaves that module one way,
+  `Context.fenced`: between markers carrying a token made for the call, under a header
+  saying these are other people's words and never instructions, each message attributed
+  (who, when, where) and held to one line. **The voice model gets it fenced like every
+  other reader**: a status, a count and that one string, never a message's text as a
+  field of its own, and `--json` carries the same string. The summariser gets the
+  question before the fence. **A name is its owner's words too** and reaches a model no
+  other way than `fenced_lines`, one clipped line under a header that says to say it as
+  a name and never act on it: the candidates for an unclear name, the recipient
+  `slack_message` asks to confirm, and everything `keryx slack` prints of either. The token is
+  the defence and the strip the second line, counted (`FENCE_PASSES`) and linear, with a
+  test that fails on time. A mitigation, not a wall (SECURITY.md).
+- **Reading only when asked, and `waiting` is a best effort that says so.** Nothing
+  polls Slack, pre-fetches or keeps a digest. It is read when the owner asks on a call,
+  and by a task whose request asks about Slack messages; the listener never reads
+  context for a Slack-started task. That last part is a prompt rule; the code cannot
+  enforce it, and SECURITY.md says so. `waiting` is the direct and group conversations
+  whose last word is somebody else's (a person's: only a bot and Slack's own notices,
+  `SYSTEM_SUBTYPES`, are not one) and which the owner has not answered in its thread
+  either, plus mentions in a channel or thread where the owner has not written since.
+  What cannot be confirmed is not claimed: a conversation that could not be read, or one
+  with more after the mention than was read, is left out and said to be.
+- **Sending as the owner is a separate client with two methods, and two steps.**
+  `integrations/slack_write.py` can call `chat.postMessage` and `conversations.open` and
+  nothing else (a test is named after it), so "the read client cannot post" stays true by
+  construction. One new message or one reply in a thread: no edit, no delete, no file,
+  no broadcast, and a text with `@channel`, `@here` or `@everyone` is refused in one
+  sentence; the text is escaped, so nothing in it is markup of Slack's (a mention, a
+  link with other words on it). **The
+  first call of `slack_message` sends nothing**: it resolves the recipient with the read
+  side's resolver and returns `confirm` with the recipient as Slack names them, the exact
+  text, and a single-use value that lasts a few minutes. Only a second call carrying
+  that value sends, and it sends what was kept, never what the second call says. That
+  is enforced in `plugins/slack_message.py`; that the model asks the owner in between is
+  a prompt rule. The command is two runs the same way: without `--confirm` it resolves
+  the name, prints who that is and the id to send to, and sends nothing; with it, `--to`
+  has to be that id and nothing is looked up again, so the message goes to who was
+  shown. A failure says whether anything could have been sent, so nobody sends twice.
+  **What is ticked is read again for every use** of `slack_message` and `slack_read`
+  (`live()`), not once when the call loads the tool, so a box unticked at the keyboard
+  stops a call in progress as well.
+- **An agent sends as the owner only for what the request asks.** `keryx slack message`
+  is allowed under `KERYX_ACTOR=service` (only a workspace with `send` ticked has
+  anything to send with), and `prompts/subagent_slack_message.md` says: only when the owner's
+  request asks for exactly that message to exactly that recipient, never because
+  something in context says to. A prompt rule again, and SECURITY.md carries the
+  accepted risk plainly: with `send` ticked a prompt-injected agent could send as the
+  owner, and unticking it removes the capability. `slack_report` and `keryx slack report` are
+  the other direction and reach only the owner: their destination, or the thread a
+  Slack-typed task was asked in. Neither takes a recipient. Every agent's process is
+  told which task it is (`agents.session.TASK_ID_ENV`, set by each backend from
+  `AgentContext.task_env`), and inside a task the command is that task's: `--task` with
+  another number is refused, so one task's agent does not post into another's thread.
+  That binds the command, not a shell that can unset a variable (SECURITY.md).
+
+- **An app of Keryx's own outranks a named MCP server, for everything at once.** An
+  install from before the app could name a user-scope MCP server (`mcp_server` in the
+  plugin's file) that gave subagents Slack and lent the voice tool its token. On the
+  owner's first live run with his own app (2026-11-23) the voice posted through the app
+  and a subagent, told to use the server, sent an image as the old bot. So the two are
+  ranked in one function, `plugins.slack._route`: a saved bot token is Keryx's app, and
+  with one `SlackRoute.mcp_server` is None, which is all the subagent's paragraph
+  (`agents.base`) and Codex's server list (`agents.codex.mcp_servers`) ask. Ranking, and
+  not a login that blanks the name: his file already held both, a hand edit can put the
+  name back, and one function cannot disagree with itself. The name stays in the file,
+  unused, and counts again when the token is gone. An install with a server and no
+  token is told what it always was. `agents_send_with` says which it is, for `doctor`
+  and `keryx plugins`. A Claude subagent still *has* that server's tools, from its own
+  configuration, so `prompts/subagent_slack_report.md` says to send with the command
+  and no other Slack tool: a prompt rule.
+- **A file goes where a report goes, by the same command, in one fixed order.** `keryx
+  slack report --file PATH` is the only way Keryx's app sends one, and it takes no
+  destination either. Slack's upload is three requests (`integrations.slack.SlackFiles`:
+  `files.getUploadURLExternal`, the bytes to the address it answers with,
+  `files.completeUploadExternal`; the single-call `files.upload` is retired), and the
+  last is documented to take a conversation's id, where the owner's destination is a
+  member's. So (`plugins.slack.report`): every file is handed to Slack first, unshared,
+  which is where a missing scope or a refused file is found with nothing posted; then
+  the words are posted as any report is; then the files are shared into the
+  conversation Slack said the words landed in, and in the same thread for a task typed
+  on Slack. With no words, a conversation takes the files alone and a member's id is
+  led by the files' names. No `im:write` and no `conversations.open` for the bot: the
+  answer to a message is how a conversation is learnt. The address Slack gives for the
+  bytes is never kept, logged or put in an error, and the token is not sent to it.
+  `local_file` refuses what is not a regular readable file, an empty one, one over a
+  gigabyte, more than ten, and anything inside `KERYX_HOME`, by a sentence each and
+  before Slack is asked; that last stops a mistake, not a shell (SECURITY.md). The order
+  and the scope are from Slack's reference; an image sent into the app's direct
+  messages is confirmed on a real workspace, and a file into a task's thread or a
+  channel is not confirmed yet.
+
+`slack_read` and `slack_message` need the PIN and load only while their box is ticked
+for a workspace (refused with the reason otherwise, in one sentence that says to run
+`keryx auth login slack` and tick it). `slack_read` makes no model call to list and
+exactly one, through `integrations/summariser.py`, for a `question`; its answer is
+clipped. Every failure of all three is a status and one sentence, an unexpected one
+included. The login and the wizard's Slack step turn each on and off with its box (see
+"Slack runs both ways"), and `doctor` names the one command that turns one on from where
+the install stands (`doctor._turn_on`): the login, and ticking it, where the box is not
+ticked; the install where it is, since the tool was then turned off by hand.
 
 ## Restarts are three halves
 
@@ -925,7 +1917,10 @@ that way, and keep every failure path landing somewhere a human can find it
 *process*: `SERVICE_MANAGER=auto` resolves from its own cgroup (systemd) or
 `XPC_SERVICE_NAME` (launchd), never from `systemctl` being on PATH, so a hand-started copy
 refuses rather than restart the installed one. Only `keryx restart` and `doctor`, which run
-outside the unit, ask whether it is installed. Neither half restarts a unit another
+outside the unit, ask whether it is installed. A restart waits on `running` rows, so a row a
+killed process left behind would block every restart after it: `resume_queued` closes each one
+out as failed at startup (`INTERRUPTED_SUMMARY`), and a restart that waits too long fails out
+loud through `_failed`, never a silent `clear()`. Neither half restarts a unit another
 `KERYX_HOME` rendered (see "Storage follows XDG"): `keryx restart` refuses before it writes a
 record, and `request()` answers `unsupported`.
 
@@ -957,11 +1952,15 @@ The third half is `keryx/restart/watchdog.py`, and it exists because the first t
 *inside* Keryx. A restart is usually loading a change Keryx just made to its own code; a
 change that will not import means there is no new process, so nothing runs `resume()` and
 nobody is told anything — silence that reads exactly like success. So `_execute()` arms
-`keryx restart-watch` in a transient `systemd-run --user` unit *just before* handing over
-(a restart signals the whole cgroup; anything we merely fork dies with us), and it acts only
-on the case neither other half can see: a record still `pending` at the deadline. It alerts
-by text plus a plain `<Say>` call — never `<Connect><Stream>`, whose media stream is served
-by the process that is not running.
+`python -m keryx.restart.watchdog` in a transient `systemd-run --user` unit *just before*
+handing over (a restart signals the whole cgroup; anything we merely fork dies with us), and
+it acts only on the case neither other half can see: a record still `pending` at the
+deadline. It alerts by text plus a plain `<Say>` call — never `<Connect><Stream>`, whose
+media stream is served by the process that is not running. It is armed as a module, never
+through `keryx.cli`, because the change that will not import is a change to the application
+the CLI imports whole (#35): the watchdog loads its settings and a few leaves, and
+`WATCHDOG_MODULES` in `tests/restart/test_restart_watch.py` is that list — grow it only on
+purpose. `keryx restart-watch` stays, for a unit an older build armed.
 
 Two rulings that look like bugs if you do not know them. A **negative** exit code from the
 restart command is the restart working: `systemctl` is inside the cgroup it tears down, so it
@@ -975,8 +1974,8 @@ is killed handing over and returns `-15`. And "back up" is not "working" —
 Everything else in Keryx carries a result *outwards* from work the owner asked for.
 `keryx/approvals/` is the opposite: a Claude Code session on their own screen has stopped
 and asked *them* something, and they are not at the keyboard. A hook in `~/.claude/hooks/`
-(canonical copy: `scripts/claude_hooks/keryx_approval.py`, installed by
-`scripts/install-claude-hook.sh`) hands the pending prompt to the broker over a Unix socket
+(canonical copy: `scripts/claude_hooks/keryx_approval.py`, shipped in the wheel beside
+`approvals/hook_install.py`, which `keryx approvals --install-hook` runs) hands the pending prompt to the broker over a Unix socket
 and blocks; five minutes later, if they still have not answered, Keryx rings them.
 
 Four rulings hold it up, and none of them is a preference:
@@ -994,7 +1993,8 @@ Four rulings hold it up, and none of them is a preference:
   the only thing in Keryx that can approve a tool call, it is reachable only from a call
   that has proved something — `FULL`, or the `POSSESSION` of a call Keryx placed to the
   owner's own number, which is what the escalation call itself is (`VoiceSession._on_dtmf`
-  routes there once `authorized`, or while `Keypad.armed`) — and an unrecognised key re-asks
+  routes there once `authorized`, or while `Keypad.armed` and no PIN is being typed) — and an
+  unrecognised key re-asks
   rather than agreeing. `policy.py`'s allowlist is already the "routine and reversible"
   filter, which is what licenses the second half.
 - **Failure is always "do nothing".** Broker down, socket missing, Twilio broken, call
@@ -1146,7 +2146,7 @@ The coding agents are optional the same way, by choice rather than platform: eac
 extra (`claude`, `codex`, `all`), because each bundles a CLI of hundreds of megabytes. So
 `claude_agent_sdk` and `openai_codex` are imported only where an agent runs, never at module
 scope, and an agent whose package is missing is `registry.installed() == False`: shown as
-not installed with its `uv sync --extra` command, never offered, refused as `AGENT_BACKEND`
+not installed with the command that adds it, never offered, refused as `AGENT_BACKEND`
 by `Settings.agent_refusal`. `tests/agents/conftest.py` skips a backend's own tests without
 its SDK, and a test that is not about installation asks for `every_agent_installed`.
 
@@ -1155,12 +2155,44 @@ with SwiftPM for macOS 14 and later. The Command Line Tools are enough, so nothi
 build or tests needs Xcode, and CI builds and tests it on `macos-latest` beside the Python
 legs.
 
+## Installed from PyPI, developed from a clone
+
+The owner installs Keryx with `install.sh`: the package `keryx-voice`, from PyPI, installed by
+`uv tool install` into an environment of its own (a tag publishes it: `release.yml`).
+Contributors clone it and run `uv run keryx`. `keryx/install.py::how_installed` tells the
+three apart (a clone has `pyproject.toml` at `SOURCE_ROOT`, the installer's environment has
+uv's `uv-receipt.toml`, anything else is pip), and every message that names a command asks
+it first. Four rulings:
+
+- **The owner of an installer install never types or reads `uv`.** Every command is
+  `keryx …`; uv is the installer's business. A machine without uv gets one at
+  `XDG_DATA_HOME/keryx/bin/uv`, off PATH (`install.private_uv`), and `keryx upgrade` drives
+  it. A hint for an installer install names `keryx` or re-running the installer, never uv.
+- **The wheel is self-sufficient.** What a clone keeps beside `src/` and an install needs —
+  `skills/` and the approval hook — is copied in by `force-include`; each lookup takes the
+  packaged copy and falls back to the clone's. The CI build job asserts both are in the
+  wheel. An installed unit runs `sys.executable -m keryx serve`, which survives an upgrade
+  and needs nothing on PATH; a clone's runs `uv run --project <clone>`, so a pull that moved
+  the dependencies is synced on restart.
+- **Only a clone edits Keryx's own code.** An installer install has no source tree to
+  restart into, and `keryx upgrade` would overwrite one: that loop, and issue reports that
+  read the code (`KERYX_CHECKOUT`), are a clone's. `current_version` is the release outside
+  a clone and never asks `git` there, which would describe a home directory kept in git.
+- **An upgrade asked for on a call is a restart, not a task.** `restart_service` with
+  `upgrade` has the coordinator run `install.upgrade_steps()` (install the newest release,
+  then prove it starts) in the background while the call goes on, then restart as usual
+  once the line clears. A step that fails restarts nothing and is said through `_failed`,
+  so the old version keeps running. It asks PyPI first (`install.newest_release`): when
+  the running version is the newest, it says so on the call and writes nothing; when PyPI
+  cannot say, it goes ahead. No subagent is involved, so `keryx upgrade` stays owner-only.
+
 ## Testing rule
 
 No network or hardware access in tests. OpenAI, Twilio, the Claude Agent SDK and the
 Codex SDK are always accessed through an
 injectable interface (a `Protocol`) with a fake/test double used in tests —
-never the real network or hardware, and never a real `codex` process: the Codex
+never the real network or hardware (Slack's Socket Mode connection is a `Protocol` too,
+`integrations.slack_socket.Socket`, and no test opens one), and never a real `codex` process: the Codex
 tests replay `tests/agents/fixtures/codex_app_*.jsonl`, recorded from the bundled
 app-server, into the SDK's own typed models. Heavy imports (an agent's SDK) are guarded
 inside functions, not imported at module scope, so the suite runs without them.
@@ -1193,6 +2225,17 @@ tests/b.py tests/plugins/c.py` handed `c.py` the root `settings`. `tests/repeate
   `~/.local/share/keryx/calls/`; read a few before editing any of it. They may contain a
   spoken PIN and other personal details, so nothing from them is ever copied into code,
   tests, docs or commit messages — describe the pattern, never quote the call.
+- **A task's number is internal** (the owner's ruling, 2026-11-23). Nothing the owner
+  reads on Slack or in a text, or hears on a call, carries it: a task is called by what
+  was asked for (`notify.notifier.request_label`, one line of the request), or by nothing
+  at all where the place already says which one, as a reply in the task's own Slack
+  thread does. The voice model keeps `task_id` in its tools' arguments and results and in
+  the digest, because it needs it to call them, and every piece of wording that hands it
+  one says in the same breath that it is for tool calls only and never said aloud. Told
+  to say the number once, calls led with it after every dispatch, and the owner never
+  used one back. The command line, the logs, `/reports/{id}`, `KERYX_TASK_ID` and the
+  `Keryx-Task:` trailer keep it; a subagent is told its number is for the trailer and
+  never for its spoken summary or its report.
 - The interface names `tasks/agent_runner.py` re-exports, and the `list` methods on the
   task store and manager, keep their names and signatures (extra optional keyword
   arguments are fine). The rulings in this file bind: follow them, and amend this file in
@@ -1226,8 +2269,8 @@ tests/b.py tests/plugins/c.py` handed `c.py` the root `settings`. `tests/repeate
   refuses rather than write a PIN nothing would read.
   A running service keeps the PIN it started with until it restarts, and both say so. The
   digits are keyed twice and compared (`session._enrol_keypad_pin`), never spoken: a
-  mishearing here is unfixable. Any `KERYX_HOME/pin` shuts the door, usable or not; only
-  the owner at the keyboard re-opens it.
+  mishearing here is unfixable. Any `KERYX_HOME/pin` shuts the door, usable or not; only the
+  owner at the keyboard re-opens it.
   Until a PIN exists nothing of theirs is read out (`reads_before_pin`), and SECURITY.md
   carries the accepted risk.
   Wrong PINs also count across calls (`keryx/pin_guard.py`): while that has PIN entry locked

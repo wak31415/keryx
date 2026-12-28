@@ -9,9 +9,9 @@ from keryx import plugins
 from keryx.cli.apps import plugins_app
 from keryx.cli.common import _configure_readonly, _owner_only, _plain
 from keryx.config import Settings
-from keryx.config.store import ConfigStore
 from keryx.integrations import accounts
 from keryx.plugins import ssh_hosts
+from keryx.setup import slack as slack_setup
 
 PLUGINS_JSON_HELP = (
     "Print one JSON document; each plugin also says whether it is `ready` — would work on a "
@@ -46,22 +46,45 @@ def plugins_list(
         connected = accounts.connected(settings, needed)
         typer.echo(json.dumps({
             "directory": str(settings.custom_tools_dir),
-            "plugins": [status.as_dict() | plugins.describe(status, connected)
+            "plugins": [status.as_dict() | plugins.describe(settings, status, connected)
                         for status in found],
         }, indent=2))
         return
     typer.echo(f"# {settings.custom_tools_dir}")
+    width = max(len(name) for name in plugins.PLUGINS) + 1
     for status in found:
         spec = plugins.PLUGINS[status.name]
         state = "on" if status.on else ("refused" if status.installed else "off")
-        typer.echo(f"{status.name:<16} {state:<8} {spec.summary}")
+        typer.echo(f"{status.name:<{width}} {state:<8} {spec.summary}")
         if status.refused:
-            typer.echo(f"{'':<16} {status.refused}")
+            typer.echo(f"{'':<{width}} {status.refused}")
         if status.installed or status.config_file.exists():
             shown = {key: (status.values or {}).get(key) for key in spec.important}
             settings_line = ", ".join(f"{key}={_plain(value)}" for key, value in shown.items())
-            typer.echo(f"{'':<16} {status.config_file}" + (f"  ({settings_line})"
-                                                            if settings_line else ""))
+            typer.echo(f"{'':<{width}} {status.config_file}" + (f"  ({settings_line})"
+                                                                 if settings_line else ""))
+        if status.name == "slack_report" and status.on:
+            # What is on and off in each workspace, in plain words.
+            for line in _slack_said(settings, status.values or {}):
+                typer.echo(f"{'':<{width}} {line}")
+        if status.name == "slack_report" and (status.values or {}).get("mcp_server"):
+            from keryx.plugins.slack import agents_send_with
+
+            # The file names a server, and the name alone does not say whether it is used.
+            typer.echo(f"{'':<{width}} {agents_send_with(settings, status.values)}")
+
+
+def _slack_said(settings: Settings, values: dict) -> list[str]:
+    """One line for each Slack workspace of Keryx's own: what is on and off there. None
+    for an install that only borrows an MCP server's token, which has nothing to tick."""
+    from keryx.plugins.slack import in_words, on_file
+
+    try:
+        names = ["default", *(name for name in values.get("workspaces", {}) if name != "default")]
+        found = [on_file(settings, name, values) for name in names]
+    except Exception:  # a table somebody edited by hand: `doctor` says why
+        return []
+    return [f"{each.label}: {in_words(each.allowed)}" for each in found if each.token("bot")]
 
 
 @plugins_app.command("hosts")
@@ -98,17 +121,12 @@ def plugins_install(
     ] = None,
     clusters: Annotated[
         list[str] | None,
-        typer.Option("--cluster", help="cluster_stats: ALIAS=PARTITION, the whole [clusters] "
+        typer.Option("--cluster", help="cluster_stats: ALIAS=PARTITION, the whole \\[clusters] "
                      "table; repeat for more."),
     ] = None,
     guard: Annotated[
         str | None, typer.Option("--guard", help="cluster_stats: a guard script of your own.")
     ] = None,
-    from_settings: Annotated[
-        bool,
-        typer.Option("--from-settings", help="Move the settings it replaced into its file; "
-                     "with no NAME, every plugin that was offered before."),
-    ] = False,
     template: Annotated[
         bool,
         typer.Option("--template", help="Write its settings file and a draft to edit, and "
@@ -118,7 +136,7 @@ def plugins_install(
         bool, typer.Option("--json", help="Print {name, on, message} and nothing else.")
     ] = False,
 ) -> None:
-    """Turn a plugin on, from its settings file, the values given here, or the old settings.
+    """Turn a plugin on, from its settings file or the values given here.
 
     With no values, a settings file already edited by hand (and a `--template` draft) is
     what is turned on. A secret is never taken here: `keryx config set KEY --stdin`, or
@@ -126,26 +144,19 @@ def plugins_install(
     """
     _owner_only("install a plugin")
     settings = _configure_readonly()
-    if as_json and from_settings:
-        typer.echo("--json is for one plugin, and --from-settings may move several", err=True)
-        raise typer.Exit(2)
     try:
-        if from_settings:
-            names = None if name is None else [plugins.plugin(name).name]
-            moved = plugins.move_from_settings(settings, ConfigStore(), names)
-            if not moved:
-                typer.echo("nothing to move: no plugin was set up in the old settings")
-            for one in moved:
-                typer.echo(f"{one.name}: settings in {one.config_file}")
-                if one.problem:
-                    typer.echo(f"  {one.problem}")
-            _echo_plugin_states(settings, [one.name for one in moved])
-            return
         if name is None:
             typer.echo("which plugin? (`keryx plugins`)", err=True)
             raise typer.Exit(2)
         spec = plugins.plugin(name)
+        # A name the plugin had before a rename is taken, and is the new one from here on.
+        name = spec.name
         values = _plugin_values(name, assignments, clusters, guard)
+        # The owner asked for this plugin by hand: files still under a name it had before
+        # are renamed in place now, and at no other time.
+        if plugins.adopt(settings, name) and not as_json:
+            typer.echo(f"{spec.formerly} is now called {name}: its files were renamed, "
+                       "and its settings kept")
         if template:
             path = plugins.write_template(settings, name, values)
             if as_json:
@@ -161,7 +172,7 @@ def plugins_install(
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from None
     if not as_json:
-        _echo_plugin_states(settings, [name])
+        _echo_plugin_state(settings, name)
         return
     status = _plugin_status(settings, name)
     if not status.on:
@@ -196,18 +207,13 @@ def _echo_plugin_json(name: str, on: bool, message: str) -> None:
     typer.echo(json.dumps({"name": name, "on": on, "message": message}, indent=2))
 
 
-def _echo_plugin_states(settings: Settings, names: list[str]) -> None:
-    """Whether each of `names` loads now, the way the next call will load it; exit 1 if not."""
-    refused = False
-    for status in plugins.status(settings):
-        if status.name not in names:
-            continue
-        if status.on:
-            typer.echo(f"{status.name} is on, from the next call")
-        elif status.installed:
-            refused = True
-            typer.echo(f"{status.name} is installed but refused: {status.refused}")
-    if refused:
+def _echo_plugin_state(settings: Settings, name: str) -> None:
+    """Whether `name` loads now, the way the next call will load it; exit 1 if not."""
+    status = _plugin_status(settings, name)
+    if status.on:
+        typer.echo(f"{name} is on, from the next call")
+    elif status.installed:
+        typer.echo(f"{name} is installed but refused: {status.refused}")
         raise typer.Exit(1)
 
 
@@ -238,6 +244,10 @@ def plugins_remove(
                    f"{plugins.off_path(settings, name)}")
     else:
         typer.echo(f"{name} was not on")
+    if spec.name == slack_setup.PLUGIN:
+        # The two that act as the owner go with it, as they do when the wizard turns it
+        # off: left on, each would be refused at every call.
+        slack_setup.retire(settings, (lambda line: None) if as_json else typer.echo)
 
 
 @plugins_app.command("set")
@@ -248,7 +258,7 @@ def plugins_set(
     ] = None,
     clusters: Annotated[
         list[str] | None,
-        typer.Option("--cluster", help="cluster_stats: ALIAS=PARTITION, the whole [clusters] "
+        typer.Option("--cluster", help="cluster_stats: ALIAS=PARTITION, the whole \\[clusters] "
                      "table; repeat for more."),
     ] = None,
     as_json: Annotated[
@@ -261,6 +271,7 @@ def plugins_set(
     settings = _configure_readonly()
     try:
         spec = plugins.plugin(name)
+        name = spec.name
         if not (assignments or clusters):
             typer.echo(f"give KEY=VALUE for one of {name}'s settings", err=True)
             raise typer.Exit(2)
@@ -274,5 +285,5 @@ def plugins_set(
             "" if status.on else f"; it does not load: {status.refused}"))
         return
     why = None if status.on else plugins.describe(
-        status, accounts.connected(settings, spec.needs))["why"]
+        settings, status, accounts.connected(settings, spec.needs))["why"]
     _echo_plugin_json(name, status.on, "Settings saved." + (f" {why}" if why else ""))

@@ -73,8 +73,6 @@ NO_VOICE_LLM_HINT = "`keryx voice llm here MODEL` or `keryx voice llm remote URL
 NO_WORDS = "Set up a local model first: the voice server uses it."
 #: …and what a terminal runs for it.
 NO_WORDS_HINT = "`keryx models use NAME` sets one up"
-#: What an installer missing from this copy of Keryx is, said to a person.
-NO_CHECKOUT = "Keryx's service installer is not in this copy of Keryx."
 #: What `here` says, refusing, while the server its words come from does not answer.
 NO_WORDS_SERVER = "The local model server isn't running: start it first."
 #: …and, while the voice LLM is not the agent's, for the one it names: none named, a
@@ -87,11 +85,13 @@ LIVE_CALL = ("A call is going on, and setting up the voice here restarts its ser
              "would cut it off: try again once the line is clear.")
 #: Said of a unit removed rather than left restarting a server that did not come up.
 REMOVED = "its service was removed, so it does not restart in a loop"
-#: Keryx's own installers, the only commands `run_detached` gives a deadline: a few
-#: `keryx config get`s and the service manager's answers, with room for `uv` to sync the
-#: environment first. A download (uv, brew, ollama) takes as long as it takes.
-INSTALLERS = frozenset(Path(script).name for script in service.INSTALLERS.values())
+#: Keryx's own unit installer, `keryx.setup.service` run as a module: the only command
+#: `run_detached` gives a deadline, for the service manager's answers. A download (uv, brew,
+#: ollama) takes as long as it takes.
+INSTALLER = [sys.executable, "-m", "keryx.setup.service"]
 INSTALL_TIMEOUT_S = 120.0
+#: What the installer is called where its failure is told.
+THE_INSTALLER = "Keryx's installer"
 #: The exit code said for an installer stopped at its deadline, as `timeout(1)` says it.
 TIMED_OUT = 124
 #: How long a killed installer is given to be reaped.
@@ -406,7 +406,6 @@ def here(
     *,
     choose_voice: Callable[[], str],
     save: Callable[[dict[str, Any]], bool],
-    root: Path,
     no_words: str = NO_WORDS,
     platform: str | None = None,
     also_save: Mapping[str, Any] | None = None,
@@ -414,24 +413,23 @@ def here(
     """Make speech-to-speech on this machine the voice; the exit code.
 
     `choose_voice` is asked once speech-to-speech is installed, before its speech models
-    download (a Kokoro voice is one of their files); `save` stores values as
-    whoever is running this and says why when it cannot (False). `root` is the checkout
-    whose `scripts/` installs the unit. 2 for what refuses it before anything is tried —
-    no voice LLM for the words, or none answering, no installer for the unit — 1 for
-    anything that stopped it, 0 once the server answered and was saved as the voice. A
-    half-done install is left for the next run to finish; a unit whose server did not come
-    up, or whose start was cancelled, is not, and a download that stopped installs none.
-    `also_save` is saved with the voice, once it answers (the first set-up's `VOICE_LLM`).
-    While the voice is here, its server is restarted by this: refused (1) while a call is
-    live on it, before anything is touched, as `keryx restart` refuses.
+    download (a Kokoro voice is one of their files); `save` stores values as whoever is running
+    this and says why when it cannot (False). 2 for what refuses it before anything is tried —
+    no voice LLM for the words, or none answering, no service manager for the unit — 1 for
+    anything that stopped it, 0 once the server answered and was saved as the voice. A half-done
+    install is left for the next run to finish; a unit whose server did not come up, or whose
+    start was cancelled, is not, and a download that stopped installs none. `also_save` is saved
+    with the voice, once it answers (the first set-up's `VOICE_LLM`). While the voice is here,
+    its server is restarted by this: refused (1) while a call is live on it, before anything is
+    touched, as `keryx restart` refuses.
     """
     if busy_with_calls(settings, probes.live_calls, report, LIVE_CALL):
         return FAILED
     if not _have_words(settings, probes, report, no_words=no_words):
         return REFUSED
-    script, problem = installer("--voice", root=root, platform=platform)
+    script, problem = installer("--voice", platform=platform)
     if script is None:
-        no_installer(report, problem)
+        report.error(problem)
         return REFUSED
     if not have_speech_to_speech(settings, probes, report):
         return FAILED
@@ -474,14 +472,14 @@ def here(
         if previous is not None:
             with suppress(Exception), cancel_held_off():
                 if save(before):
-                    reinstall_unit("--voice", probes.run_script, root=root, platform=platform)
+                    reinstall_unit("--voice", probes.run_script, platform=platform)
 
     # One guard from the unit to the server answering: no moment between the two — the
     # start step being told included — where a Cancel would leave the unit behind.
     try:
-        with removed_if_stopped("--voice", probes.run_script, root=root, platform=platform):
+        with removed_if_stopped("--voice", probes.run_script, platform=platform):
             if not install_unit_step("--voice", "Installing the voice server's service",
-                                     probes.run_script, report, root=root, platform=platform):
+                                     probes.run_script, report, platform=platform):
                 put_back_unchecked()
                 return FAILED
             with report.step("start", "Starting the voice server and waiting for it to "
@@ -494,14 +492,14 @@ def here(
     if problem is not None:
         if previous is not None and save(before):
             back = restart_server(previous, probes.run_script, probes.wait_for_server, report,
-                                  root=root, platform=platform, step="start",
+                                  platform=platform, step="start",
                                   message="Starting the voice it had again")
             if back is None:
                 report.error("The voice server did not come up on the new voice, so the voice "
                              "it had answers again.", detail=problem, log=log_path(settings))
                 return FAILED
             problem = f"{problem}; {back}"
-        removed = remove_unit("--voice", probes.run_script, root=root, platform=platform)
+        removed = remove_unit("--voice", probes.run_script, platform=platform)
         said = did_not_come_up("The voice server", removed)
         if previous is not None:
             said += " The voice it had did not come back either."
@@ -551,35 +549,35 @@ def log_path(settings: Settings) -> Path:
 def restart_server(
     settings: Settings, run_script: Callable[[Sequence[str]], int],
     wait_for_server: Callable[[Endpoint, str, float], str | None], report: Steps, *,
-    root: Path, platform: str | None = None, message: str, step: str = "voice",
+    platform: str | None = None, message: str, step: str = "voice",
 ) -> str | None:
     """The voice server here restarted (`step`, told as `message`): its unit installed
     again, which stops it and starts it reading the settings anew, and waited for until it
     opens a Realtime session; None once it has, else what stopped it. Its unit is left as it
     is either way: a caller putting its old settings back restarts it again, and removes it
     only when that does not answer either."""
-    script, problem = installer("--voice", root=root, platform=platform)
+    script, problem = installer("--voice", platform=platform)
     if script is None:
-        return problem or NO_CHECKOUT
+        return problem
     with report.step(step, message):
-        code = run_script([str(script), "--voice"])
+        code = run_script(script)
         if code != 0:
-            return exited(f"{script.name} --voice", code)
+            return exited(THE_INSTALLER, code)
         return wait_for_server(Endpoint.parse(settings.voice_here_url), "realtime",
                                VOICE_READY_START_S)
 
 
 def reinstall_unit(
-    flag: str, run_script: Callable[[Sequence[str]], int], *, root: Path,
+    flag: str, run_script: Callable[[Sequence[str]], int], *,
     platform: str | None = None,
 ) -> None:
     """The `flag` unit installed again on settings put back as they were, with Cancel held
     off while it runs: what a Cancel leaves a server that answered on them before."""
-    script, _problem = installer(flag, root=root, platform=platform)
+    script, _problem = installer(flag, platform=platform)
     if script is None:
         return
     with cancel_held_off():
-        run_script([str(script), flag])
+        run_script(script)
 
 
 def _have_words(settings: Settings, probes: Probes, report: Report, *, no_words: str) -> bool:
@@ -678,27 +676,19 @@ def fetch_models(
     return True
 
 
-def installer(
-    flag: str, *, root: Path, platform: str | None = None
-) -> tuple[Path | None, str | None]:
-    """`scripts/install-launchd.sh` (a Mac) or `install-systemd.sh` (Linux) in the checkout
-    at `root`, which installs the `flag` unit; or None, and why there is none here."""
+def installer(flag: str, *, platform: str | None = None) -> tuple[list[str] | None, str | None]:
+    """The command that installs the `flag` unit (`INSTALLER`), which `--uninstall` makes
+    remove it; or None, and why there is none here."""
     platform = platform or PLATFORM
-    manager = service.platform_manager(platform)
-    if manager is None:
+    if service.platform_manager(platform) is None:
         return None, (f"Keryx runs its servers under launchd or systemd, and {platform} has "
                       "neither")
-    name = Path(service.INSTALLERS[manager]).name
-    script = root / "scripts" / name
-    if not script.is_file():
-        with_flag = f" with {flag}" if flag else ""
-        return None, f"scripts/{name} is not here: run it{with_flag} from a clone of Keryx"
-    return script, None
+    return [*INSTALLER, *flag.split()], None
 
 
 def install_unit_step(
     flag: str, message: str, run_script: Callable[[Sequence[str]], int], report: Told, *,
-    root: Path, platform: str | None = None,
+    platform: str | None = None,
 ) -> bool:
     """Install the `flag` unit as step `unit`; False once the report has been told why not.
 
@@ -706,16 +696,16 @@ def install_unit_step(
     cancelled can leave a unit the service manager loads at the next login: it is removed
     — said as a warning, before the error — and a Cancel then goes on."""
     with report.step("unit", message), \
-            removed_if_stopped(flag, run_script, root=root, platform=platform):
-        script, problem = installer(flag, root=root, platform=platform)
-        code = run_script([str(script), flag]) if script is not None else 0
+            removed_if_stopped(flag, run_script, platform=platform):
+        script, problem = installer(flag, platform=platform)
+        code = run_script(script) if script is not None else 0
     if script is None:
-        no_installer(report, problem)
+        report.error(problem)
         return False
     if code != 0:
-        warn_removed(report, flag, remove_unit(flag, run_script, root=root, platform=platform))
+        warn_removed(report, flag, remove_unit(flag, run_script, platform=platform))
         report.error(f"{SERVERS.get(flag, 'The server')}'s service could not be installed.",
-                     detail=exited(f"{script.name} {flag}", code))
+                     detail=exited(THE_INSTALLER, code))
         return False
     return True
 
@@ -736,15 +726,6 @@ def warn_removed(report: Steps, flag: str, said: str) -> None:
                     "start again at the next login.", detail=said)
 
 
-def no_installer(report: Told, problem: str | None) -> None:
-    """Tell `report` there is no installer here: a checkout without it in a sentence of its
-    own, with where it was looked for as the detail; a platform with neither manager as is."""
-    if problem is None or problem.startswith("scripts/"):
-        report.error(NO_CHECKOUT, detail=problem)
-    else:
-        report.error(problem)
-
-
 #: The most of a tool's own words an error's `detail` repeats.
 DETAIL_CHARS = 200
 
@@ -762,7 +743,7 @@ def did_not_come_up(server: str, removed: str) -> str:
 
 
 def remove_unit(
-    flag: str, run_script: Callable[[Sequence[str]], int], *, root: Path,
+    flag: str, run_script: Callable[[Sequence[str]], int], *,
     platform: str | None = None,
 ) -> str:
     """Remove the `flag` unit ("--llm", "--voice" or "--voice-llm"); what became of it, in
@@ -771,23 +752,23 @@ def remove_unit(
     Cancel (SIGTERM, SIGINT) is held off while the uninstaller runs and lands once it has
     finished: a second Cancel arriving now would kill it halfway and keep the very unit it
     was removing."""
-    script, problem = installer(flag, root=root, platform=platform)
+    script, problem = installer(flag, platform=platform)
     if script is None:
         return f"its service could not be removed: {problem}"
     held = signal.pthread_sigmask(signal.SIG_BLOCK, CANCEL_SIGNALS)
     try:
-        code = run_script([str(script), flag, "--uninstall"])
+        code = run_script([*script, "--uninstall"])
     finally:
         signal.pthread_sigmask(signal.SIG_SETMASK, held)
     if code != 0:
-        said = exited(f"{script.name} {flag} --uninstall", code)
+        said = exited(THE_INSTALLER, code)
         return f"its service could not be removed: {said}"
     return REMOVED
 
 
 @contextmanager
 def removed_if_stopped(
-    flag: str, run_script: Callable[[Sequence[str]], int], *, root: Path,
+    flag: str, run_script: Callable[[Sequence[str]], int], *,
     platform: str | None = None,
 ) -> Iterator[None]:
     """The `flag` unit removed when what this wraps is stopped — a Cancel, which is what an
@@ -801,7 +782,7 @@ def removed_if_stopped(
         removed: frozenset[str] = getattr(stopped, REMOVED_FOR, frozenset())
         if flag not in removed:
             with suppress(Exception):
-                remove_unit(flag, run_script, root=root, platform=platform)
+                remove_unit(flag, run_script, platform=platform)
             setattr(stopped, REMOVED_FOR, removed | {flag})
         raise
 
@@ -830,14 +811,13 @@ def voice_name_problem(name: str) -> str | None:
 
 def run_detached(argv: Sequence[str]) -> int:
     """Run an installer for the command line: nothing read from its stdin, and its output on
-    stderr (descriptor 2), so stdout stays the JSON lines' alone. One of Keryx's own unit
-    installers runs in a session of its own and is stopped at `INSTALL_TIMEOUT_S`
+    stderr (descriptor 2), so stdout stays the JSON lines' alone. Keryx's own unit
+    installer runs in a session of its own and is stopped at `INSTALL_TIMEOUT_S`
     (`TIMED_OUT`, and a line on stderr saying so) — it and everything it started, so no
     `launchctl` or `uv` is left running; anything else — a download — is given as long as it
     takes. A Cancel stops what it ran, then goes on. None of Keryx's secrets is in its
     environment (`child_env.operational_env`)."""
-    name = Path(argv[0]).name if argv else ""
-    timed = name in INSTALLERS
+    timed = list(argv[:len(INSTALLER)]) == INSTALLER
     try:
         child = subprocess.Popen(list(argv), stdin=subprocess.DEVNULL, stdout=2,
                                  start_new_session=timed, env=operational_env())
@@ -847,8 +827,7 @@ def run_detached(argv: Sequence[str]) -> int:
         return child.wait(timeout=INSTALL_TIMEOUT_S if timed else None)
     except subprocess.TimeoutExpired:
         stop_child(child, group=True)
-        print(f"{name} did not finish within {INSTALL_TIMEOUT_S:g} s", file=sys.stderr,
-              flush=True)
+        print(exited(THE_INSTALLER, TIMED_OUT), file=sys.stderr, flush=True)
         return TIMED_OUT
     except BaseException:
         stop_child(child, group=timed)

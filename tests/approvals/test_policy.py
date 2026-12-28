@@ -81,7 +81,7 @@ def test_a_hook_that_does_not_say_whether_it_trimmed_is_never_eligible(
     del event["truncated"]
     with caplog.at_level("WARNING", logger="keryx.approvals.policy"):
         assert classify(event, settings) is None
-    assert "install-claude-hook.sh" in caplog.text
+    assert "keryx approvals --install-hook" in caplog.text
 
 
 # --- the denylist ----------------------------------------------------------
@@ -99,6 +99,21 @@ def test_a_hook_that_does_not_say_whether_it_trimmed_is_never_eligible(
 )
 def test_secret_shaped_paths_are_never_eligible(settings, path):
     assert classify(request("Write", {"file_path": path, "content": "x"}), settings) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["google_token.json", "google_signin.json", "keryx/google/ada@example.com.json"],
+)
+def test_the_google_sign_in_is_never_eligible_wherever_it_is(settings, tmp_path, name):
+    """The one token, the half-finished sign-in beside it, and the copy the agents' MCP
+    server reads: an edit that would otherwise be offered is not, for any of them."""
+    project = tmp_path / "roots" / "myproject"
+    ordinary = request("Write", {"file_path": str(project / "notes.json"), "content": "x"})
+    assert classify(ordinary, settings) is not None
+
+    event = request("Write", {"file_path": str(project / name), "content": "x"})
+    assert classify(event, settings) is None
 
 
 def test_a_credential_in_the_content_is_never_eligible(settings, tmp_path):
@@ -409,6 +424,16 @@ def test_a_write_outside_every_project_is_not_eligible(settings, tmp_path):
         ".claude/settings.local.json",
         ".Claude/commands/x.md",
         ".mcp.json",
+        ".pre-commit-config.yaml",
+        ".husky/pre-commit",
+        "lefthook.yml",
+        ".lefthook.yml",
+        "lefthook.yaml",
+        ".lefthook.yaml",
+        "lefthook.toml",
+        ".lefthook.json",
+        "lefthook-local.yml",
+        ".lefthook-local.jsonc",
     ],
 )
 def test_a_write_the_cli_or_git_would_execute_is_not_eligible(settings, tmp_path, inside):

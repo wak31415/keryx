@@ -1,6 +1,6 @@
 [project]
 name = "keryx-voice"
-version = "0.1.0"
+version = "0.3.1"
 description = "Keryx, a voice assistant service: Twilio phone -> OpenAI Realtime -> Claude Agent SDK subagents"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -17,10 +17,6 @@ keywords = [
     "speech-to-speech",
 ]
 classifiers = [
-    # Not a library: a single-tenant service, installed from a clone. The `Private ::`
-    # classifier is the standard hard stop — PyPI rejects any distribution carrying one,
-    # so an accidental `uv publish` fails at the index rather than succeeding quietly.
-    "Private :: Do Not Upload",
     "Development Status :: 4 - Beta",
     "Environment :: No Input/Output (Daemon)",
     "Intended Audience :: Developers",
@@ -73,7 +69,7 @@ codex = [
     # notification types field by field, and the SDK pins its bundled `codex` CLI
     # (openai-codex-cli-bin, ~350 MB installed) to its own version. Move it deliberately,
     # re-recording tests/agents/fixtures/codex_app_*.jsonl.
-    "openai-codex==0.157.1",
+    "openai-codex==0.163.0",
 ]
 all = ["keryx-voice[claude,codex]"]
 
@@ -104,15 +100,24 @@ dev = [
     "pytest-cov>=7.0.0,<8",
     # Held to one minor on purpose: ruff adds and changes lint rules between minors, and a
     # release that fails CI on untouched code is a bad way to find that out.
-    "ruff>=0.16.5,<0.17",
+    "ruff>=0.16.5,<0.18",
 ]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# Everything under `src/keryx` ships, data files included: the Google sign-in guides. Never
+# an OAuth client of Keryx's own: Google's API Terms forbid developer credentials in an open
+# source project, so every owner signs in with a client they made.
 [tool.hatch.build.targets.wheel]
 packages = ["src/keryx"]
+
+# What a clone keeps beside `src/` and an install still needs: the skills every subagent's
+# prompt points at, and the approval hook `keryx approvals --install-hook` copies out.
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "keryx/bundled_skills"
+"scripts/claude_hooks/keryx_approval.py" = "keryx/approvals/keryx_approval.py"
 
 [tool.hatch.build.targets.sdist]
 # An explicit list rather than "the checkout": `.gitignore` keeps out what it names, but any
@@ -121,7 +126,6 @@ only-include = [
     "src",
     "tests",
     "docs",
-    "ops",
     "scripts",
     "skills",
     ".python-version",
@@ -132,6 +136,7 @@ only-include = [
     "LICENSE",
     "README.md",
     "SECURITY.md",
+    "install.sh",
     "pyproject.toml",
     "uv.lock",
 ]
@@ -148,7 +153,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-# The measured baseline (95.32% on 2026-09-16), floored to a whole point: a rounding
+# The measured number (97.32% on 2026-11-23), floored to a whole point: a rounding
 # wobble does not fail CI, real erosion does. It is a ratchet, not a target — raise it
 # when the measured number has moved up, never lower it to make a branch pass.
 fail_under = 97

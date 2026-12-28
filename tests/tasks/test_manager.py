@@ -168,6 +168,60 @@ def test_build_prompt_offers_the_whole_machine_not_a_kind():
     assert "never push" in prompt
 
 
+def google_signed_in(settings, services):
+    from keryx.integrations import google
+
+    settings.google_workspace_mcp = True
+    google.write_token(
+        settings,
+        google.GoogleToken("rt", "cid", "cs", google.requested_scopes(services), "a@b.c"),
+    )
+
+
+def test_build_prompt_names_the_google_services_that_are_actually_connected(settings):
+    google_signed_in(settings, ["gmail", "calendar", "docs"])
+
+    prompt = build_prompt(Task(id=1, kind=TaskKind.AGENT, description="anything"), settings)
+
+    assert "their Gmail, Calendar, Drive and Docs (through the google MCP tools)" in prompt
+    assert "Sheets" not in prompt and "own connectors" not in prompt
+
+
+def test_build_prompt_says_whose_job_a_google_authorization_is(settings):
+    """The server's own advice is to set OAuth variables or open a link: neither is the
+    subagent's to do, and the owner's command is one line."""
+    google_signed_in(settings, ["gmail"])
+
+    prompt = build_prompt(Task(id=1, kind=TaskKind.AGENT, description="anything"), settings)
+
+    assert "they have to run `keryx auth login google` at their keyboard" in prompt
+    assert "never follow the tool's own advice" in prompt
+
+
+def test_build_prompt_says_what_an_api_that_is_not_enabled_means(settings):
+    """A Cloud project of the owner's own may predate Drive, Docs, Sheets and Slides: the
+    scope is granted and the API is off, which no sign-in fixes."""
+    google_signed_in(settings, ["gmail", "drive"])
+
+    prompt = build_prompt(Task(id=1, kind=TaskKind.AGENT, description="anything"), settings)
+
+    assert "an API is not enabled" in prompt and "Google Cloud project" in prompt
+
+
+@pytest.mark.parametrize(("signed_in", "switched_on"), [(False, True), (True, False)])
+def test_build_prompt_promises_no_google_tools_that_are_not_attached(
+    settings, signed_in, switched_on
+):
+    if signed_in:
+        google_signed_in(settings, ["gmail"])
+    settings.google_workspace_mcp = switched_on
+
+    prompt = build_prompt(Task(id=1, kind=TaskKind.AGENT, description="anything"), settings)
+
+    assert "google MCP tools" not in prompt and "keryx auth login google" not in prompt
+    assert "their Gmail and Calendar where your own connectors reach them" in prompt
+
+
 def test_build_prompt_leaves_braces_in_the_description_alone():
     task = Task(id=1, kind=TaskKind.AGENT, description="explain {cwd} and {project}")
 
@@ -234,6 +288,7 @@ async def test_dispatch_prompts_the_agent_with_the_standing_preamble(make_harnes
     assert harness.runner.sessions[0].prompts == [
         build_prompt(await harness.manager.get(task.id))
     ]
+    assert "own connectors" in harness.runner.sessions[0].prompts[0]  # nobody is signed in
     opened_task, resume = harness.runner.opened[0]
     assert opened_task.id == task.id
     assert resume is None
@@ -577,6 +632,20 @@ async def test_followup_on_a_finished_task_resumes_the_claude_session(make_harne
     assert harness.runner.opened[1][1] == "fake-session-1"
     assert harness.runner.sessions[1].prompts == ["one more thing"]
     assert harness.events.of(TaskStarted) == [TaskStarted(task.id), TaskStarted(task.id)]
+
+
+async def test_a_followup_re_run_is_owed_a_word_again(make_harness):
+    """The first result was told; the re-run's result was not, so the digest must carry it."""
+    harness = make_harness()
+    task = await dispatch(harness.manager, description="original question")
+    await harness.manager.wait_for(task.id, timeout=WAIT)
+    await harness.manager.mark_reported([task.id])
+
+    restarted = await harness.manager.followup(task.id, "one more thing")
+    assert restarted.reported_at is None
+
+    await harness.manager.wait_for(task.id, timeout=WAIT)
+    assert [one.id for one in await harness.manager.unreported()] == [task.id]
 
 
 async def test_a_followup_resumes_on_the_agent_that_ran_the_task(make_harness):
@@ -1058,14 +1127,22 @@ async def test_a_queued_row_from_a_dead_process_is_started(make_harness):
     assert finished.status is TaskStatus.DONE
 
 
-async def test_a_running_row_is_left_alone(make_harness):
-    """That subagent had opened; what it got through before the machine died is unknowable."""
+async def test_a_running_row_is_closed_out_as_failed_not_rerun(make_harness):
+    """That subagent had opened and nothing resumes it; left `running`, the row would hold
+    off every restart and answer every follow-up with "try again" for ever."""
     harness = make_harness()
-    await harness.manager._store.create(
+    orphan = await harness.manager._store.create(
         Task(id=None, kind=TaskKind.AGENT, description="was mid-flight", status=TaskStatus.RUNNING)
     )
 
     assert await harness.manager.resume_queued() == []
+
+    closed = await harness.manager.get(orphan.id)
+    assert closed.status is TaskStatus.FAILED
+    assert closed.summary == "Keryx stopped while this was running"
+    assert closed.finished_at is not None
+    assert [one.id for one in await harness.manager.unreported()] == [orphan.id]
+    assert harness.runner.opened == []
 
 
 async def test_the_oldest_thing_they_asked_for_runs_first(make_harness):
@@ -1134,3 +1211,79 @@ async def test_with_every_stream_blocked_a_cancel_and_the_database_still_run(set
 
     assert created.id is not None
     assert (interrupted, closed) == ("interrupt sent", "closed")
+
+
+# --- a task asked for on Slack -------------------------------------------------------------
+
+
+async def test_a_task_dispatched_from_slack_is_born_knowing_its_thread(make_harness):
+    from keryx.tasks.models import SlackThread
+
+    harness = make_harness()
+    thread = SlackThread("work", "D0WORK", "1700000000.000100")
+
+    task = await dispatch(harness.manager, origin_channel="slack", slack=thread)
+
+    assert (task.slack_workspace, task.slack_channel, task.slack_thread_ts, task.slack_seen) == (
+        "work", "D0WORK", "1700000000.000100", "1700000000.000100"
+    )
+    assert (await harness.manager.task_in_slack_thread(thread)).id == task.id
+
+
+async def test_a_task_asked_for_by_a_reply_remembers_the_reply_and_lives_in_its_thread(
+    make_harness,
+):
+    """Asked and answered in the same thread, whatever conversation that is in."""
+    from keryx.tasks.models import SlackThread
+
+    harness = make_harness()
+    asked = SlackThread("work", "C0SHARED", "1700000000.000100", asked_at="1700000000.000700")
+
+    task = await dispatch(harness.manager, origin_channel="slack", slack=asked)
+
+    assert (task.slack_workspace, task.slack_channel, task.slack_thread_ts, task.slack_seen) == (
+        "work", "C0SHARED", "1700000000.000100", "1700000000.000700"
+    )
+    assert (await harness.manager.task_in_slack_thread(asked)).id == task.id
+
+
+async def test_a_reply_from_slack_is_counted_against_the_daily_cap_like_a_dispatch(make_harness):
+    """Nothing else stands between a Slack message and a run: no PIN, no keypress."""
+    harness = make_harness(daily_task_cap=3)
+    task = await dispatch(harness.manager, origin_channel="slack")
+    await wait_for_status(harness.manager, task.id, TaskStatus.DONE)
+
+    await harness.manager.followup_from_slack(task.id, "again", "1700000000.000200")
+    await wait_for_status(harness.manager, task.id, TaskStatus.DONE)
+    await harness.manager.followup_from_slack(task.id, "and again", "1700000000.000300")
+    await wait_for_status(harness.manager, task.id, TaskStatus.DONE)
+
+    # One dispatch and two re-runs: the cap of three is reached for everything.
+    with pytest.raises(TaskLimitError):
+        await harness.manager.followup_from_slack(task.id, "once more", "1700000000.000400")
+    with pytest.raises(TaskLimitError):
+        await dispatch(harness.manager)
+    stored = await harness.manager.get(task.id)
+    assert stored.slack_reruns == 2
+    assert stored.slack_seen == "1700000000.000200 1700000000.000300"
+    assert len(harness.runner.opened) == 3
+
+
+async def test_a_follow_up_on_the_phone_is_not_counted(make_harness):
+    harness = make_harness(daily_task_cap=1)
+    task = await dispatch(harness.manager)
+    await wait_for_status(harness.manager, task.id, TaskStatus.DONE)
+
+    for _ in range(3):
+        await harness.manager.followup(task.id, "again")
+        await wait_for_status(harness.manager, task.id, TaskStatus.DONE)
+
+    assert len(harness.runner.opened) == 4
+
+
+async def test_a_task_dispatched_anywhere_else_has_no_thread(make_harness):
+    harness = make_harness()
+
+    task = await dispatch(harness.manager)
+
+    assert (task.slack_workspace, task.slack_channel, task.slack_thread_ts) == (None, None, None)
