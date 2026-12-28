@@ -4,11 +4,12 @@ import Testing
 import KeryxPreview
 @testable import KeryxUI
 
-/// Settings › Agents: Cloud (Claude or Codex) or Local (this Mac or another computer), read
-/// from the settings already there, and an editor for every key setting of the tab.
+/// Settings › Agents: Claude, Codex, a model on this Mac or one on a server of the owner's,
+/// read from the settings already there, and an editor for every key setting of the tab.
 @MainActor @Suite struct AgentsTests {
     @Test func theAgentsTabShowsEveryKeySettingOfItsOwn() {
-        let shown = PreviewData.config.filter { $0.tab == SettingsTab.agents.rawValue && !$0.advanced }.map(\.key)
+        let shown = PreviewData.config.filter { $0.tab == SettingsTab.agents.rawValue && !ConfigWording.isAdvanced($0) }
+            .map(\.key)
         #expect(!shown.isEmpty)
         #expect(Set(shown).subtracting(AgentsView.keys).sorted() == [])
     }
@@ -16,7 +17,7 @@ import KeryxPreview
     /// A model whose server then fails stays chosen, and the failure says so after its cause.
     @Test func aFailedServerStartWarnsTheModelStaysChosen() {
         #expect(AgentsWording.modelKept("gpt-oss 20B", failure: "The model server didn't start.")
-            == "The model server didn't start. gpt-oss 20B is still the local agent's model, so local tasks fail until its server starts.")
+            == "The model server didn't start. gpt-oss 20B stays chosen, so sessions on it fail until it starts.")
     }
 
     /// Apply Changes shows whenever a saved change waits for a restart.
@@ -26,23 +27,29 @@ import KeryxPreview
         #expect(ApplyChangesButton.needed(model))
     }
 
-    @Test func aLoopbackAddressIsThisMacAndAnyOtherIsAnotherComputer() {
-        #expect(AgentsWording.place(baseURL: nil) == .thisMac)
-        #expect(AgentsWording.place(baseURL: "http://127.0.0.1:8090/v1") == .thisMac)
-        #expect(AgentsWording.place(baseURL: "http://localhost:11434/v1") == .thisMac)
-        #expect(AgentsWording.place(baseURL: "http://[::1]:8090/v1") == .thisMac)
-        #expect(AgentsWording.place(baseURL: "http://studio.local:8000/v1") == .anotherComputer)
+    @Test func aLoopbackAddressIsThisMacAndAnyOtherIsAServer() {
+        #expect(!AgentsWording.isElsewhere(nil))
+        #expect(!AgentsWording.isElsewhere("http://127.0.0.1:8090/v1"))
+        #expect(!AgentsWording.isElsewhere("http://localhost:11434/v1"))
+        #expect(!AgentsWording.isElsewhere("http://[::1]:8090/v1"))
+        #expect(AgentsWording.isElsewhere("http://studio.local:8000/v1"))
     }
 
-    /// A choice's label is its name alone: what is picked is what is in use.
-    @Test func eachBranchIsNamedWithoutItsStatus() {
-        #expect(AgentsWording.branch(local: false) == "Cloud")
-        #expect(AgentsWording.branch(local: true) == "Local")
-        #expect(AgentsWording.place(.anotherComputer) == "Another Computer")
-        #expect(AgentsWording.place(.thisMac) == "This Mac")
-        #expect(AgentsWording.name("codex") == "Codex")
-        #expect(AgentsWording.footer(local: false) == "Claude or Codex, on your subscription or with an API key.")
-        #expect(AgentsWording.footer(local: true) == "A model you run, on this Mac or another computer.")
+    /// The pop-up shows the agent the settings say is in use.
+    @Test func theAgentInUseIsReadFromTheSettings() throws {
+        func inUse(_ agent: String, _ address: String? = nil) -> WorkPlace {
+            var rows = PreviewData.config
+            for index in rows.indices {
+                if rows[index].key == "AGENT_BACKEND" { rows[index].value = .string(agent) }
+                if rows[index].key == "LOCAL_AGENT_BASE_URL" { rows[index].value = address.map(JSONValue.string) ?? .null }
+            }
+            return AgentsView.inUse(rows)
+        }
+        #expect(inUse("claude") == .claude)
+        #expect(inUse("codex") == .codex)
+        #expect(inUse("local") == .thisMac)
+        #expect(inUse("local", "http://127.0.0.1:8090/v1") == .thisMac)
+        #expect(inUse("local", "http://studio.local:8000/v1") == .elsewhere)
     }
 
     /// Each state of choosing and applying has its photograph.
@@ -59,13 +66,13 @@ import KeryxPreview
     @Test func thisMacsApplyNamesTheModelTheServerLoads() {
         let coder = "Qwen3-Coder 30B-A3B"
         #expect(AgentsWording.applyThisMac(model: coder, server: .serves)
-            == "Gives the work to Qwen3-Coder 30B-A3B, already running on this Mac.")
+            == "Uses Qwen3-Coder 30B-A3B.")
         #expect(AgentsWording.applyThisMac(model: coder, server: .restarts)
-            == "Restarts the language model server on this Mac with Qwen3-Coder 30B-A3B.")
+            == "Restarts the model server with Qwen3-Coder 30B-A3B.")
         #expect(AgentsWording.applyThisMac(model: coder, server: .starts(installsLlama: false))
-            == "Starts a language model server on this Mac with Qwen3-Coder 30B-A3B.")
+            == "Starts Qwen3-Coder 30B-A3B on this Mac.")
         #expect(AgentsWording.applyThisMac(model: coder, server: .starts(installsLlama: true))
-            == "Installs llama.cpp, then starts a language model server on this Mac with Qwen3-Coder 30B-A3B.")
+            == "Installs llama.cpp, then starts Qwen3-Coder 30B-A3B on this Mac.")
         #expect(AgentsWording.applyThisMac(model: nil, server: .serves) == "Download a model below first.")
     }
 
@@ -81,37 +88,31 @@ import KeryxPreview
         #expect(AgentsWording.choices(PreviewData.models).map(\.name) == ["qwen3-coder-30b-a3b", "gpt-oss-20b"])
     }
 
-    @Test func anotherComputerAndACloudAgentSayWhoGetsTheWork() {
-        #expect(AgentsWording.applyAnotherComputer(address: nil, model: nil) == "Enter the server's address first.")
-        #expect(AgentsWording.applyAnotherComputer(address: "http://127.0.0.1:8090/v1", model: "m")
-            == "Enter the server's address first.", "this Mac's own address is not another computer")
-        #expect(AgentsWording.applyAnotherComputer(address: "http://studio.local:8000/v1", model: "qwen3-coder")
-            == "Gives the work to qwen3-coder at http://studio.local:8000/v1.")
-        #expect(AgentsWording.applyCloud("codex", blocked: nil) == "Gives the work to Codex.")
-        #expect(AgentsWording.applyCloud("claude", blocked: "Not installed on this Mac")
-            == "Claude isn't installed on this Mac.")
+    @Test func applyOnAServerOrACloudAgentSaysWhatItUses() {
+        #expect(AgentsWording.applyElsewhere(address: nil, model: nil) == "Enter the server's address first.")
+        #expect(AgentsWording.applyElsewhere(address: "http://127.0.0.1:8090/v1", model: "m")
+            == "Enter the server's address first.", "this Mac's own address is not a server elsewhere")
+        #expect(AgentsWording.applyElsewhere(address: "http://studio.local:8000/v1", model: "qwen3-coder")
+            == "Uses qwen3-coder at http://studio.local:8000/v1.")
+        #expect(AgentsWording.applyCloud(.codex, installed: true) == "Uses Codex.")
+        #expect(AgentsWording.applyCloud(.claude, installed: false) == "Claude isn't installed on this Mac.",
+                "an agent that isn't installed would stop Keryx starting")
     }
 
-    /// Another computer's address and key are its own rows, not Advanced's as well.
+    /// A server's address and key are its own rows, not Advanced's as well.
     @Test func nothingInlineIsInAdvancedToo() {
-        let advanced = ScreenAdvancedSection.rows(PreviewData.config, on: .agents)
+        let advanced = ConfigWording.advancedRows(PreviewData.config, on: .agents)
             .filter { !AgentsView.inlineAdvanced.contains($0.key) }.map(\.key)
         #expect(!advanced.contains("LOCAL_AGENT_BASE_URL"))
         #expect(advanced.contains("SUBAGENT_MAX_TURNS") && advanced.contains("AGENT_SERVER_PORT"))
     }
 
-    /// An agent that isn't installed is never given the work: Keryx would refuse to start.
-    @Test func aCloudAgentNotInstalledCannotBeUsed() {
-        #expect(AgentsWording.blocked(.notInstalled) == "Not installed on this Mac")
-        #expect(AgentsWording.blocked(.notSignedIn) == nil)
-        #expect(AgentsWording.blocked(.signedIn(nil)) == nil)
-    }
-
-    /// A setting asked for by its key opens the branch it is on.
-    @Test func aSettingOpensItsBranch() {
-        #expect(AgentsView.branch(focusing: "LOCAL_AGENT_BASE_URL") == .init(local: true, place: .anotherComputer))
-        #expect(AgentsView.branch(focusing: "AGENT_SERVER_PORT") == nil, "Advanced is on every branch")
-        #expect(AgentsView.branch(focusing: "CODEX_MODEL") == .init(local: false, cloud: "codex"))
-        #expect(AgentsView.branch(focusing: "ANTHROPIC_API_KEY") == .init(local: false, cloud: "claude"))
+    /// A setting asked for by its key shows the agent it is under.
+    @Test func aSettingShowsItsAgent() {
+        #expect(AgentsView.place(focusing: "LOCAL_AGENT_BASE_URL") == .elsewhere)
+        #expect(AgentsView.place(focusing: "AGENT_SERVER_MODEL") == .thisMac)
+        #expect(AgentsView.place(focusing: "AGENT_SERVER_PORT") == nil, "Advanced is there for every agent")
+        #expect(AgentsView.place(focusing: "CODEX_MODEL") == .codex)
+        #expect(AgentsView.place(focusing: "ANTHROPIC_API_KEY") == .claude)
     }
 }

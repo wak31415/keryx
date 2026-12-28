@@ -5,32 +5,39 @@ import KeryxPreview
 import KeryxTestSupport
 @testable import KeryxUI
 
-/// The voice LLM on the screens that show it: Voice's LLM picker, Local Models' Voice LLM
-/// Server and memory bar, the Agents tab's Local Agent section,
-/// and the refusals said as guidance.
+/// The voice's language model on the screens that show it: Settings › Voice's pop-up and
+/// Apply, and the refusals said as guidance.
 @MainActor @Suite struct VoiceLLMScreenTests {
     @Test func catalogHasEveryVoiceLLMState() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["voice-here-own-llm", "voice-here-llm-own-picked", "voice-here-llm-remote-picked",
                    "voice-here-llm-choosing", "voice-here-llm-chosen", "voice-here-llm-live-call",
                    "voice-here-llm-failed", "voice-here-needs-voice-llm", "voice-here-live-call",
-                   "voice-local-llm-running", "voice-local-llm-starting", "voice-local-llm-refused",
-                   "voice-local-llm-choosing"] {
+                   "voice-local-llm-starting", "voice-local-llm-refused"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
 
     // MARK: - The picker
 
-    @Test func theSourcesAreSaidAsTheOwnerReadsThem() {
-        #expect(VoiceLLMSource.allCases.map(VoiceLLMWording.title)
-            == ["Same as Local Agent", "On This Mac", "Remote or Cloud"])
-        #expect(VoiceLLMWording.caption == "The language model that writes the replies")
+    /// The pop-up shows the words in use — or, before the voice is here, the model a first
+    /// set-up brings up by itself.
+    @Test func thePopUpShowsTheWordsInUseOrThoseOfAFirstSetUp() {
+        var report = PreviewData.models
+        report.voiceLlmRecommended = nil
+        #expect(VoiceLLMWording.inUse(PreviewData.voice, report: report) == .shared)
+        #expect(VoiceLLMWording.inUse(PreviewData.voiceOwnLLM, report: report) == .here("qwen3.5-4b"))
+        report.voiceLlmRecommended = "qwen3.5-4b"
+        #expect(VoiceLLMWording.firstSetUp(PreviewData.voice, report: report) == "qwen3.5-4b")
+        #expect(VoiceLLMWording.inUse(PreviewData.voice, report: report) == .here("qwen3.5-4b"))
+        #expect(!VoiceLLMWording.isInUse(.shared, voice: PreviewData.voice, report: report),
+                "the agent's model picked over it is a change")
+        #expect(VoiceLLMWording.firstSetUp(PreviewData.voiceHere, report: report) == nil, "the voice is here already")
     }
 
     @Test func aVoiceModelIsMarkedOnlyByItsOwnFitAsTheVoicesLLM() throws {
         let models = PreviewData.models.models
-        let choices = VoiceLLMWording.choices(models, current: nil)
+        let choices = VoiceLLMWording.choices(models)
         #expect(choices.count == models.count)
         #expect(choices.map(\.needsGb) == choices.map(\.needsGb).sorted())
         // `fits` and `fits_with_voice_llm` are the agent's: neither marks a voice model.
@@ -39,19 +46,16 @@ import KeryxTestSupport
         var small = try #require(models.first { $0.name == "qwen3.5-4b" })
         #expect(small.fits && small.fitsWithVoiceLlm == true)
         small.fitsAsVoiceLlm = nil
-        #expect(VoiceLLMWording.menuTitle(small, recommended: "qwen3.5-4b") == "Qwen3.5 4B — Recommended")
-        #expect(!VoiceLLMWording.hereCaption(small).contains("fit"))
-        // `fits_as_voice_llm`, once the CLI prints it, lights it up (the catalog's hand-edited
-        // `voice-here-llm-fits`).
-        var fits = small
-        fits.fitsAsVoiceLlm = true
-        #expect(VoiceLLMWording.menuTitle(fits, recommended: nil) == "Qwen3.5 4B — Fits")
-        #expect(VoiceLLMWording.hereCaption(fits).hasSuffix(", and fits"))
-        fits.fitsAsVoiceLlm = false
-        #expect(VoiceLLMWording.menuTitle(fits, recommended: nil) == "Qwen3.5 4B")
-        #expect(VoiceLLMWording.hereCaption(fits).hasSuffix(", more than is free"))
-        #expect(VoiceLLMWording.hereCaption(nil) == "A small, dedicated model replies fastest")
-        #expect(Set(ScreenCatalog.entries().map(\.id)).contains("voice-here-llm-fits"))
+        let download = "\(Formatting.gigabytes(2.7)) download"
+        #expect(VoiceLLMWording.menuTitle(small, recommended: "qwen3.5-4b") == "Qwen3.5 4B (recommended, \(download))")
+        small.fitsAsVoiceLlm = true
+        #expect(VoiceLLMWording.menuTitle(small, recommended: nil) == "Qwen3.5 4B (\(download))")
+        small.fitsAsVoiceLlm = false
+        #expect(VoiceLLMWording.menuTitle(small, recommended: nil) == "Qwen3.5 4B (too big, \(download))")
+        #expect(VoiceLLMWording.menuTitle(small, recommended: nil, tooBig: false) == "Qwen3.5 4B (\(download))",
+                "the agent's own fit, where the menu is the agent's")
+        small.downloaded = true
+        #expect(VoiceLLMWording.menuTitle(small, recommended: nil, tooBig: false) == "Qwen3.5 4B")
     }
 
     @Test func remoteDraftsAreKeptInTheAppsOwnPreferencesNeverKeryxsSettings() async {
@@ -99,41 +103,25 @@ import KeryxTestSupport
 
     @Test func whatIsInUseIsTheSameSourceModelAndAWorkingServer() {
         let own = PreviewData.voiceOwnLLM
-        #expect(VoiceLLMWording.inUse(.here(model: "qwen3.5-4b"), voice: own))
-        #expect(!VoiceLLMWording.inUse(.here(model: "qwen3.5-9b"), voice: own))
+        #expect(VoiceLLMWording.isInUse(.here(model: "qwen3.5-4b"), voice: own))
+        #expect(!VoiceLLMWording.isInUse(.here(model: "qwen3.5-9b"), voice: own))
         var down = own
         down.llm?.reachable = false
-        #expect(!VoiceLLMWording.inUse(.here(model: "qwen3.5-4b"), voice: down), "Apply starts it")
-        #expect(VoiceLLMWording.inUse(.shared, voice: PreviewData.voice))
-        #expect(!VoiceLLMWording.inUse(.shared, voice: own))
+        #expect(!VoiceLLMWording.isInUse(.here(model: "qwen3.5-4b"), voice: down), "Apply starts it")
+        #expect(VoiceLLMWording.isInUse(.shared, voice: PreviewData.voice))
+        #expect(!VoiceLLMWording.isInUse(.shared, voice: own))
         var remote = PreviewData.voiceHere
         remote.llm = VoiceLLMStatus(source: "remote", model: "gpt-5-mini", url: "https://api.openai.com/v1",
                                     reachable: true, unitInstalled: false)
-        #expect(VoiceLLMWording.inUse(.remote(url: "https://api.openai.com", model: "gpt-5-mini", key: .stored),
+        #expect(VoiceLLMWording.isInUse(.remote(url: "https://api.openai.com", model: "gpt-5-mini", key: .stored),
                                       voice: remote))
-        #expect(!VoiceLLMWording.inUse(.remote(url: "https://api.openai.com", model: "gpt-5-mini", key: .typed("k")),
+        #expect(!VoiceLLMWording.isInUse(.remote(url: "https://api.openai.com", model: "gpt-5-mini", key: .typed("k")),
                                        voice: remote), "a new key is a change")
-        #expect(!VoiceLLMWording.inUse(.remote(url: "https://api.openai.com", model: "gpt-5-mini", key: .clear),
+        #expect(!VoiceLLMWording.isInUse(.remote(url: "https://api.openai.com", model: "gpt-5-mini", key: .clear),
                                        voice: remote))
     }
 
-    @Test func theSharedChoiceWantsALocalAgentModel() {
-        #expect(VoiceLLMWording.cannot(.shared, report: PreviewData.models, voice: PreviewData.voice) == nil)
-        #expect(VoiceLLMWording.cannot(.shared, report: PreviewData.modelsEmptyServers, voice: PreviewData.voice)
-            == "Choose a local model in Settings › Agents › Local first.")
-        #expect(VoiceLLMWording.cannot(.here, report: PreviewData.modelsEmptyServers, voice: PreviewData.voice) == nil)
-    }
-
-    @Test func theServersStateAndAddressesAreSaidPlainly() throws {
-        let own = try #require(PreviewData.voiceOwnLLM.llm)
-        #expect(VoiceLLMWording.serverState(own) == "Running at 127.0.0.1:8091")
-        var down = own
-        down.reachable = false
-        #expect(VoiceLLMWording.serverState(down) == "Not serving its model")
-        down.unitInstalled = false
-        #expect(VoiceLLMWording.serverState(down) == "Not running")
-        #expect(VoiceLLMWording.remoteState(VoiceLLMStatus(source: "remote", model: "m", url: "u", reachable: nil,
-                                                           unitInstalled: false)) == nil, "not asked")
+    @Test func anAddressIsTheSameButForASlashOrItsVersion() {
         #expect(VoiceLLMWording.sameAddress("https://api.openai.com/v1/", "https://API.openai.com"))
         #expect(!VoiceLLMWording.sameAddress("http://a:1", "http://b:1"))
     }
@@ -181,51 +169,6 @@ import KeryxTestSupport
         #expect(RunSteps.voice(seen: ["install"]).map(\.id) == RunSteps.voice.map(\.id))
     }
 
-    // MARK: - Local Models
-
-    @Test func theMemoryBarShowsTheCatalogsFiguresAndNeverDecidesAFit() {
-        // OpenAI in use: only the agent's model.
-        let agentOnly = MemoryShares.of(PreviewData.models, voice: PreviewData.voice)
-        #expect(agentOnly.shares.map(\.kind) == [.agent])
-        #expect(agentOnly.shares.map(\.gigabytes) == [25])
-        // The voice here with a model of its own: all three, the speech models' approximate.
-        let all = MemoryShares.of(PreviewData.models, voice: PreviewData.voiceOwnLLM)
-        #expect(all.shares.map(\.kind) == [.agent, .voiceLLM, .speech])
-        #expect(all.shares.map(\.approximate) == [false, false, true])
-        #expect(MemoryBar.legend(all.shares[2]) == "Speech models (about \(Formatting.gigabytes(3)))")
-        #expect(MemoryBar.legend(all.shares[0]) == "Agent: Qwen3-Coder 30B-A3B (\(Formatting.gigabytes(25)))")
-        // More than the Mac gives models: drawn in proportion across the bar, and nothing
-        // said of it. Less: each a part of what it gives.
-        #expect(MemoryBar.widths(all, available: 27, total: 340).map(\.width) == [250, 60, 30])
-        #expect(MemoryBar.widths(agentOnly, available: 50, total: 100).map(\.width) == [50])
-        // Sharing the agent's model: no second share.
-        #expect(MemoryShares.of(PreviewData.models, voice: PreviewData.voiceHere).shares.map(\.kind) == [.agent, .speech])
-    }
-
-    /// The speech models' share is the CLI's reserve, which it does not print: pinned to the
-    /// contract's `constants.speech_gb`, which `tests/test_macos_contract.py` pins to
-    /// `catalog.VOICE_SERVER_GB`.
-    @Test func theSpeechShareIsTheContractsReserve() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("KeryxKitTests/Fixtures/contract.json")
-        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
-        let constants = try #require(object?["constants"] as? [String: Any])
-        let speech = try #require(constants["speech_gb"] as? Double)
-        #expect(speech == MemoryShares.speechGigabytes)
-    }
-
-    @Test func theVoiceLLMServerSectionSaysWhereTheWordsComeFrom() throws {
-        let own = try #require(PreviewData.voiceOwnLLM.llm)
-        #expect(VoiceLLMServerWording.isOwn(own, unit: nil))
-        let shared = try #require(PreviewData.voice.llm)
-        #expect(!VoiceLLMServerWording.isOwn(shared, unit: UnitState(installed: false, active: false)))
-        #expect(VoiceLLMServerWording.isOwn(shared, unit: UnitState(installed: true, active: true)),
-                "left installed: shown, to be stopped")
-        #expect(VoiceLLMServerWording.notInUseTitle(PreviewData.voice) == "The voice shares the local agent's model")
-        #expect(VoiceLLMServerWording.modelCaption(own, voice: PreviewData.voiceOwnLLM) == "Used by the voice; chosen above")
-        #expect(VoiceLLMServerWording.state(own, port: 8091) == "Running at 127.0.0.1:8091")
-    }
-
     // MARK: - Agents, fixes, quitting
 
     @Test func theLocalAgentsRowsAreDescribedInPlainWords() {
@@ -247,15 +190,15 @@ import KeryxTestSupport
         }
         let running = fix?.action(SetupContext(config: PreviewData.config, voice: PreviewData.voiceOwnLLM,
                                                models: downloaded))
-        #expect(running == SetupAction(title: "Start Voice LLM Server", effect: .startVoiceLLMServer))
+        #expect(running == SetupAction(title: "Start Language Model", effect: .startVoiceLLMServer))
         // Named, not on disk: the server can't start it, `voice llm here` fetches it first.
         let missing = fix?.action(SetupContext(config: PreviewData.config, voice: PreviewData.voiceOwnLLM,
                                                models: PreviewData.models))
-        #expect(missing == SetupAction(title: "Download and Start Voice LLM", effect: .setUpVoiceLLM("qwen3.5-4b")))
+        #expect(missing == SetupAction(title: "Download Language Model", effect: .setUpVoiceLLM("qwen3.5-4b")))
         var unnamed = PreviewData.voiceOwnLLM
         unnamed.llm?.model = nil
         let choose = fix?.action(SetupContext(config: PreviewData.config, voice: unnamed))
-        #expect(choose == SetupAction(title: "Choose the Voice LLM…", effect: .request(.local(.voice))))
+        #expect(choose == SetupAction(title: "Choose a Language Model…", effect: .request(.local(.voice))))
         #expect(FixAction("models:choose")?.action(SetupContext()).effect == .request(.local(.agents)))
     }
 
@@ -285,29 +228,11 @@ import KeryxTestSupport
     @Test func quittingNamesAVoiceLLMBeingChangedAndItsServerStarting() {
         let question = Quitting.question(downloading: false, settingUpVoice: false, changingVoiceLLM: true,
                                          assistant: "Lyra")
-        #expect(question?.message == "Lyra's voice LLM is being changed. Quit anyway?")
-        #expect(question?.detail == "It stops, and the voice is put back on the words it had. Settings › Voice changes it again.")
+        #expect(question?.message == "Lyra's language model is being changed. Quit anyway?")
+        #expect(question?.detail == "It stops, and the voice keeps the one it had. Settings › Voice changes it again.")
         let server = Quitting.question(downloading: false, settingUpVoice: false, startingVoiceLLMServer: true,
                                        assistant: "Lyra")
-        #expect(server?.message == "The voice LLM's server is starting. Quit anyway?")
-        #expect(server?.detail == "It stops, and won't start again by itself. Start Voice LLM Server in Settings › Voice "
-            + "starts it again.")
-    }
-
-    @Test func stoppingTheVoiceLLMsServerAsksFirst() {
-        let used = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: true, liveCalls: 0)
-        #expect(used.title == "Stop the voice LLM server?")
-        #expect(used.message == "Lyra can't answer calls until it starts again.")
-        let onACall = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: true, liveCalls: 1)
-        #expect(onACall.message == "Lyra can't answer calls until it starts again. A call is in progress, and Lyra "
-            + "stops answering in it.")
-        let unused = VoiceLLMServerWording.stopQuestion(assistant: "Lyra", usedByVoice: false, liveCalls: 0)
-        #expect(unused.message == "The voice doesn't use it. Stopping it frees its memory.")
-    }
-
-    @Test func thePipelineIsSaidInWords() {
-        #expect(VoiceWording.pipeline("speech-to-speech") == "one speech-to-speech model")
-        #expect(VoiceWording.pipeline("three-model") == "speech to text, a language model and text to speech")
-        #expect(VoiceWording.pipeline("some-new-way") == "some new way")
+        #expect(server?.message == "The voice's language model is starting. Quit anyway?")
+        #expect(server?.detail == "It stops, and won't start again by itself. Settings › Voice starts it again.")
     }
 }

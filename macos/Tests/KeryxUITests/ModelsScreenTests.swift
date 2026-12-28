@@ -18,7 +18,7 @@ import KeryxPreview
                    "agents-local-stopping", "agents-local-stale-server", "agents-local-server-down", "agents-local-no-llama",
                    "agents-local-server-installing", "agents-local-server-loading", "agents-local-server-stopping",
                    "agents-local-server-failed", "agents-local-server-refused", "voice-local-downloading",
-                   "voice-local-download-failed", "voice-local-ready", "agents-local-recommended-shown", "voice-local-models-shown",
+                   "voice-local-download-failed", "agents-local-recommended-shown",
                    "window-settings-agents-local"] {
             #expect(ids.contains(id), "missing \(id)")
         }
@@ -65,15 +65,8 @@ import KeryxPreview
 
     @Test func sizesSayDownloadAndMemory() {
         let coder = entry("qwen3-coder-30b-a3b")
-        #expect(ModelRow.sizes(coder) == "\(Formatting.gigabytes(18.6)) download, 25 GB memory")
-        let big = entry("gpt-oss-120b")
-        #expect(ModelRow.tooBig(big, available: 27) == "Too big: this Mac has 27 GB for models.")
-        #expect(ModelRow.tooBig(big, available: nil) == "Too big for the memory this Mac has for models.")
-    }
-
-    @Test func serverAddressesComeFromTheirURL() {
-        #expect(Address.of("http://127.0.0.1:8090/v1", port: 1) == "127.0.0.1:8090")
-        #expect(Address.of(nil, port: 8765) == "127.0.0.1:8765")
+        #expect(ModelRow.sizes(coder, downloaded: false) == "\(Formatting.gigabytes(18.6)) download, 25 GB memory")
+        #expect(ModelRow.sizes(coder, downloaded: true) == "25 GB memory")
     }
 
     @Test func aDownloadingCatalogEntryShowsItsProgress() async throws {

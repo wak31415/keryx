@@ -1,7 +1,7 @@
 import KeryxKit
 import SwiftUI
 
-/// The voice LLM as picked, against the one in use: what This Mac's Apply asks for.
+/// The language model as picked, against the one in use: what This Mac's Apply asks for.
 struct VoiceLLMPending: Equatable {
     /// Something other than what is in use is picked.
     var changed = false
@@ -11,73 +11,94 @@ struct VoiceLLMPending: Equatable {
     var blocked: String?
 }
 
-/// This Mac's LLM: where the voice on this Mac takes its words from (`VOICE_LLM`) — the
-/// local agent's model, a model of its own on a server of its own here, or a server
-/// elsewhere — as rows of the This Mac section. What is picked is said in `pending`; the
-/// section's Apply (`keryx voice llm …`) downloads, starts and checks what it needs, and
-/// moves a voice server running here onto it. A change of `revision` puts back what is in use.
+/// Where the voice on this Mac takes its words from (`VOICE_LLM`), as one menu — the local
+/// agent's model, a model of its own on a server of its own here, or a server elsewhere, with
+/// that one's rows — among This Mac's rows. What is picked is said in `pending`; the footer's
+/// Apply (`keryx voice llm …`) downloads, starts and checks what it needs, and moves a voice
+/// server running here onto it. A change of `revision` puts back what is in use.
 struct VoiceLLMRows: View {
+    /// One item of the menu.
+    enum Pick: Hashable {
+        case shared
+        /// A model of its own here, by name; empty while none is chosen.
+        case here(String)
+        case remote
+    }
+
     let voice: VoiceStatus
     let report: ModelsReport?
     @Binding var pending: VoiceLLMPending
     var revision = 0
 
     @Environment(AppModel.self) private var model
-    /// The source picked on screen; `nil` until one is, which shows the one in use.
-    @State private var picked: VoiceLLMSource?
-    /// The model picked for a server of its own; `nil` keeps the one in use (or the CLI's
-    /// recommendation).
-    @State private var hereModel: String?
+    /// The item picked on screen; `nil` until one is, which shows the one in use.
+    @State private var picked: Pick?
     @State private var address: String
     @State private var remoteModel: String
     /// The key typed in the sheet, until Apply sends it on stdin. Never shown.
     @State private var key: String?
-    /// Remove Key was chosen: Apply removes the stored key.
+    /// Remove was chosen for the key: Apply removes the stored one.
     @State private var clearing = false
     @State private var editingKey = false
     /// The fields hold the drafts kept before (or the words in use): read once, from the
     /// app's own preferences, as the rows appear.
     @State private var draftsRead = false
 
-    /// `applying`: the choice an Apply under way (or failed) is making, which the rows show.
-    init(voice: VoiceStatus, report: ModelsReport?, picked: VoiceLLMSource? = nil, applying: VoiceLLMChoice? = nil,
+    /// `applying`: the choice an Apply under way (or failed) is making, which the rows show;
+    /// `source`: the one picked as they appear (the catalog's).
+    init(voice: VoiceStatus, report: ModelsReport?, source: VoiceLLMSource? = nil, applying: VoiceLLMChoice? = nil,
          pending: Binding<VoiceLLMPending> = .constant(.init()), revision: Int = 0) {
         self.voice = voice
         self.report = report
         _pending = pending
         self.revision = revision
-        _picked = State(initialValue: picked)
         let remote = voice.llmSource == .remote ? voice.llm : nil
-        switch applying {
-        case let .here(name)?:
-            _hereModel = State(initialValue: name)
-            _address = State(initialValue: remote?.url ?? "")
-            _remoteModel = State(initialValue: remote?.model ?? "")
-        case let .remote(url, name, _)?:
-            _address = State(initialValue: url)
-            _remoteModel = State(initialValue: name)
-            _draftsRead = State(initialValue: true)
-        case .shared?, nil:
-            _address = State(initialValue: remote?.url ?? "")
-            _remoteModel = State(initialValue: remote?.model ?? "")
+        var picked: Pick? = switch source {
+        case .shared?: .shared
+        case .here?: .here(report?.voiceLlmRecommended ?? "")
+        case .remote?: .remote
+        case nil: nil
         }
+        var fields = (url: remote?.url ?? "", model: remote?.model ?? "")
+        switch applying {
+        case .shared?: picked = .shared
+        case let .here(name)?: picked = .here(name)
+        case let .remote(url, name, _)?:
+            picked = .remote
+            fields = (url, name)
+            _draftsRead = State(initialValue: true)
+        case nil: break
+        }
+        _picked = State(initialValue: picked)
+        _address = State(initialValue: fields.url)
+        _remoteModel = State(initialValue: fields.model)
     }
 
     var body: some View {
-        let chosen = picked ?? voice.llmSource
+        let inUse = VoiceLLMWording.inUse(voice, report: report)
+        let chosen = picked ?? inUse
+        let models = report?.models ?? []
         let run = model.voiceLLMRun
-        LabeledContent {
-            Picker("LLM", selection: Binding { chosen } set: { picked = $0 }) {
-                ForEach(VoiceLLMSource.allCases) { source in
-                    Text(VoiceLLMWording.title(source)).tag(source)
+        LabeledContent("Language model") {
+            Picker("Language model", selection: Binding { chosen } set: { picked = $0 }) {
+                if chosen == .here("") { Text("Choose a Model").tag(chosen) }
+                Text(VoiceLLMWording.shared).tag(Pick.shared)
+                Divider()
+                ForEach(VoiceLLMWording.choices(models)) { entry in
+                    Text(VoiceLLMWording.menuTitle(entry, recommended: report?.voiceLlmRecommended))
+                        .tag(Pick.here(entry.name))
                 }
+                // The one in use, when the catalog doesn't name it.
+                if case let .here(name) = inUse, !name.isEmpty, !models.contains(where: { $0.name == name }) {
+                    Text(name).tag(inUse)
+                }
+                Divider()
+                Text(VoiceWording.title(.server)).tag(Pick.remote)
             }
             .labelsHidden()
             .fixedSize()
             .disabled(run.isBusy)
-        } label: {
-            Text("LLM")
-            Text(VoiceLLMWording.caption)
+            .help(VoiceLLMWording.help(chosen, report: report) ?? "")
         }
         // Leaving with a server elsewhere typed in keeps the drafts, as a field does on losing
         // focus; the drafts kept before are read back.
@@ -94,148 +115,40 @@ struct VoiceLLMRows: View {
                 if done?.source == VoiceLLMSource.remote.rawValue { model.keepVoiceLLMDraft(address: "", model: "") }
             }
         }
-        switch chosen {
-        case .shared: sharedRows
-        case .here: hereRows
-        case .remote: remoteRows
-        }
-    }
-
-    // MARK: - The local agent's model
-
-    @ViewBuilder private var sharedRows: some View {
-        let agent = report?.servers.localAgent.model
-        LabeledContent {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(agent.map(title) ?? "None yet")
-                    .foregroundStyle(agent == nil ? .secondary : .primary)
-                    .textSelection(.enabled)
-                if agent != nil, let server = VoiceWording.wordsServer(report) {
-                    HStack(spacing: 6) {
-                        StatusDot(server.running ? .ok : .inactive)
-                        Text(server.text)
-                    }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                }
-            }
-        } label: {
-            Text("Model")
-            Text(agent == nil ? VoiceLLMWording.noAgentModel : VoiceLLMWording.sharedCaption)
-        }
-    }
-
-    // MARK: - A model of its own, here
-
-    @ViewBuilder private var hereRows: some View {
-        let models = report?.models ?? []
-        let current = voice.llmSource == .here ? voice.llm?.model : nil
-        let selected = hereModel ?? current ?? report?.voiceLlmRecommended
-        LabeledContent {
-            Picker("Model", selection: Binding { selected ?? "" } set: { hereModel = $0.isEmpty ? nil : $0 }) {
-                if selected == nil { Text("Choose a Model").tag("") }
-                ForEach(VoiceLLMWording.choices(models, current: current)) { entry in
-                    Text(VoiceLLMWording.menuTitle(entry, recommended: report?.voiceLlmRecommended)).tag(entry.name)
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
-            .disabled(model.voiceLLMRun.isBusy)
-        } label: {
-            Text("Model")
-            Text(VoiceLLMWording.hereCaption(models.first { $0.name == selected }))
-        }
-        if voice.llmSource == .here, let llm = voice.llm, llm.model != nil {
-            serverRow(llm)
-        }
-    }
-
-    /// The voice LLM's own server: whether it serves its model. Started and stopped in Local
-    /// Models, which owns the model servers; a way there while it isn't serving.
-    @ViewBuilder private func serverRow(_ llm: VoiceLLMStatus) -> some View {
-        let server = model.voiceLLMServerRun
-        LabeledContent {
-            HStack(spacing: 8) {
-                if server.isBusy {
-                    ProgressView().controlSize(.small)
-                    Text(server.activity.map { VoiceWording.running($0.message) } ?? "Stopping…")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    StatusDot(llm.reachable == true ? .ok : .inactive)
-                    Text(VoiceLLMWording.serverState(llm))
-                        .textSelection(.enabled)
-                    if llm.reachable != true {
-                        Button("Show Its Server") { model.show(inModels: ModelsAnchor.voiceLLMServer) }
-                    }
-                }
-            }
-        } label: {
-            Text("Server")
-            Text(llm.unitInstalled ? "Starts at login" : "Not installed")
-        }
+        if chosen == .remote { remoteRows }
     }
 
     // MARK: - A server elsewhere
 
     @ViewBuilder private var remoteRows: some View {
         let busy = model.voiceLLMRun.isBusy
-        LabeledContent {
-            TextField("Address", text: $address, prompt: Text("https://api.openai.com/v1"))
-                .onSubmit { commitRemote() }
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.leading)
-                .frame(width: 280)
-                .disabled(busy)
-        } label: {
-            Text("Address")
-            Text("A server with the Responses API")
-        }
-        LabeledContent {
-            TextField("Model", text: $remoteModel, prompt: Text("gpt-5-mini"))
-                .onSubmit { commitRemote() }
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.leading)
-                .frame(width: 280)
-                .disabled(busy)
-        } label: {
-            Text("Model")
-            Text("The server's own name for it")
-        }
-        LabeledContent {
-            HStack(spacing: 8) {
-                Text(VoiceWording.serverKeyState(typed: key != nil, clearing: clearing, stored: keySet))
-                    .foregroundStyle(.secondary)
-                if clearing {
-                    Button("Keep Key") { clearing = false }
-                } else if keySet, key == nil {
-                    Button("Remove Key") { clearing = true }
-                }
-                Button(keySet || key != nil ? "Change Key…" : "Set Key…") { editingKey = true }
-                    .accessibilityLabel("Set the Voice LLM's API Key")
-            }
+        field("Address", text: $address, prompt: "https://api.openai.com/v1")
+        field("Model", text: $remoteModel, prompt: "gpt-5-mini")
+        ServerKeyRow(name: "Language Model", stored: keySet, typed: key != nil, clearing: $clearing) { editingKey = true }
             .disabled(busy)
-        } label: {
-            Text("API key")
-            Text(VoiceLLMWording.keyCaption)
-        }
-        .sheet(isPresented: $editingKey) {
-            SecretSheet(key: "VOICE_LLM_API_KEY", title: "Voice LLM API key", replacing: keySet, typed: "",
-                        footnote: VoiceWording.keyFootnote, keep: { typed in
-                            let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-                            key = trimmed.isEmpty ? nil : trimmed
-                            if key != nil { clearing = false }
-                        })
-        }
-        if voice.llmSource == .remote, let llm = voice.llm, let state = VoiceLLMWording.remoteState(llm) {
-            LabeledContent("Server") {
-                HStack(spacing: 6) {
-                    StatusDot(state.tone)
-                    Text(state.text)
-                }
+            .help(VoiceLLMWording.keyHelp)
+            .sheet(isPresented: $editingKey) {
+                SecretSheet(key: "VOICE_LLM_API_KEY", title: "Language model API key", replacing: keySet, typed: "",
+                            keep: { typed in
+                                let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                                key = trimmed.isEmpty ? nil : trimmed
+                                if key != nil { clearing = false }
+                            })
             }
+        if voice.llmSource == .remote, voice.llm?.reachable == false {
+            NotAnsweringRow()
+        }
+    }
+
+    private func field(_ title: String, text: Binding<String>, prompt: String) -> some View {
+        LabeledContent(title) {
+            TextField(title, text: text, prompt: Text(prompt))
+                .onSubmit { commitRemote() }
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
+                .frame(width: 240)
+                .disabled(model.voiceLLMRun.isBusy)
         }
     }
 
@@ -245,21 +158,26 @@ struct VoiceLLMRows: View {
 
     // MARK: - What Apply asks for
 
-    /// The source picked against the one in use: whether it is a change, what Apply asks for,
+    /// The item picked against the one in use: whether it is a change, what Apply asks for,
     /// and why it can't be applied yet.
-    private func picking(_ chosen: VoiceLLMSource) -> VoiceLLMPending {
-        guard !inUse(chosen) else { return VoiceLLMPending() }
+    private func picking(_ chosen: Pick) -> VoiceLLMPending {
         let choice = choice(chosen)
-        let blocked = VoiceLLMWording.cannot(chosen, report: report, voice: voice)
-            ?? (choice == nil ? VoiceLLMWording.enterRemote : nil)
+        // A first set-up brings up the model shown by itself.
+        if picked == nil, VoiceLLMWording.firstSetUp(voice, report: report) != nil { return VoiceLLMPending() }
+        if let choice, VoiceLLMWording.isInUse(choice, voice: voice, report: report) { return VoiceLLMPending() }
+        let blocked: String? = switch chosen {
+        case .shared where report?.servers.localAgent.model == nil: VoiceLLMWording.noAgentModel
+        case .here where choice == nil: VoiceLLMWording.needsVoiceLLMTitle + "."
+        case .remote where choice == nil: VoiceLLMWording.enterRemote
+        default: nil
+        }
         return VoiceLLMPending(changed: true, choice: blocked == nil ? choice : nil, blocked: blocked)
     }
 
-    /// Revert: the source and the model in use, and no key typed or removed. A server
-    /// elsewhere's address typed and kept stays as a draft unless one is in use.
+    /// Revert: the model in use, and no key typed or removed. A server elsewhere's address
+    /// typed and kept stays as a draft unless one is in use.
     private func revert() {
         picked = nil
-        hereModel = nil
         key = nil
         clearing = false
         if voice.llmSource == .remote, let llm = voice.llm {
@@ -269,13 +187,12 @@ struct VoiceLLMRows: View {
     }
 
     /// What Apply asks for, from what is on screen; `nil` until it is enough.
-    private func choice(_ chosen: VoiceLLMSource) -> VoiceLLMChoice? {
+    private func choice(_ chosen: Pick) -> VoiceLLMChoice? {
         switch chosen {
         case .shared:
             return .shared
-        case .here:
-            let current = voice.llmSource == .here ? voice.llm?.model : nil
-            return (hereModel ?? current ?? report?.voiceLlmRecommended).map { .here(model: $0) }
+        case let .here(name):
+            return name.isEmpty ? nil : .here(model: name)
         case .remote:
             let url = address.trimmingCharacters(in: .whitespacesAndNewlines)
             let name = remoteModel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -284,19 +201,13 @@ struct VoiceLLMRows: View {
         }
     }
 
-    /// The source on screen is the one in use, as it is set.
-    private func inUse(_ chosen: VoiceLLMSource) -> Bool {
-        guard chosen == voice.llmSource, let choice = choice(chosen) else { return false }
-        return VoiceLLMWording.inUse(choice, voice: voice)
-    }
-
-    /// Return in a remote field, or leaving the screen with one typed in, when Remote or
-    /// Cloud is picked: the typed drafts kept, as a field is on Return or on losing focus —
-    /// in the app's own preferences, never Keryx's settings, so nothing is asked of a server,
-    /// no voice restarts, and nothing unchecked can ever be used. Apply stays a click, and is
-    /// the only thing that writes the settings.
+    /// Return in a remote field, or leaving the screen with one typed in: the typed drafts
+    /// kept, as a field is on Return or on losing focus — in the app's own preferences, never
+    /// Keryx's settings, so nothing is asked of a server, no voice restarts, and nothing
+    /// unchecked can ever be used. Apply stays a click, and is the only thing that writes the
+    /// settings.
     private func commitRemote() {
-        guard (picked ?? voice.llmSource) == .remote else { return }
+        guard (picked ?? VoiceLLMWording.inUse(voice, report: report)) == .remote else { return }
         model.keepVoiceLLMDraft(address: address, model: remoteModel)
     }
 
@@ -308,36 +219,41 @@ struct VoiceLLMRows: View {
         if let kept = draft.address { address = kept }
         if let kept = draft.model { remoteModel = kept }
     }
-
-    private func title(_ name: String) -> String {
-        report?.models.first { $0.name == name }?.title ?? name
-    }
 }
 
-/// How the This Mac section says where the voice's words come from.
+/// How This Mac's rows say where the voice's words come from.
 @MainActor enum VoiceLLMWording {
-    static func title(_ source: VoiceLLMSource) -> String {
-        switch source {
-        case .shared: "Same as Local Agent"
-        case .here: "On This Mac"
-        case .remote: "Remote or Cloud"
+    static let shared = "Same as Local Agent"
+    static let keyHelp = "OpenAI's own address uses your OpenAI key when there is none here"
+    static let noAgentModel = "Choose a model in Settings › Agents first."
+    static let enterRemote = "Enter the language model's address and model first."
+
+    /// The model of its own that a first set-up of the voice here brings up by itself
+    /// (`voice_llm_recommended`); `nil` once the voice is here, or when it shares the agent's.
+    static func firstSetUp(_ voice: VoiceStatus, report: ModelsReport?) -> String? {
+        voice.kind != .here && voice.llmSource == .shared ? report?.voiceLlmRecommended : nil
+    }
+
+    /// The menu's item for the words in use, or that a first set-up would use.
+    static func inUse(_ voice: VoiceStatus, report: ModelsReport?) -> VoiceLLMRows.Pick {
+        if let own = firstSetUp(voice, report: report) { return .here(own) }
+        switch voice.llmSource {
+        case .shared: return .shared
+        case .here: return .here(voice.llm?.model ?? "")
+        case .remote: return .remote
         }
     }
 
-    /// Under the LLM's title.
-    static let caption = "The language model that writes the replies"
-
-    static let sharedCaption = "The local agent's model, on its own server"
-    static let noAgentModel = "The local agent has no model yet: choose one in Settings › Agents › Local"
-    static let keyCaption = "Only if the server asks for one; OpenAI's own address uses your OpenAI key"
-    static let enterRemote = "Enter the language model's address and model first."
-
-    /// Why a source can't be applied yet; `nil` when it can.
-    static func cannot(_ source: VoiceLLMSource, report: ModelsReport?, voice: VoiceStatus) -> String? {
-        switch source {
+    /// The menu's tooltip: the agent's model, or the memory a model of its own takes.
+    static func help(_ pick: VoiceLLMRows.Pick, report: ModelsReport?) -> String? {
+        switch pick {
         case .shared:
-            return report?.servers.localAgent.model == nil ? "Choose a local model in Settings › Agents › Local first." : nil
-        case .here, .remote:
+            guard let agent = report?.servers.localAgent.model else { return nil }
+            return report?.models.first { $0.name == agent }?.title ?? agent
+        case let .here(name):
+            return report?.models.first { $0.name == name }
+                .map { "Needs \(Formatting.gigabytes($0.needsGb)) of memory" }
+        case .remote:
             return nil
         }
     }
@@ -345,48 +261,29 @@ struct VoiceLLMRows: View {
     /// The models a server of its own may run: the catalog, smallest first. Which fit is the
     /// CLI's to say (`fits_as_voice_llm`, marked in `menuTitle`); the agent's `fits` and
     /// `fits_with_voice_llm` answer another question and are never read here.
-    static func choices(_ models: [CatalogModel], current: String?) -> [CatalogModel] {
+    static func choices(_ models: [CatalogModel]) -> [CatalogModel] {
         models.sorted { $0.needsGb < $1.needsGb }
     }
 
-    /// "Qwen3.5 4B — Recommended, Fits", "… — Downloaded": the CLI's recommendation, whether
-    /// it fits as the voice's LLM (`fits_as_voice_llm`; no mark from a CLI without it), and
-    /// whether it is on disk.
-    static func menuTitle(_ entry: CatalogModel, recommended: String?) -> String {
-        let marks = [entry.name == recommended ? "Recommended" : nil, entry.fitsAsVoiceLlm == true ? "Fits" : nil,
-                     entry.downloaded ? "Downloaded" : nil].compactMap { $0 }
-        return marks.isEmpty ? entry.title : "\(entry.title) — \(marks.joined(separator: ", "))"
-    }
-
-    /// Under the model's title: what choosing it does, and — when the CLI says — that it
-    /// fits beside the agent's model and the speech models.
-    static func hereCaption(_ entry: CatalogModel?) -> String {
-        guard let entry else { return "A small, dedicated model replies fastest" }
-        let memory = "needs about \(Formatting.gigabytes(entry.needsGb)) of memory"
-        let fit = entry.fitsAsVoiceLlm == true ? ", and fits" : entry.fitsAsVoiceLlm == false ? ", more than is free" : ""
-        return (entry.downloaded ? "Downloaded; \(memory)" : "\(Formatting.gigabytes(entry.sizeGb)) to download; \(memory)")
-            + fit
-    }
-
-    /// The voice LLM's own server, in a few words.
-    static func serverState(_ llm: VoiceLLMStatus) -> String {
-        guard llm.reachable == true else { return llm.unitInstalled ? "Not serving its model" : "Not running" }
-        return "Running at " + (llm.url.map(VoiceWording.address) ?? "127.0.0.1")
-    }
-
-    /// A server elsewhere, once it is the voice's: answering or not; nothing when not asked.
-    static func remoteState(_ llm: VoiceLLMStatus) -> (tone: StatusDot.Tone, text: String)? {
-        guard let reachable = llm.reachable else { return nil }
-        return reachable ? (.ok, "Answering") : (.error, "Not answering")
+    /// "Qwen3.5 4B (recommended, 2.7 GB download)": the CLI's recommendation, whether it is
+    /// too big as the voice's (`fits_as_voice_llm`; no mark from a CLI without it), and what
+    /// choosing it downloads. `tooBig` is the caller's for the agent's model, which another
+    /// fit is said of.
+    static func menuTitle(_ entry: CatalogModel, recommended: String?, tooBig: Bool? = nil) -> String {
+        let marks = [entry.name == recommended ? "recommended" : nil,
+                     tooBig ?? (entry.fitsAsVoiceLlm == false) ? "too big" : nil,
+                     entry.downloaded ? nil : "\(Formatting.gigabytes(entry.sizeGb)) download"].compactMap { $0 }
+        return marks.isEmpty ? entry.title : "\(entry.title) (\(marks.joined(separator: ", ")))"
     }
 
     /// `choice` is what the voice uses now, working: the same source, the same model, its
     /// own server serving it (else Apply is the way to download and start it), the
-    /// same address with the key kept. A typed or removed key is a change.
-    static func inUse(_ choice: VoiceLLMChoice, voice: VoiceStatus) -> Bool {
+    /// same address with the key kept. A typed or removed key is a change, and so is the
+    /// agent's model picked where a first set-up would bring up one of the voice's own.
+    static func isInUse(_ choice: VoiceLLMChoice, voice: VoiceStatus, report: ModelsReport? = nil) -> Bool {
         guard source(choice) == voice.llmSource else { return false }
         switch choice {
-        case .shared: return true
+        case .shared: return firstSetUp(voice, report: report) == nil
         case let .here(name): return name == voice.llm?.model && voice.llm?.reachable == true
         case let .remote(url, name, key):
             return sameAddress(url, voice.llm?.url) && name == voice.llm?.model && key == .stored
@@ -414,7 +311,7 @@ struct VoiceLLMRows: View {
         }
     }
 
-    static let failed = "The voice LLM wasn't changed"
+    static let failed = "The language model wasn't changed"
 
     /// A refusal said as guidance: its title.
     static func guidanceTitle(_ refusal: LocalRefusal, assistant: String?) -> String {
@@ -430,7 +327,7 @@ struct VoiceLLMRows: View {
     static func guidanceDetail(_ refusal: LocalRefusal) -> String {
         switch refusal {
         case .liveCall: liveCallDetail
-        case .needsModel: "The voice uses the local agent's model. Choose one in Settings › Agents › Local."
+        case .needsModel: "The voice uses the local agent's model. Choose one in Settings › Agents."
         case .needsServer: VoiceWording.serverDownDetail
         case .needsVoiceLLM: needsVoiceLLMDetail
         case .needsVoiceLLMServer: voiceLLMServerDownDetail
@@ -443,12 +340,15 @@ struct VoiceLLMRows: View {
     }
 
     /// A stopped `voice llm`, while the CLI puts back what it was replacing.
-    static let stopping = "Stopping… restoring the previous voice LLM"
+    static let stopping = "Stopping… restoring the previous language model"
 
     static let liveCallDetail = "Changing it restarts the voice server, which ends the call. "
         + "Try again when the call ends."
-    static let needsVoiceLLMTitle = "Choose the voice LLM first"
-    static let needsVoiceLLMDetail = "The voice requires one. Choose it under LLM, then set up again."
-    static let voiceLLMServerDownTitle = "The voice LLM's server isn't running"
-    static let voiceLLMServerDownDetail = "The voice requires it. Start it, then set up again."
+    static let needsVoiceLLMTitle = "Choose a language model first"
+    static let needsVoiceLLMDetail = "Choose it under Language model, then apply again."
+    static let voiceLLMServerDownTitle = "The voice's language model isn't running"
+    static let voiceLLMServerDownDetail = "Start it, then apply again."
+    static let serverFailed = "The language model didn't start"
+    static let chooseAndApply = "Choose one under Language model. Apply downloads and starts it."
+    static let notDownloaded = "It isn't on this Mac yet."
 }

@@ -22,7 +22,6 @@ extension AppModel {
         model.status = .settled(client.statusReply)
         model.doctor = .settled(client.doctorReply)
         model.tasks = .settled(client.tasksReply.map { $0.filter { !$0.internal } })
-        model.usage = .settled(client.usageReply)
         model.models = .settled(client.modelsReply)
         model.config = .settled(client.configReply)
         model.approvals = .settled(client.approvalsReply)

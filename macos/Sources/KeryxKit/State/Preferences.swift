@@ -67,20 +67,12 @@ public final class Preferences: @unchecked Sendable {
         set { setDraft(newValue, forKey: Keys.voiceLLMDraftModel) }
     }
 
-    /// The cloud agent (`claude`, `codex`) last in use: what Settings › Agents' Cloud brings
-    /// back after the local agent has had the work.
-    public var lastCloudAgent: String? {
-        get { defaults.string(forKey: Keys.lastCloudAgent) }
-        set { setDraft(newValue, forKey: Keys.lastCloudAgent) }
-    }
-
     private func setDraft(_ value: String?, forKey key: String) {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(trimmed, forKey: key) }
     }
 
     private enum Keys {
-        static let lastCloudAgent = "lastCloudAgent"
         static let voiceLLMDraftAddress = "voiceLLMDraftAddress"
         static let voiceLLMDraftModel = "voiceLLMDraftModel"
         static let detachedStop = "detachedStop"

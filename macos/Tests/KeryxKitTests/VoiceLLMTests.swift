@@ -73,21 +73,17 @@ import KeryxTestSupport
         await model.voiceSetup.settled()
     }
 
-    @Test func theVoiceLLMsServerStartsAndStops() async {
+    @Test func theVoiceLLMsServerStarts() async {
         let run = ManualRun<ModelServerStarted>()
         let client = StubClient { $0.voiceLLMServer = { run.stream() } }
         let model = await makeModel(client: client)
         defer { model.stop() }
         #expect(model.runVoiceLLMServer())
         #expect(client.calls.last == "models start --voice-llm")
-        // Not stopped while it starts.
-        #expect(await model.stopVoiceLLMServer() == .failure(.refused(AppModel.voiceLLMServerInUse)))
         run.send(.done(ModelServerStarted(url: "http://127.0.0.1:8091/v1", servedModel: "qwen3.5-4b")))
         run.finish()
         await model.voiceLLMServerRun.settled()
-        #expect(await model.stopVoiceLLMServer() == .success(ServiceResult(ok: true, message: "done")))
-        #expect(client.calls.contains("service uninstall --voice-llm"))
-        #expect(!model.stoppingVoiceLLMServer)
+        #expect(model.voiceLLMServerRun.result?.servedModel == "qwen3.5-4b")
     }
 
     @Test func cancellingTheRunsStopsTheVoiceLLMToo() async {

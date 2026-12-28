@@ -8,6 +8,11 @@
       "detail": "NVIDIA's fast recogniser, in 25 European languages"
     },
     {
+      "value": "parakeet-ultra",
+      "label": "Parakeet Ultra",
+      "detail": "A more accurate Parakeet, and half the download"
+    },
+    {
       "value": "whisper",
       "label": "Distil-Whisper",
       "detail": "A smaller, faster Whisper; English only"

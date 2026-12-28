@@ -1,32 +1,20 @@
 import Foundation
 import KeryxKit
 
-/// Where the Local branches of Settings › Voice and Agents can be asked to scroll to and
-/// mark (`AppModel.modelsSpotlight`), besides a catalog model by its name.
+/// Where Settings › Agents can be asked to scroll to and mark (`AppModel.modelsSpotlight`),
+/// besides a catalog model by its name.
 enum ModelsAnchor {
     static let modelServer = "model-server"
-    static let voiceModels = "voice-models"
-    /// The voice LLM's own server.
-    static let voiceLLMServer = "voice-llm-server"
-    /// This Mac's voice sections, on Settings › Voice.
-    static let voice: Set<String> = [voiceModels, voiceLLMServer]
 }
 
 extension AppModel {
-    /// Settings › Voice or Agents, Local, scrolled to `anchor` (a catalog model's name, or a
-    /// `ModelsAnchor`) and marked a moment: the voice's own sections on Voice, the rest on
-    /// Agents.
-    func show(inModels anchor: String) {
-        modelsSpotlight = anchor
-        request(.local(ModelsAnchor.voice.contains(anchor) ? .voice : .agents))
-    }
-
-    /// Settings › Agents, Local, at the model recommended for this Mac — or at its first
-    /// model, when the catalog has not been read.
+    /// Settings › Agents, This Mac, at the model recommended for it — or at the first model,
+    /// when none is.
     func showRecommendedModel() {
         let models = self.models.value?.models ?? []
         let recommended = models.first { $0.recommended } ?? ModelsOrder.sorted(models).first
-        show(inModels: recommended?.name ?? ModelsAnchor.modelServer)
+        modelsSpotlight = recommended?.name ?? ModelsAnchor.modelServer
+        request(.local(.agents))
     }
 }
 
@@ -72,20 +60,8 @@ enum LocalRefusal: Equatable {
     }
 }
 
-/// How Local Models says what its servers are doing.
+/// How Settings › Agents says what its model server is doing.
 @MainActor enum ModelsWording {
-    /// The model server's state in a few words: "Running at 127.0.0.1:8090", "Not running".
-    static func serverState(_ llm: LLMServer) -> String {
-        llm.reachable ? "Running at \(Address.of(llm.url, port: llm.port))" : "Not running"
-    }
-
-    /// Under the model server's status: llama.cpp installed or not, and whether it starts at
-    /// login. "llama.cpp installed, starts at login".
-    static func serverCaption(_ llm: LLMServer) -> String {
-        let program = llm.binary == nil ? "llama.cpp not installed; Start Model Server installs it" : "llama.cpp installed"
-        return [program, llm.unitInstalled ? "starts at login" : nil].compactMap { $0 }.joined(separator: ", ")
-    }
-
     /// Where Local Models should be shown when asked to without saying where: the
     /// recommended model while no model is chosen and downloaded, the model server while it
     /// isn't running; `nil` when nothing is left to do here.
@@ -103,27 +79,10 @@ enum LocalRefusal: Equatable {
         }
     }
 
-    /// Why the model server cannot be started from here, or `nil` when it can: no model
-    /// chosen for it, or the local agent's model served by something else (Ollama).
-    static func cannotStart(_ servers: Servers) -> String? {
-        guard servers.llm.model == nil else { return nil }
-        guard servers.localAgent.model != nil, let base = servers.localAgent.baseUrl else {
-            return "Choose a model below first."
-        }
-        return "The local agent's model is served at \(VoiceWording.address(base)), not by this Mac's model server."
-    }
-
-    /// Whether the speech models are on this Mac yet.
-    static func speechModels(ready: Bool) -> String {
-        ready ? "Downloaded" : "Not downloaded"
-    }
-
-    static let speechModelsNote = "Apply downloads them too, or download them now."
-
     static let serverFailed = "The model server didn't start"
     static let downloadFailed = "The speech models didn't download"
     static let chooseModelFirst = "Choose a model first"
-    static let chooseModelDetail = "Download one below and choose it under Model, above."
+    static let chooseModelDetail = "Download one below, then choose it under Model."
 
     /// The question before Stop Model Server, while this Mac's voice takes its words from it.
     static func stopQuestion(assistant: String?) -> (title: String, message: String) {

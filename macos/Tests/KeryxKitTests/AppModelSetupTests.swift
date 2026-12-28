@@ -276,7 +276,7 @@ import KeryxPreview
     }
 
     /// I4: a failed install still reads the units, the status, the plan and the doctor
-    /// again — not only a success — so the checklist never keeps showing what the
+    /// again — not only a success — so the Overview never keeps showing what the
     /// attempt already changed, whichever way it ended. The reread itself runs side by
     /// side (`refresh([Part])`), so only the install's own call is first; the rest can
     /// land in any order.
