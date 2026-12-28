@@ -38,8 +38,7 @@ package struct PhoneLineFrame: View {
     package var body: some View {
         let facts = WizardFacts(model)
         let who = WizardWording.assistant(facts, status: model.status.value)
-        let steps = PhoneSteps(facts: facts, numbers: model.phoneNumbers.value, tunnel: model.phoneTunnel.value,
-                               webhooks: model.phoneWebhooks.value)
+        let steps = PhoneSteps(facts: facts, numbers: model.phoneNumbers.value, tunnel: model.phoneTunnel.value)
         WizardPage(symbol: .system("phone"), title: WizardWording.phoneTitle,
                    sentence: WizardWording.phoneSentence(who), position: wizard.position(facts)) {
             ScrollView {
@@ -265,13 +264,11 @@ package struct PhoneSteps {
     let facts: WizardFacts
     let numbers: PhoneNumbers?
     let tunnel: PhoneTunnel?
-    let webhooks: PhoneWebhooks?
 
-    package init(facts: WizardFacts, numbers: PhoneNumbers?, tunnel: PhoneTunnel?, webhooks: PhoneWebhooks?) {
+    package init(facts: WizardFacts, numbers: PhoneNumbers?, tunnel: PhoneTunnel?) {
         self.facts = facts
         self.numbers = numbers
         self.tunnel = tunnel
-        self.webhooks = webhooks
     }
 
     /// What a refused account says; Twilio's own words (and its status code) are details.
@@ -298,9 +295,6 @@ package struct PhoneSteps {
     var tunnelReady: Bool { tunnel?.kind != nil && tunnel?.signedIn != false }
     /// Calls can reach this Mac, at an address that is saved.
     package var reachDone: Bool { tunnelReady && savedHost != nil }
-
-    /// Twilio sends the number's calls here.
-    package var pointedHere: Bool { webhooks?.matches == true && webhooks?.error == nil }
 
     /// What Continue saves that is not saved yet: the number shown (the account's first, if
     /// none was picked) and the hostname typed.

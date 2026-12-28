@@ -67,8 +67,7 @@ import KeryxTestSupport
             await aboutYou(AboutYouAnswers(name: "", assistant: "", numbers: ["+1 555 000 1111"]), pin: .now, model)
             _ = await model.set(key: "TWILIO_ACCOUNT_SID", to: "AC" + String(repeating: "0", count: 32))
             _ = await model.setSecret("TWILIO_AUTH_TOKEN", value: "tok")
-            let steps = PhoneSteps(facts: facts(), numbers: PreviewData.phoneNumbers, tunnel: PreviewData.phoneTunnel,
-                                   webhooks: nil)
+            let steps = PhoneSteps(facts: facts(), numbers: PreviewData.phoneNumbers, tunnel: PreviewData.phoneTunnel)
             _ = await WizardWrite.apply(steps.writes(pickedNumber: "+15550001111", typedHost: "ada.ngrok-free.dev"),
                                         with: model)
             _ = await model.applyPhoneWebhooks()
