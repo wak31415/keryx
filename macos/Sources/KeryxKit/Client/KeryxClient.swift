@@ -31,6 +31,7 @@ public protocol KeryxClient: Sendable {
     func unset(keys: [String]) async throws
     func approvals(limit: Int) async throws -> ApprovalsReport
     func setEscalation(enabled: Bool) async throws
+    func installApprovalHook() async throws
     func memory() async throws -> MemoryDocument
     func restart(force: Bool) async throws
 

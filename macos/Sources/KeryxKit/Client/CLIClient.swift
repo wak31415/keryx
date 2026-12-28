@@ -118,6 +118,10 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         _ = try await execute(request(["approvals", enabled ? "--enable" : "--disable"]))
     }
 
+    public func installApprovalHook() async throws {
+        _ = try await execute(request(["approvals", "--install-hook"]))
+    }
+
     public func restart(force: Bool) async throws {
         var arguments = ["restart", "--reason", Self.restartReason]
         if force { arguments.append("--force") }

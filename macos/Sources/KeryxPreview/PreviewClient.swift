@@ -289,6 +289,7 @@ public struct PreviewClient: KeryxClient {
     public func setSecret(key: String, value: String) async throws { try check() }
     public func unset(key: String) async throws { try check() }
     public func setEscalation(enabled: Bool) async throws { try check() }
+    public func installApprovalHook() async throws { try check() }
     public func restart(force: Bool) async throws { try check() }
 
     // MARK: Setup

@@ -229,7 +229,8 @@ Refresh (⌘R) reads everything again.
   --stdin`, the digits typed twice and compared, never shown or logged), and replaces one
   only after two confirmations.
 - **It never answers an approval.** Only the phone's keypad can. The app can pause the
-  approval calls, which is `keryx approvals --disable`.
+  approval calls, which is `keryx approvals --disable`; turning them on adds Claude Code's
+  hook when it is missing (`--install-hook`).
 - **A secret goes on stdin.** It reaches `keryx config set KEY --stdin`, never argv or a
   log, and the app never shows it again.
 - **It runs as the owner, never as the service.** It removes `KERYX_ACTOR` from every
@@ -247,7 +248,7 @@ The app reads and changes Keryx through these commands:
 - `keryx status --json`
 - `keryx doctor --json`
 - `keryx tasks list --json`, `keryx tasks show ID --json`, `keryx tasks usage --json`
-- `keryx approvals --json`, and `--enable` / `--disable`
+- `keryx approvals --json`, and `--enable` / `--disable` / `--install-hook`
 - `keryx models list --json`, `keryx models pull NAME --json` (JSON lines),
   `keryx models use NAME [--default-agent] --json`
 - `keryx memory --json`

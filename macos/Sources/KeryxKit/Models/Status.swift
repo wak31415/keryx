@@ -78,6 +78,8 @@ public struct ApprovalsState: Codable, Sendable, Equatable {
     public var ok: Bool
     public var error: String?
     public var escalationEnabled: Bool
+    /// Whether Claude Code runs Keryx's hook, without which no call ever comes.
+    public var hookInstalled: Bool
 }
 
 public struct Paths: Codable, Sendable, Equatable {

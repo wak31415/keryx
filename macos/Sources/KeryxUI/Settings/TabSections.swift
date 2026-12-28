@@ -22,6 +22,7 @@ struct ApprovalCallsSwitch: View {
                         .textSelection(.enabled)
                 }
             }
+            .help("Turning this on adds a hook to Claude Code's settings")
             .disabled(pending != nil)
             .id(Self.key)
         }

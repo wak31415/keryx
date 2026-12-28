@@ -25,6 +25,7 @@ from typing import Any
 
 from keryx.app import TASK_DB_NAME
 from keryx.approvals.audit_log import escalation_enabled
+from keryx.approvals.hook_install import hook_installed
 from keryx.config import Settings
 from keryx.continuity.memory import memory_path
 from keryx.logging_util import mask_numbers
@@ -53,7 +54,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "assistant": {"name": ""},
     "agents": {"default": "", "enabled": []},
     "tasks": {"running": 0, "queued": 0, "unreported": 0},
-    "approvals": {"escalation_enabled": True},
+    "approvals": {"escalation_enabled": True, "hook_installed": False},
     "paths": {
         "config": "", "data": "", "state": "", "cache": "", "logs": "", "memory": "",
     },
@@ -177,7 +178,8 @@ def _tasks(settings: Settings) -> dict[str, Any]:
 
 
 def _approvals(settings: Settings) -> dict[str, Any]:
-    return {"escalation_enabled": escalation_enabled(settings.state_dir)}
+    return {"escalation_enabled": escalation_enabled(settings.state_dir),
+            "hook_installed": hook_installed()}
 
 
 def _paths(settings: Settings) -> dict[str, Any]:
@@ -293,7 +295,9 @@ def _tasks_text(part: dict[str, Any]) -> str:
 def _approvals_text(part: dict[str, Any]) -> str:
     if not part["ok"]:
         return _unknown(part)
-    return "on" if part["escalation_enabled"] else "off (kill switch)"
+    if not part["escalation_enabled"]:
+        return "off (kill switch)"
+    return "on" if part["hook_installed"] else "off (keryx approvals --install-hook)"
 
 
 def format_status(report: dict[str, Any]) -> list[str]:

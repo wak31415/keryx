@@ -10,6 +10,7 @@ import pytest
 from keryx import status
 from keryx.app import TASK_DB_NAME
 from keryx.approvals.broker import KILL_SWITCH_NAME, STATE_DIR_NAME
+from keryx.approvals.hook_install import install_hook
 from keryx.config import Settings
 from keryx.continuity.memory import memory_path
 from keryx.restart import service
@@ -41,7 +42,7 @@ FAILED_DEFAULTS = {
     "assistant": {"name": ""},
     "agents": {"default": "", "enabled": []},
     "tasks": {"running": 0, "queued": 0, "unreported": 0},
-    "approvals": {"escalation_enabled": True},
+    "approvals": {"escalation_enabled": True, "hook_installed": False},
     "paths": {
         "config": "", "data": "", "state": "", "cache": "", "logs": "", "memory": "",
     },
@@ -96,7 +97,9 @@ def test_a_healthy_machine_reads_as_the_contract_says(settings):
     assert report["tasks"] == {
         "ok": True, "error": None, "running": 0, "queued": 0, "unreported": 0,
     }
-    assert report["approvals"] == {"ok": True, "error": None, "escalation_enabled": True}
+    assert report["approvals"] == {
+        "ok": True, "error": None, "escalation_enabled": True, "hook_installed": False,
+    }
     json.dumps(report)  # one JSON document, nothing in it that will not serialise
 
 
@@ -460,6 +463,7 @@ def test_settings_that_cannot_load_still_make_a_whole_document():
 
 
 def test_the_text_of_a_healthy_machine_is_five_lines(settings):
+    install_hook(settings.state_dir)
     lines = format_status(build_status(settings, probes=FAKE))
 
     assert len(lines) == 5
@@ -468,6 +472,9 @@ def test_the_text_of_a_healthy_machine_is_five_lines(settings):
     assert lines[2].split()[1:] == ["none", "live"]
     assert lines[3].split()[1:] == ["0", "running,", "0", "queued,", "0", "not", "yet", "told"]
     assert lines[4].split()[2:] == ["on"]
+
+    install_hook(settings.state_dir, uninstall=True)
+    assert "--install-hook" in format_status(build_status(settings, probes=FAKE))[4]
 
 
 def test_the_text_says_stopped_and_not_installed(settings):

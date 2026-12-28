@@ -55,7 +55,8 @@
   "approvals": {
     "ok": true,
     "error": null,
-    "escalation_enabled": true
+    "escalation_enabled": true,
+    "hook_installed": true
   },
   "paths": {
     "ok": true,

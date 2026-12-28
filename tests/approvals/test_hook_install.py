@@ -11,7 +11,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from keryx.approvals.hook_install import hook_source, install_hook
+from keryx.approvals.hook_install import hook_installed, hook_source, install_hook
 from keryx.cli import app
 
 
@@ -95,6 +95,23 @@ def test_the_command_installs_into_the_configured_state_dir(tmp_path):
     assert result.exit_code == 0, result.output
     assert "KERYX_STATE_DIR=" in hook_commands()["PermissionRequest"]
     assert "keryx approvals --disable" in result.output
+
+
+def test_whether_the_hook_is_installed_is_read_from_claude_codes_settings(tmp_path):
+    assert not hook_installed()
+    install_hook(tmp_path / "state")
+    assert hook_installed()
+
+    script = claude() / "hooks" / "keryx_approval.py"
+    script.unlink()
+    assert not hook_installed(), "wired to a script that is gone"
+
+    install_hook(tmp_path / "state")
+    install_hook(tmp_path / "state", uninstall=True)
+    assert not hook_installed()
+    for text in ("{not json", "[]", '{"hooks": null}'):
+        (claude() / "settings.json").write_text(text)
+        assert not hook_installed(), text
 
 
 def test_the_service_may_not_install_the_hook(monkeypatch):

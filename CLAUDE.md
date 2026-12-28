@@ -625,7 +625,8 @@ remember:
   environment and skips the launchd plist. It sets the PIN only through `keryx pin set
   --stdin [--replace]`, with the CLI's own safeguards: the owner's alone, digits typed twice
   and compared, never shown or logged, a TTY refused, replacing only when asked; it cannot
-  approve anything (it can pause the approval calls). A secret goes on stdin and nowhere
+  approve anything (it can pause the approval calls; turning them on adds Claude Code's hook
+  when `status --json` says it is missing). A secret goes on stdin and nowhere
   else (`config set|verify KEY --stdin`, `pin set --stdin`, a sign-in's code). Its command log is an allowlist (`CommandLog`): the subcommand, its verb and its
   flags from fixed lists, every other word `…`, then the exit code and the duration;
   stdin, the environment and the output never. The snapshots photograph only the app's own

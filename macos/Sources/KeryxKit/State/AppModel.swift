@@ -663,9 +663,10 @@ public final class AppModel {
     }
 
     /// Whether Keryx rings about a Claude Code prompt left waiting: the approval calls are
-    /// enabled in its settings, and not switched off since.
+    /// enabled in its settings, not switched off since, and Claude Code runs the hook that
+    /// tells Keryx.
     public var approvalCalls: Bool {
-        !approvalsDisabled
+        !approvalsDisabled && status.value?.approvals.hookInstalled != false
             && (approvals.value?.escalationEnabled ?? status.value?.approvals.escalationEnabled ?? true)
     }
 
@@ -674,10 +675,14 @@ public final class AppModel {
     }
 
     /// Turns the approval calls on or off (the kill switch; no restart needed). On also
-    /// enables them in Keryx's settings, when they are not.
+    /// enables them in Keryx's settings and adds Claude Code's hook, when either is missing.
     public func setApprovalCalls(_ enabled: Bool) async -> KeryxError? {
         if enabled, approvalsDisabled,
            let error = await set(key: "APPROVALS_ENABLED", to: "true") {
+            return error
+        }
+        if enabled, status.value?.approvals.hookInstalled == false,
+           let error = await perform({ try await $0.installApprovalHook() }, writing: .setting) {
             return error
         }
         if let error = await perform({ try await $0.setEscalation(enabled: enabled) }, writing: .setting) {

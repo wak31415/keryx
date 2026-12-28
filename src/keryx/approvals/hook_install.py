@@ -57,6 +57,17 @@ def hook_commands(target: Path, state_dir: Path) -> tuple[str, str]:
     return raise_command, resolve_command
 
 
+def hook_installed() -> bool:
+    """Whether Claude Code runs the hook, without which nothing reaches the broker."""
+    claude = claude_config_dir()
+    try:
+        settings = json.loads((claude / "settings.json").read_text(encoding="utf-8") or "{}")
+        groups = settings["hooks"]["PermissionRequest"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return HOOK_FILE in json.dumps(groups) and (claude / "hooks" / HOOK_FILE).is_file()
+
+
 def install_hook(state_dir: Path, *, uninstall: bool = False) -> Path:
     """Install (or remove) the hook; the settings file it changed."""
     claude = claude_config_dir()

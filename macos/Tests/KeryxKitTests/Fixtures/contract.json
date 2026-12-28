@@ -67,7 +67,8 @@
    "approvals": {
     "ok": "boolean",
     "error": "string|null",
-    "escalation_enabled": "boolean"
+    "escalation_enabled": "boolean",
+    "hook_installed": "boolean"
    },
    "paths": {
     "ok": "boolean",

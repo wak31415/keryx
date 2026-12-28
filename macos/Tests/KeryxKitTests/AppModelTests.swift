@@ -300,6 +300,24 @@ import KeryxPreview
         #expect(model.approvalCalls)
     }
 
+    /// With no hook in Claude Code no call ever comes, so the switch is off until it adds one.
+    @Test func turningApprovalCallsOnAddsAMissingHook() async {
+        func status(_ installed: Bool) -> StatusReport {
+            var status = PreviewData.status
+            status.approvals.hookInstalled = installed
+            return status
+        }
+        let client = StubClient { $0.status = .success(status(false)) }
+        let model = makeModel(client: client)
+        await model.start()
+        defer { model.stop() }
+        #expect(!model.approvalCalls)
+        client.update { $0.status = .success(status(true)) }
+        #expect(await model.setApprovalCalls(true) == nil)
+        #expect(client.calls.filter { $0.hasPrefix("approvals --") } == ["approvals --install-hook", "approvals --enable"])
+        #expect(model.approvalCalls)
+    }
+
     @Test func aDownloadThatFinishesRefreshesModels() async {
         let client = StubClient {
             $0.pull = { _ in PullStream(AsyncThrowingStream { $0.yield(.done(path: "/m.gguf")); $0.finish() }) }

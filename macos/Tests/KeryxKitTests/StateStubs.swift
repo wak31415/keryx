@@ -169,6 +169,7 @@ final class StubClient: KeryxClient, @unchecked Sendable {
     func setEscalation(enabled: Bool) async throws {
         try write("approvals \(enabled ? "--enable" : "--disable")")
     }
+    func installApprovalHook() async throws { try write("approvals --install-hook") }
     func memory() async throws -> MemoryDocument { try answer("memory") { $0.memory } }
     func restart(force: Bool) async throws {
         let wait = lock.withLock { replies.restartWait }

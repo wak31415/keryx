@@ -159,6 +159,8 @@ import KeryxPreview
         #expect(last() == ["approvals", "--disable"])
         try await client.setEscalation(enabled: true)
         #expect(last() == ["approvals", "--enable"])
+        try await client.installApprovalHook()
+        #expect(last() == ["approvals", "--install-hook"])
         _ = try await client.memory()
         #expect(last() == ["memory", "--json"])
         try await client.restart(force: false)
