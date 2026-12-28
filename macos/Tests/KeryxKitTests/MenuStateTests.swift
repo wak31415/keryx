@@ -73,10 +73,10 @@ import KeryxPreview
     }
 
     @Test func headlines() {
-        #expect(MenuState.idle.headline == "Keryx is running")
-        #expect(MenuState.working(2).headline == "Keryx is running")
-        #expect(MenuState.stopped.headline == "Keryx is stopped")
-        #expect(MenuState.notInstalled.headline == "Keryx isn't running")
+        #expect(MenuState.idle.headline == "Keryx is answering calls")
+        #expect(MenuState.working(2).headline == "Keryx is answering calls")
+        #expect(MenuState.stopped.headline == "Keryx isn't answering calls")
+        #expect(MenuState.notInstalled.headline == "Keryx isn't answering calls")
         #expect(MenuState.notFound.headline == "Keryx isn't on this Mac")
         #expect(MenuState.locating.headline == "Looking for Keryx…")
         #expect(MenuState.attention("Last restart failed").headline == "Last restart failed")

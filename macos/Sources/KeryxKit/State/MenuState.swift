@@ -73,9 +73,8 @@ public enum MenuState: Equatable, Sendable {
         switch self {
         case .locating: "Looking for Keryx…"
         case .notFound: "Keryx isn't on this Mac"
-        case .stopped: "Keryx is stopped"
-        case .notInstalled: "Keryx isn't running"
-        case .idle, .working: "Keryx is running"
+        case .stopped, .notInstalled: "Keryx isn't answering calls"
+        case .idle, .working: "Keryx is answering calls"
         case let .attention(reason): reason
         }
     }

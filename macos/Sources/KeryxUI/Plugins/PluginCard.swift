@@ -68,12 +68,12 @@ struct PluginCard: View {
                 .padding(.horizontal, -6)
                 .padding(.vertical, -2)
         }
-        ForEach(fields.important) { row($0) }
+        // Under the title they belong to, past the tile.
+        ForEach(fields.important) { row($0).padding(.leading, 40) }
         if !fields.more.isEmpty {
             DisclosureGroup("Advanced", isExpanded: $showsMore) {
                 ForEach(fields.more) { row($0) }
             }
-            // Under the title it belongs to, past the tile.
             .padding(.leading, 40)
         }
         if let failure { ErrorText(failure) }

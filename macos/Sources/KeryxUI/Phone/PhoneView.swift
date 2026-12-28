@@ -183,7 +183,7 @@ private struct PhoneForm: View {
     // MARK: - The tunnel
 
     private func tunnel(titles: [String: String]) -> some View {
-        Section("Public Address") {
+        Section {
             TunnelSetup()
             if let host = row("PUBLIC_HOST") {
                 ConfigRowView(row: host, titles: titles)

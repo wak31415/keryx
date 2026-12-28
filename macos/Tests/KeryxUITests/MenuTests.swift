@@ -21,12 +21,12 @@ import KeryxPreview
         status.tasks.unreported = 2
         let state = menuState(location: Loadable(value: .fixture, updatedAt: nil), status: status, statusError: nil)
         #expect(state == .attention("2 results not yet reported"))
-        #expect(MenuContent.stateLine(state, status: status) == "Keryx is running")
+        #expect(MenuContent.stateLine(state, status: status) == "Keryx is answering calls")
 
         status.restart.state = "failed"
         let failed = menuState(location: Loadable(value: .fixture, updatedAt: nil), status: status, statusError: nil)
         #expect(MenuContent.stateLine(failed, status: status) == "Last restart failed")
-        #expect(MenuContent.stateLine(.stopped, status: status) == "Keryx is stopped")
+        #expect(MenuContent.stateLine(.stopped, status: status) == "Keryx isn't answering calls")
     }
 
     @Test func theMenuAndTheSettingsWindowAreInTheCatalog() {

@@ -40,7 +40,7 @@ package struct PhoneLineFrame: View {
         let steps = PhoneSteps(facts: facts, numbers: model.phoneNumbers.value, tunnel: model.phoneTunnel.value)
         WizardPage(title: WizardWording.phoneTitle, position: wizard.position(facts)) {
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: 10) {
                     account(steps)
                     if steps.accountDone { number(steps) }
                     if steps.accountDone, !steps.choices.isEmpty { address(steps) }

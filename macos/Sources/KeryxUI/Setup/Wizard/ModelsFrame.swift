@@ -190,7 +190,6 @@ package struct ModelsFrame: View {
             Spacer()
             if !saved, let page = WizardWording.keyPage("OPENAI_API_KEY") {
                 Link("Get a Key", destination: page)
-                    .foregroundStyle(.tint)
             }
             Button(saved ? "Change Key…" : "Add Key…") {
                 secret = SecretRequest(key: "OPENAI_API_KEY", title: row?.shownTitle ?? "OpenAI API key",
@@ -351,7 +350,6 @@ package struct ModelsFrame: View {
                     if let key = ModelsRules.keyFor(place), let page = WizardWording.keyPage(key) {
                         Link("Get a Key", destination: page)
                             .font(.callout)
-                            .foregroundStyle(.tint)
                     }
                     Button("Add Key…") { askKey(place, row: keyRow) }
                         .controlSize(.regular)

@@ -5,7 +5,7 @@ import SwiftUI
 /// collapsed Advanced disclosure at the foot of a tab drawn by a view of its own (Voice,
 /// Agents, Phone), which shows its key settings in place. Nothing is drawn before the
 /// settings are read, or for a tab with no advanced setting. `except`: advanced settings the
-/// view shows in place instead, which are not repeated here. `extra`: rows of the view's own
+/// view shows in place instead, or that do nothing for what it shows. `extra`: rows of the view's own
 /// that belong here, over the settings, which edit `extraKeys`.
 struct ScreenAdvancedSection<Extra: View>: View {
     let tab: SettingsTab

@@ -26,13 +26,16 @@ public struct VoiceView: View {
     /// The way a setting asked for by its key is edited on; nil for one every way shows.
     static func mode(focusing key: String) -> VoiceMode? {
         switch key {
-        case "OPENAI_API_KEY", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE": .openai
+        case "OPENAI_API_KEY", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE", "OPENAI_TRANSCRIPTION_MODEL": .openai
         case "VOICE_BASE_URL", "VOICE_API_KEY": .server
-        // The ports and the extra flags are Advanced's, shown whichever way is.
-        case "VOICE_SERVER_ARGS", "VOICE_SERVER_PORT", "VOICE_LLM_SERVER_PORT": nil
         case _ where key.hasPrefix("VOICE_SERVER_") || key.hasPrefix("VOICE_LLM"): .here
         default: nil
         }
+    }
+
+    /// The settings only another way than `mode` uses, which Advanced leaves out.
+    static func others(_ rows: [ConfigRow], than mode: VoiceMode) -> Set<String> {
+        Set(rows.map(\.key).filter { key in Self.mode(focusing: key).map { $0 != mode } ?? false })
     }
 
     /// This screen answers `request` (`RequestAnswer`): This Mac's Apply, and a voice of the
@@ -93,7 +96,8 @@ public struct VoiceView: View {
                         ConfigRows(rows: (model.config.value ?? []).filter { $0.key == "TRANSCRIPTION_LANGUAGE" },
                                    titles: Wording.titles(model.config.value), focus: model.settingsFocus)
                     }
-                    ScreenAdvancedSection(tab: .voice, extraKeys: HereAdvancedRows.keys, open: advancedOpen) {
+                    ScreenAdvancedSection(tab: .voice, except: Self.others(model.config.value ?? [], than: chosen),
+                                          extraKeys: HereAdvancedRows.keys, open: advancedOpen) {
                         if chosen == .here { HereAdvancedRows(voice: voice, draft: here) }
                     }
                 }

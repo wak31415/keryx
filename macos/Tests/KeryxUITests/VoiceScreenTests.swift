@@ -214,7 +214,18 @@ import KeryxPreview
         #expect(VoiceView.mode(focusing: "VOICE_SERVER_STT") == .here)
         #expect(VoiceView.mode(focusing: "VOICE_LLM_API_KEY") == .here)
         #expect(VoiceView.mode(focusing: "VOICE_BASE_URL") == .server)
-        #expect(VoiceView.mode(focusing: "VAD_THRESHOLD") == nil, "Advanced is on every way")
+        #expect(VoiceView.mode(focusing: "VAD_THRESHOLD") == nil, "every way has it")
+    }
+
+    /// Advanced shows a way's own settings only while it is the way shown.
+    @Test func advancedLeavesOutWhatTheWayDoesNotUse() {
+        func shown(_ mode: VoiceMode) -> [String] {
+            let others = VoiceView.others(PreviewData.config, than: mode)
+            return ConfigWording.advancedRows(PreviewData.config, on: .voice).map(\.key).filter { !others.contains($0) }
+        }
+        #expect(shown(.openai).contains("OPENAI_TRANSCRIPTION_MODEL") && !shown(.openai).contains("VOICE_SERVER_PORT"))
+        #expect(shown(.here).contains("VOICE_SERVER_PORT") && !shown(.here).contains("OPENAI_TRANSCRIPTION_MODEL"))
+        for mode in [VoiceMode.openai, .here, .server] { #expect(shown(mode).contains("VAD_THRESHOLD")) }
     }
 
     /// Back on OpenAI, a server elsewhere keeps its address: Your Own Server offers it again.
