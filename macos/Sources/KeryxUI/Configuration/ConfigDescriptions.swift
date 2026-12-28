@@ -1,17 +1,25 @@
 import KeryxKit
 
 /// The app's own words for the settings whose description, as `keryx config list` gives it,
-/// is written for a terminal: a command to run, a folder's variable, a script. The CLI's
-/// descriptions also make `docs/configuration.md`, so they stay as they are; under a row's
-/// title the app says these instead, and the tooltip keeps the CLI's whole, with the key.
-/// Keys named here (`OPENAI_API_KEY`) are said by their titles, as any description's are.
+/// is written for a terminal, or longer than a tooltip should be. The CLI's descriptions
+/// also make `docs/configuration.md`, so they stay as they are; a row's tooltip says these
+/// instead. Keys named here (`OPENAI_API_KEY`) are said by their titles, as any description's
+/// are.
 enum ConfigDescriptions {
     static let overrides: [String: String] = [
-        "AGENT_BACKEND":
-            "The coding agent a task runs on when nobody names one out loud. Keryx itself may switch it only "
-            + "among AGENTS_ENABLED.",
-        "AGENTS_ENABLED":
-            "Every agent a task may be sent to. Keryx won't start with a default agent that isn't among them.",
+        "AGENT_BACKEND": "The agent a session runs on when you don't name one.",
+        "AGENTS_ENABLED": "The agents a session may run on when you name one out loud.",
+        "ALLOWED_CALLERS": "Keryx answers calls from these numbers only.",
+        "OWNER_NUMBER": "The number Keryx calls first.",
+        "BRIEFING_BEFORE_PIN":
+            "Results and what the assistant remembers are read out before you give the PIN.",
+        "SMS_ENABLED": "Not every Twilio account can send texts.",
+        "PUBLIC_HOST": "The address Twilio reaches this Mac at.",
+        "TRANSCRIPTION_LANGUAGE": "A two-letter code, such as en or de.",
+        "DAILY_TASK_CAP": "How many sessions may start in a day.",
+        "TRANSCRIPT_RETENTION_DAYS": "0 keeps everything.",
+        "TASK_RETENTION_DAYS": "0 keeps everything.",
+        "APPROVAL_QUIET_HOURS": "Keryx doesn't call between these times.",
         "CLAUDE_CODE_OAUTH_TOKEN":
             "Claude on your subscription, for a machine with no browser. Blank uses Claude's own stored sign-in.",
         "CODEX_API_KEY":
@@ -22,7 +30,7 @@ enum ConfigDescriptions {
         "VOICE_BASE_URL":
             "A voice server of your own that speaks the OpenAI Realtime protocol, as its …/v1 address. Blank is OpenAI.",
         "AGENT_SERVER_MODEL":
-            "The model the local agent's llama.cpp server runs: one from Settings › Agents › Local, or a GGUF file's path. "
+            "The model the local agent's llama.cpp server runs: one from Settings › Agents, or a GGUF file's path. "
             + "Blank runs none.",
         "VOICE_MODE":
             "Where a call's voice runs: OpenAI Realtime, the speech pipeline on this Mac, or a Realtime server "
@@ -31,17 +39,15 @@ enum ConfigDescriptions {
             "How a call's voice is built: one speech-to-speech model, or three — speech to text, a language model "
             + "and text to speech, as on this Mac. Blank is the only one the voice's mode offers today.",
         "LOCAL_AGENT_BASE_URL":
-            "The address of the server a local agent's model runs on: this Mac's model server, Ollama, LM Studio "
-            + "or another server of yours. Blank is no local agent.",
-        "LOCAL_AGENT_MODEL": "The model a local agent's task runs on, by its server's own name for it.",
+            "The address of the server the agent's model runs on, such as Ollama, LM Studio, vLLM or llama.cpp.",
+        "LOCAL_AGENT_MODEL": "The model sessions run on, by the server's own name for it.",
         "LOCAL_AGENT_API_KEY":
             "The key that server asks for, if it asks for one. Your Anthropic and OpenAI keys are never sent there.",
         "LOCAL_AGENT_API":
-            "Which harness drives the local model: Claude Code (Anthropic Messages) or Codex (OpenAI Responses). "
-            + "The server must speak that API.",
+            "The API the server speaks. Claude Code runs the model over Anthropic's, Codex over OpenAI's.",
         "VOICE_LLM_MODEL":
-            "The voice LLM's model: on this Mac, one from Settings › Agents › Local or a GGUF file's path; on a server elsewhere, "
-            + "that server's own name for it. Not read while the voice shares the local agent's model.",
+            "The language model that writes the replies: on this Mac, one from Settings › Agents or a GGUF file's path; "
+            + "on your own server, that server's name for it.",
         "VOICE_SERVER_STT": "The local voice server's speech-to-text model.",
         "VOICE_SERVER_TTS": "The local voice server's text-to-speech model.",
         "VOICE_SERVER_VOICE":
@@ -54,14 +60,11 @@ enum ConfigDescriptions {
             + "connected Google.",
         "USER_GOOGLE_EMAIL": "The Google account you signed in with, filled in when you sign in.",
         "GOOGLE_WORKSPACE_MCP":
-            "Gives every agent's tasks Gmail and Calendar through your Google sign-in. Claude has its own "
-            + "connectors; Codex and a local model need this.",
+            "Lets every agent's sessions use Gmail and Calendar through your Google sign-in.",
         "ISSUE_REPORTING":
             "Whether a bug or a feature request for Keryx, said on a call, may be filed as a GitHub issue by a "
             + "subagent. Only you can turn it on.",
-        "APPROVALS_ENABLED":
-            "Whether a Claude Code prompt left unanswered on your screen may become a call. It needs Keryx's "
-            + "Claude Code hook, installed separately.",
+        "APPROVALS_ENABLED": "Keryx calls you when a question from Claude Code has waited on your screen.",
         "APPROVAL_CALL_WINDOW_SECONDS":
             "How long the hook keeps waiting after that. Claude Code's own time limit for the hook must be longer "
             + "than the two together.",
@@ -76,33 +79,64 @@ enum ConfigDescriptions {
         "REPORT_SECRET": "Signs the report links texted to you; blank makes one and keeps it with Keryx's data.",
         "LOG_LEVEL": "How much Keryx's log says.",
         "PROJECTS_ROOT":
-            "Where a task with no project starts; each folder in it is a project you can name. Never created: "
-            + "without it, such a task starts in Keryx's own workspace.",
+            "Each folder in it is a project you can name on a call.",
         "DEBUG_SKIP_TWILIO_VALIDATION":
             "Skip Twilio's request signatures, for a machine nothing outside can reach. Keryx won't answer the "
             + "phone with it on while PUBLIC_HOST is set.",
         "DEMO_MODE":
-            "Try the phone before a coding agent is set up: calls, the PIN and call-backs are real, and every task "
-            + "comes back after a moment with a sample answer that says it was a demo. No agent runs and no agent "
-            + "tokens are spent.",
+            "Every session comes back with a sample answer. Calls are real, but no agent runs.",
     ]
 
-    /// What to say under `row`'s title: the app's own words when it has them, else the CLI's.
+    /// What an empty text field shows, where an example says it better than "Not set".
+    static let prompts: [String: String] = [
+        "TRANSCRIPTION_LANGUAGE": "Automatic",
+        "ALLOWED_CALLERS": "+15551234567",
+        "PUBLIC_HOST": "yourname.ngrok.app",
+        "APPROVAL_QUIET_HOURS": "22:00-07:00",
+    ]
+
+    /// What `row` does, for its tooltip: the app's own words when it has them, else the CLI's.
     static func text(_ row: ConfigRow) -> String {
         overrides[row.key] ?? row.description
     }
 
-    /// The app's own titles for the settings whose CLI title speaks of a "service": the app
-    /// never shows the word (Keryx runs in the background, as far as the owner is concerned).
-    /// The CLI's titles also make `docs/configuration.md`, so they stay as they are.
+    /// The app's own titles, where the CLI's says a word the owner never reads ("service",
+    /// "task", "voice LLM") or more than it needs to. The CLI's titles also make
+    /// `docs/configuration.md`, so they stay as they are.
     static let titles: [String: String] = [
         "SERVICE_MANAGER": "Background process manager",
         "SERVICE_UNIT": "Background process label",
+        "TRANSCRIPTION_LANGUAGE": "Language",
+        "VOICE_LLM": "Language model",
+        "VOICE_LLM_MODEL": "Language model name",
+        "VOICE_LLM_BASE_URL": "Language model server URL",
+        "VOICE_LLM_API_KEY": "Language model API key",
+        "VOICE_LLM_SERVER_PORT": "Language model server port",
+        "AGENTS_ENABLED": "Agents you can ask for",
+        "LOCAL_AGENT_BASE_URL": "Server address",
+        "LOCAL_AGENT_API_KEY": "Server API key",
+        "LOCAL_AGENT_MODEL": "Server model",
+        "LOCAL_AGENT_API": "Server API",
+        "SUBAGENT_TIMEOUT_S": "Time limit per session (seconds)",
+        "SUBAGENT_MAX_TURNS": "Turns per session",
+        "SUBAGENT_MAX_BUDGET_USD": "Budget per session (USD)",
+        "OWNER_NUMBER": "Call me on",
+        "BRIEFING_BEFORE_PIN": "Share updates before the PIN",
+        "SMS_ENABLED": "Text messages",
+        "PUBLIC_HOST": "Public address",
+        "APPROVALS_ENABLED": "Call me when Claude Code is waiting",
+        "MAX_CONCURRENT_TASKS": "Sessions at once",
+        "DAILY_TASK_CAP": "Sessions per day",
+        "TRANSCRIPT_RETENTION_DAYS": "Keep transcripts (days)",
+        "TASK_RETENTION_DAYS": "Keep sessions (days)",
+        "ISSUE_REPORTING": "Bug reports",
+        "ISSUE_REPO": "Bug report repository",
     ]
 
     /// The same, for a group's title (System › Advanced's section).
     static let groupTitles: [String: String] = [
         "service": "Background process, storage and logging",
+        "approvals": "Approvals",
     ]
 }
 

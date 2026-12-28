@@ -19,9 +19,6 @@ extension ScreenCatalog {
             Entry("settings-voice-advanced", size: CGSize(width: 760, height: 1180)) {
                 SettingsView(search: "", tab: .voice, advancedOpen: ["voice"]).environment(AppModel.preview())
             },
-            Entry("settings-advanced-open", size: CGSize(width: 760, height: 1300)) {
-                SettingsView(search: "", tab: .advanced, advancedOpen: ["advanced"]).environment(AppModel.preview())
-            },
             Entry("settings-search", size: CGSize(width: 760, height: 560)) {
                 SettingsView(search: "vad").environment(AppModel.preview())
             },

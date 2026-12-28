@@ -39,6 +39,7 @@ struct OptionMenu: View {
             .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
+            .help(OptionWording.detail(of: current, in: loadable?.value) ?? "")
         }
         // Read again each time the menu appears (a provider's list changes), and said to
         // the model while shown, so a change elsewhere reloads it.
@@ -90,10 +91,6 @@ package struct OtherValueSheet: View {
                 Section {
                     TextField(title, text: $text, prompt: Text("Exact name"))
                         .onSubmit(use)
-                } footer: {
-                    Text("For one that isn't in the list. Type its name exactly as the provider spells it.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
@@ -131,8 +128,6 @@ package struct OtherValueSheet: View {
 struct SettingMenuRow: View {
     let key: String
     let title: String
-    /// A line under the title.
-    var subtitle: String?
     let current: String
     var written: () async -> Void = {}
 
@@ -143,28 +138,18 @@ struct SettingMenuRow: View {
 
     var body: some View {
         LabeledContent {
-            VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 8) {
-                    if writing {
-                        ProgressView().controlSize(.small)
-                    }
-                    OptionMenu(key: key, title: title, current: pending ?? current) { value in
-                        save(value)
-                    }
-                    .disabled(writing)
+            HStack(spacing: 8) {
+                if writing {
+                    ProgressView().controlSize(.small)
                 }
-                if let detail = OptionWording.detail(of: pending ?? current, in: model.options[key]?.value) {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                OptionMenu(key: key, title: title, current: pending ?? current) { value in
+                    save(value)
                 }
+                .disabled(writing)
             }
         } label: {
             Text(title)
-            if let subtitle {
-                Text(subtitle)
-            }
-            if let note = OptionWording.note(model.options[key], titles: Wording.titles(model.config.value)) {
+            if let note = OptionWording.note(model.options[key]) {
                 Text(note)
                     .lineLimit(2)
                     .help(OptionWording.noteHelp(model.options[key]) ?? note)
@@ -226,17 +211,10 @@ enum OptionWording {
         return loadable?.error != nil
     }
 
-    /// The line that says the menu is not the live list: the built-in list shown because the
-    /// live one failed, or no list at all.
-    /// `titles`: each setting's title by key, so a key the CLI names ("OPENAI_API_KEY is
-    /// not set") reads as the setting a person knows.
-    static func note(_ loadable: Loadable<ConfigOptions>?, titles: [String: String] = [:]) -> String? {
-        if let list = loadable?.value {
-            guard !list.live, let error = list.error, !error.isEmpty else { return nil }
-            return "Showing the built-in list — \(continuing(Wording.named(error, titles: titles)))"
-        }
-        guard loadable?.error != nil else { return nil }
-        return couldNotList
+    /// The line that says the menu has no list; one that could not be read live still has
+    /// Keryx's own, which needs no word.
+    static func note(_ loadable: Loadable<ConfigOptions>?) -> String? {
+        loadable?.value == nil && loadable?.error != nil ? couldNotList : nil
     }
 
     /// What the menu says when Keryx could not list its choices; why is its tooltip.
@@ -248,16 +226,7 @@ enum OptionWording {
         return error.details ?? error.message
     }
 
-    /// A sentence carried on after a dash: its first letter lowered ("There's no…" →
-    /// "there's no…"), unless the first word is a name that keeps its case ("OpenAI").
-    static func continuing(_ sentence: String) -> String {
-        let first = sentence.prefix { !$0.isWhitespace }
-        guard let head = first.first, head.isUppercase,
-              first.dropFirst().allSatisfy({ !$0.isUppercase }) else { return sentence }
-        return head.lowercased() + sentence.dropFirst()
-    }
-
-    /// What the list says about `value` ("warm, American, female", "Lyra's voice"), when it
+    /// The menu's tooltip: what the list says about `value` ("warm, American, female", "Lyra's voice"), when it
     /// says anything the label does not ("opus" under "Claude Opus") — and not "current",
     /// which the menu already shows by its place.
     static func detail(of value: String, in list: ConfigOptions?) -> String? {

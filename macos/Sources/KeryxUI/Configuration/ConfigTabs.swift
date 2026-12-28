@@ -45,19 +45,26 @@ extension ConfigWording {
 
     /// The settings a tab's own view changes with a control of its own, in context: Voice's
     /// way and what it applies, Agents' choice of agent and of a model on this Mac, Phone's
-    /// Twilio account and number. Every other setting on a tab is a setting row there.
+    /// Twilio account and number, Approvals' switch. Every other setting on a tab is a setting row there.
     static let inContext: Set<String> = [
         "VOICE_MODE", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE", "VOICE_SERVER_STT", "VOICE_SERVER_TTS",
         "VOICE_SERVER_VOICE", "VOICE_LLM", "VOICE_LLM_MODEL", "VOICE_LLM_BASE_URL", "VOICE_LLM_API_KEY",
         "VOICE_BASE_URL", "VOICE_API_KEY",
         "AGENT_BACKEND", "AGENT_SERVER_MODEL",
-        "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER",
+        "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER", "APPROVALS_ENABLED",
     ]
 
     /// Whether a search shows `row` as the row its tab has, to change there; else it is the
     /// way to its tab or screen.
     static func editsInPlace(_ row: ConfigRow) -> Bool {
         row.screen == nil && !inContext.contains(row.key)
+    }
+
+    /// Whether a row belongs under its tab's Advanced disclosure: the CLI's word, but for the
+    /// Advanced tab, whose settings are all advanced and shown as they are, and for the
+    /// projects outside the projects folder, a table few ever need.
+    static func isAdvanced(_ row: ConfigRow) -> Bool {
+        row.tab != SettingsTab.advanced.rawValue && (row.advanced || row.key == "PROJECTS")
     }
 
     /// The rows by tab, in `tab_order` (ties in the order `config list` first names them).
@@ -75,8 +82,8 @@ extension ConfigWording {
             let first = rows[0]
             return Tab(id: id, title: Wording.titleCase(first.tabTitle ?? ConfigRow.title(ofTab: id, group: first.group)),
                        order: first.tabOrder ?? ConfigRow.order(ofTab: id),
-                       groups: groups(rows.filter { !$0.advanced }),
-                       advanced: groups(rows.filter(\.advanced)))
+                       groups: groups(rows.filter { !isAdvanced($0) }),
+                       advanced: groups(rows.filter(isAdvanced)))
         }
         return tabs.enumerated()
             .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
@@ -122,11 +129,5 @@ extension ConfigWording {
     /// where the tab has settings from more than one group, else none.
     static func advancedSectionTitle(_ group: Group, on tab: Tab) -> String? {
         Set(tab.rows.map(\.group)).count > 1 ? group.title : nil
-    }
-
-    /// The Advanced disclosure's label: "Advanced", and how many settings it holds.
-    static func advancedCount(_ tab: Tab) -> String {
-        let count = tab.advancedRows.count
-        return count == 1 ? "1 setting" : "\(count) settings"
     }
 }

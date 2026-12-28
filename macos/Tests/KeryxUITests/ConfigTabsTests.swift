@@ -54,18 +54,22 @@ import KeryxPreview
     }
 
     @Test func aTabSplitsItsKeySettingsFromItsAdvancedOnesByGroup() {
-        let rows = [row("LIMIT", group: "limits", tab: "advanced", order: 5, advanced: true),
-                    row("CAP", group: "limits", tab: "advanced", order: 5),
-                    row("DATA", group: "service", tab: "advanced", order: 5, advanced: true),
-                    row("DEMO", group: "debug", tab: "advanced", order: 5, advanced: true)]
-        let tab = ConfigWording.tabs(rows)[0]
+        func rows(on tab: String) -> [ConfigRow] {
+            [row("LIMIT", group: "limits", tab: tab, order: 5, advanced: true),
+             row("CAP", group: "limits", tab: tab, order: 5),
+             row("DATA", group: "service", tab: tab, order: 5, advanced: true),
+             row("DEMO", group: "debug", tab: tab, order: 5, advanced: true)]
+        }
+        let tab = ConfigWording.tabs(rows(on: "phone"))[0]
         #expect(tab.keyRows.map(\.key) == ["CAP"])
         #expect(tab.groups.map(\.group) == ["limits"])
         #expect(tab.advanced.map(\.group) == ["limits", "service", "debug"])
         #expect(tab.advancedRows.map(\.key) == ["LIMIT", "DATA", "DEMO"])
-        #expect(ConfigWording.advancedCount(tab) == "3 settings")
         #expect(ConfigWording.advancedSectionTitle(tab.advanced[1], on: tab) == "Background Process, Storage and Logging",
                 "several groups on the tab: each advanced one is named")
+        let advanced = ConfigWording.tabs(rows(on: "advanced"))[0]
+        #expect(advanced.keyRows.map(\.key) == ["LIMIT", "CAP", "DATA", "DEMO"] && advanced.advanced.isEmpty,
+                "the Advanced tab hides nothing behind a second Advanced")
     }
 
     @Test func aTabOfOneGroupDoesNotRepeatItsName() {
@@ -74,7 +78,6 @@ import KeryxPreview
         let tab = ConfigWording.tabs(rows)[0]
         #expect(ConfigWording.sectionTitle(tab.groups[0], on: tab) == nil)
         #expect(ConfigWording.advancedSectionTitle(tab.advanced[0], on: tab) == nil)
-        #expect(ConfigWording.advancedCount(tab) == "1 setting")
         let agents = ConfigWording.tabs([row("C", group: "agents", tab: "agents", title: "Agents", order: 2,
                                              groupTitle: "Coding agents")])[0]
         #expect(ConfigWording.sectionTitle(agents.groups[0], on: agents) == "Coding Agents")
@@ -128,18 +131,19 @@ import KeryxPreview
         for key in ["TRANSCRIPTION_LANGUAGE", "OPENAI_API_KEY", "VAD_SILENCE_MS", "VOICE_SERVER_PORT",
                     "AGENTS_ENABLED", "CLAUDE_MODEL", "ANTHROPIC_API_KEY", "LOCAL_AGENT_BASE_URL", "PROJECTS",
                     "ALLOWED_CALLERS", "KERYX_PIN", "SMS_ENABLED", "PUBLIC_HOST", "PORT",
-                    "OWNER_NAME", "APPROVALS_ENABLED", "DATA_DIR"] {
+                    "OWNER_NAME", "DATA_DIR"] {
             #expect(try inPlace(key), "\(key) is a setting row on its tab")
         }
         for key in ["VOICE_MODE", "OPENAI_REALTIME_MODEL", "OPENAI_VOICE", "VOICE_BASE_URL", "VOICE_LLM",
                     "VOICE_SERVER_STT", "AGENT_BACKEND", "AGENT_SERVER_MODEL", "TWILIO_ACCOUNT_SID",
-                    "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER", "SLACK_BOT_TOKEN", "OPENAI_WEB_SEARCH_MODEL"] {
+                    "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER", "APPROVALS_ENABLED", "SLACK_BOT_TOKEN", "OPENAI_WEB_SEARCH_MODEL"] {
             #expect(try !inPlace(key), "\(key) is changed where it is")
         }
     }
 
     @Test func whatIsChangedInContextIsOnTheTabsOwnViews() {
-        #expect(ConfigWording.inContext.isSubset(of: VoiceView.keys.union(AgentsView.keys).union(PhoneView.keys)))
+        #expect(ConfigWording.inContext.isSubset(of: VoiceView.keys.union(AgentsView.keys).union(PhoneView.keys)
+            .union(["APPROVALS_ENABLED"])), "the last is the Approvals tab's switch")
     }
 
     @Test func aSearchFindsARowAScreenOwnsAsTheWayThere() {
@@ -171,11 +175,11 @@ import KeryxPreview
 
     @Test func aDrawnTabShowsItsOwnAdvancedSettings() {
         let rows = PreviewData.config
-        #expect(ScreenAdvancedSection.rows(rows, on: .voice).map(\.key).contains("VOICE_SERVER_ARGS"))
-        #expect(ScreenAdvancedSection.rows(rows, on: .voice).map(\.key).contains("VAD_THRESHOLD"))
-        #expect(ScreenAdvancedSection.rows(rows, on: .agents).map(\.key).contains("AGENT_SERVER_PORT"))
-        #expect(ScreenAdvancedSection.rows(rows, on: .phone).map(\.key).contains("PORT"))
-        #expect(ScreenAdvancedSection.rows(rows, on: .phone).allSatisfy { $0.advanced })
+        #expect(ConfigWording.advancedRows(rows, on: .voice).map(\.key).contains("VOICE_SERVER_ARGS"))
+        #expect(ConfigWording.advancedRows(rows, on: .voice).map(\.key).contains("VAD_THRESHOLD"))
+        #expect(ConfigWording.advancedRows(rows, on: .agents).map(\.key).contains("AGENT_SERVER_PORT"))
+        #expect(ConfigWording.advancedRows(rows, on: .phone).map(\.key).contains("PORT"))
+        #expect(ConfigWording.advancedRows(rows, on: .phone).allSatisfy { $0.advanced })
     }
 
     @Test func thePINIsAKeySettingOnPhone() {

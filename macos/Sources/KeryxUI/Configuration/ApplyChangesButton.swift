@@ -5,6 +5,9 @@ import SwiftUI
 /// something: a saved change it has yet to read, or a newer version on disk. A click
 /// restarts it; the one question is the one a restart cannot avoid, calls in progress.
 struct ApplyChangesButton: View {
+    /// Filled, unless the screen below has a filled button of its own.
+    var filled = true
+
     @Environment(AppModel.self) private var model
     @State private var liveCalls: Int?
     @State private var failure: KeryxError?
@@ -12,7 +15,7 @@ struct ApplyChangesButton: View {
 
     /// Whether Keryx has something to load that only a restart loads.
     static func needed(_ model: AppModel) -> Bool {
-        model.configNeedsRestart || model.status.value.map { AboutSection.pending($0) != nil } == true
+        model.configNeedsRestart || model.status.value.map(AboutSection.pending) == true
     }
 
     var body: some View {
@@ -22,7 +25,7 @@ struct ApplyChangesButton: View {
                     ProgressView().controlSize(.small)
                 }
                 Button("Apply Changes") { restart(force: false) }
-                    .buttonStyle(.borderedProminent)
+                    .modifier(Filled(on: filled))
                     .disabled(restarting || model.serviceChange != nil || model.status.value?.service.installed == false)
                     .help("Restarts Keryx so it loads your changes")
             }
@@ -58,5 +61,13 @@ struct ApplyChangesButton: View {
                 failure = error
             }
         }
+    }
+}
+
+private struct Filled: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
     }
 }

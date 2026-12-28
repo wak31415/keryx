@@ -126,18 +126,9 @@ import KeryxPreview
         #expect(ConfigWording.toggling("local", on: false, in: ["claude", "local"], choices: agents.choices!) == "claude")
     }
 
-    @Test func secretsAndThePINSayWhetherTheyAreSet() {
-        let key = row("OPENAI_API_KEY", source: "secrets.toml", secret: true)
-        #expect(ConfigWording.secretCaption(key) == "Set")
-        #expect(ConfigWording.secretCaption(row("ANTHROPIC_API_KEY", secret: true)) == "Not set")
-        let pin = row("KERYX_PIN", source: "KERYX_HOME/pin", secret: true)
-        #expect(ConfigWording.pinCaption(pin, status: nil) == "Set", "until keryx pin answers")
-        #expect(ConfigWording.pinCaption(pin, status: PreviewData.pinFile) == "Set")
-    }
-
-    @Test func theTooltipHasTheKey() {
+    @Test func theTooltipIsTheDescriptionAndNeverTheKey() {
         let mode = row("VAD_MODE", description: "How `semantic` decides")
-        #expect(ConfigWording.tooltip(mode) == "How semantic decides\n\nVAD_MODE")
+        #expect(ConfigWording.tooltip(mode, titles: [:]) == "How semantic decides")
         #expect(Wording.titleCase("Owner, callers and PIN") == "Owner, Callers and PIN")
     }
 
@@ -192,18 +183,12 @@ import KeryxPreview
         #expect(PreviewData.config.contains { ConfigWording.isPIN($0) && $0.secret && $0.set })
     }
 
-    @Test func theEnvironmentNoteNamesTheSettingByItsTitle() {
-        let host = row("PUBLIC_HOST", source: "environment", title: "Public hostname")
-        #expect(ConfigWording.environmentHelp(host)
-            == "Public hostname is set in the environment as PUBLIC_HOST, which wins over the store")
-    }
-
     @Test func sourcesReadAsWhereTheValueCameFrom() {
         #expect(ConfigWording.source("default") == nil)
         #expect(ConfigWording.source("config.toml") == nil)
         #expect(ConfigWording.source("secrets.toml") == nil)
-        #expect(ConfigWording.source("environment") == "Overridden by the environment")
-        #expect(ConfigWording.source("command line") == "Set on the command line")
+        #expect(ConfigWording.source("environment") == "Set outside the app")
+        #expect(ConfigWording.source("command line") == "Set outside the app")
         #expect(ConfigWording.source("KERYX_HOME/pin") == nil)
     }
 
@@ -227,10 +212,8 @@ import KeryxPreview
         let rows = [row("AGENT_BACKEND", title: "Default agent"),
                     row("AGENTS_ENABLED", description: "Blank is `AGENT_BACKEND` alone.", title: "Enabled agents")]
         let titles = Wording.titles(rows)
-        #expect(ConfigWording.described(rows[1].description, titles: titles) == "Blank is “Default agent” alone.")
-        #expect(ConfigWording.tooltip(rows[1]) == "Blank is AGENT_BACKEND alone.\n\nAGENTS_ENABLED",
-                "the tooltip keeps the description as written")
-        #expect(ConfigWording.described("Its own `CODEX_HOME`.", titles: titles) == "Its own CODEX_HOME.")
+        #expect(ConfigWording.tooltip(row("OTHER", description: "Blank is `AGENT_BACKEND` alone."), titles: titles)
+            == "Blank is “Default agent” alone.")
     }
 
     @Test func descriptionsDropTheirBackticksForTooltips() {
@@ -245,7 +228,7 @@ import KeryxPreview
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["settings", "settings-search", "settings-search-tabs", "settings-search-none",
                    "settings-write-error", "settings-needs-restart", "settings-secret-sheet",
-                   "settings-voice-advanced", "settings-advanced-open",
+                   "settings-voice-advanced",
                    "settings-search-screens",
                    "settings-general", "settings-voice", "settings-agents",
                    "settings-phone", "settings-approvals", "settings-advanced",
@@ -257,13 +240,14 @@ import KeryxPreview
 
 /// The app's own descriptions for the settings the CLI describes for a terminal.
 @Suite struct ConfigDescriptionTests {
-    @Test func noDescriptionUnderATitleNamesACommandOrAFolderVariable() {
+    @Test func noTooltipNamesACommandOrAFolderVariable() {
         let titles = Wording.titles(PreviewData.config)
         for row in PreviewData.config where !ConfigWording.isPIN(row) {
-            let said = ConfigWording.described(ConfigDescriptions.text(row), titles: titles)
+            let said = ConfigWording.tooltip(row, titles: titles)
             for word in ["keryx ", "claude setup-token", "_HOME", "scripts/", "DATA_DIR", "STATE_DIR", "--"] {
                 #expect(!said.contains(word), "\(row.key): \(said)")
             }
+            #expect(said.firstMatch(of: #/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/#) == nil, "a key, in \(row.key): \(said)")
         }
     }
 
@@ -272,9 +256,4 @@ import KeryxPreview
         for key in ConfigDescriptions.overrides.keys { #expect(keys.contains(key), "\(key)") }
     }
 
-    @Test func theCLIsDescriptionStaysInTheTooltip() throws {
-        let row = try #require(PreviewData.config.first { $0.key == "CODEX_API_KEY" })
-        #expect(ConfigWording.tooltip(row).contains("CODEX_HOME"))
-        #expect(!ConfigDescriptions.text(row).contains("CODEX_HOME"))
-    }
 }
