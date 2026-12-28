@@ -13,13 +13,12 @@ import Testing
         return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    @Test func checkingTheChecklistAndTheOverviewStartKeryxTheOneWay() throws {
+    @Test func checkingAndTheOverviewStartKeryxTheOneWay() throws {
         let checking = try Self.source("Setup/Wizard/FinishFrame.swift")
         #expect(checking.contains("await model.ensureAnswering()"), "Checking, by itself")
         #expect(checking.contains("await model.startAnswering()"), "Checking's Start Keryx and Try Again")
-        #expect(try Self.source("Kit/CheckLine.swift").contains("await model.startAnswering()"), "the checklist")
         #expect(try Self.source("Overview/OverviewView.swift").contains("await model.startAnswering()"), "Start")
-        for path in ["Setup/Wizard/FinishFrame.swift", "Setup/Wizard/WizardFlow.swift", "Kit/CheckLine.swift",
+        for path in ["Setup/Wizard/FinishFrame.swift", "Setup/Wizard/WizardFlow.swift",
                      "Overview/OverviewView.swift"] {
             let text = try Self.source(path)
             #expect(!text.contains("serviceInstallable"), "\(path): a start rule of its own")

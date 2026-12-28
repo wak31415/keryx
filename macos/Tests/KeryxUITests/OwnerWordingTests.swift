@@ -11,11 +11,9 @@ import KeryxPreview
     static let word = #/(?i)\bservices?\b/#
 
     /// Literals that may hold the word because they are not the app's words: an identifier
-    /// the CLI uses (`service`, `service:install`), or a CLI title the app translates away.
-    static func allowed(_ literal: String, in file: String) -> Bool {
-        if literal.wholeMatch(of: #/[a-z0-9_.:\-]+/#) != nil { return true }
-        // `CheckWording.titles`' keys: the CLI's old check titles, said otherwise.
-        return file == "CheckLine.swift" && ["Service manager", "Service running"].contains(literal)
+    /// the CLI uses (`service`, `service:install`).
+    static func allowed(_ literal: String) -> Bool {
+        literal.wholeMatch(of: #/[a-z0-9_.:\-]+/#) != nil
     }
 
     static func sources() -> [URL] {
@@ -38,7 +36,7 @@ import KeryxPreview
                 if line.trimmingCharacters(in: .whitespaces).hasPrefix("//") { continue }
                 for match in line.matches(of: #/"(?:[^"\\]|\\.)*"/#) {
                     let literal = String(match.output.dropFirst().dropLast())
-                    if literal.contains(Self.word), !Self.allowed(literal, in: file.lastPathComponent) {
+                    if literal.contains(Self.word), !Self.allowed(literal) {
                         offenders.append("\(file.lastPathComponent):\(number + 1) \(literal)")
                     }
                 }
@@ -69,14 +67,16 @@ import KeryxPreview
         }
         said += AppModel.Write.allCases.map(\.clause)
         for check in PreviewData.doctor.checks {
-            said += [ChecklistWording.title(check), CheckWording.detail(ChecklistWording.detail(check)).text]
+            said.append(CheckWording.detail(check.detail).text)
         }
+        said += OverviewMessages.of(PreviewData.doctor, status: nil, context: SetupContext(), assistant: "Lyra").map(\.text)
         for plan in [PreviewData.setupPlan, PreviewData.setupPlanPartway, PreviewData.setupPlanReady] {
             said += plan.steps.map(WizardWording.stepTitle)
             said += plan.steps.map { WizardWording.checkRow(.step($0.id), plan: plan) }
         }
         for row in PreviewData.config {
-            said += [row.shownTitle, row.shownGroupTitle, ConfigDescriptions.text(row), ConfigWording.tooltip(row)]
+            said += [row.shownTitle, row.shownGroupTitle, ConfigDescriptions.text(row),
+                     ConfigWording.tooltip(row, titles: Wording.titles(PreviewData.config))]
         }
         var stopped = PreviewData.status
         stopped.service.active = false
@@ -84,10 +84,10 @@ import KeryxPreview
         for step in [AnsweringStep.start, .waitingForSetup, .unknown] {
             for failure in [nil, KeryxError.failed(command: "keryx service start", exitCode: 1, message: "x")] {
                 let line = ServiceWording.answering(stopped, step: step, change: nil, failure: failure)
-                said += [line.text, line.hint, line.help].compactMap { $0 }
+                said += [line.text, line.hint].compactMap { $0 }
             }
         }
-        said.append(ServiceWording.answering(stopped, step: .start, change: nil, failure: nil, finishingStop: true).help)
+        said.append(ServiceWording.answering(stopped, step: .start, change: nil, failure: nil, finishingStop: true).text)
         let offenders = said.filter { $0.contains(Self.word) }
         #expect(offenders.isEmpty, "\(offenders)")
     }

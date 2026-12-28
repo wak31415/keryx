@@ -6,8 +6,6 @@ struct OverviewMessage: Equatable, Identifiable {
     enum Action: Equatable {
         /// Shows where it is fixed (`AppModel.request`), on the row when it can.
         case request(AppRequest)
-        /// Keryx started answering calls: the status card's Start.
-        case start
         /// `keryx doctor --fix`: Keryx's secret files made owner-only.
         case fixPermissions
     }
@@ -38,12 +36,11 @@ enum OverviewMessages {
     /// Worth saying: failed, hard — or soft and set — and not merely unasked (Twilio not
     /// answering is no fault of the setup).
     static func says(_ check: DoctorCheck) -> Bool {
-        // Keryx not installed is soft and unset to doctor, yet it is why no call is answered.
-        !check.ok && !check.couldNotAsk && (check.severity == "hard" || !check.unset || check.section == "service")
+        !check.ok && !check.couldNotAsk && (check.severity == "hard" || !check.unset)
     }
 
     /// The sentence for a check's section; nil for a section the Overview leaves to the
-    /// setup (the profile, the project briefs).
+    /// setup (the profile, the project briefs) or to its own header (whether Keryx runs).
     static func sentence(_ check: DoctorCheck, who: String, context: SetupContext) -> String? {
         let fix = FixAction(check.fix)
         switch check.section {
@@ -52,14 +49,14 @@ enum OverviewMessages {
                 : "Finish setting up the voice"
         case "agents":
             if case let .signIn(provider)? = fix { return "Sign in to \(SignInWording.name(provider)) to run sessions" }
-            return "Finish setting up the coding agent"
+            return "Finish setting up the agent"
         case "local":
             return "Finish setting up the local model"
         case "owner":
             return fix == .pin ? "Set a phone PIN" : "Add the phone numbers that may call"
         case "phone":
             switch fix {
-            case .phoneWebhooks?: return "Point your Twilio number to this Mac"
+            case .phoneWebhooks?: return "Point your number to this Mac"
             case .phoneTunnel? where !check.unset: return "Check the tunnel: calls can't reach this Mac"
             default: return "Connect a phone line"
             }
@@ -77,19 +74,17 @@ enum OverviewMessages {
                 return "\(tool) isn't working"
             }
         case "issues":
-            return "Issue reports are on but GitHub isn't ready"
+            return "Bug reports are on but GitHub isn't ready"
         case "settings":
             return "Keryx can't read some of its settings"
-        case "service":
-            return "Keryx isn't answering calls"
         case "security":
             switch check.name {
-            case _ where fixedByDoctor.contains(check.name): return "Some of Keryx's private files can be read by others"
+            case _ where fixedByDoctor.contains(check.name): return "Other users can read Keryx's private files"
             case "data dir writable": return "Keryx can't write to its data folder"
-            case "outside git": return "Keryx's private files are inside a git folder"
+            case "outside git": return "Move Keryx's private files out of the code folder"
             default: return "Keryx can't read some of its settings"
             }
-        case "profile", "projects":
+        case "profile", "projects", "service":
             return nil
         default:
             return "\(title(ofSection: check.section)) needs attention"
@@ -100,16 +95,6 @@ enum OverviewMessages {
     /// nothing else.
     static let fixedByDoctor: Set<String> = ["secret files private", "data dir private"]
 
-    /// A message's button, for one that does something in place; nil for one that shows a
-    /// place, whose sentence is the click.
-    static func button(_ action: OverviewMessage.Action) -> String? {
-        switch action {
-        case .request: nil
-        case .start: "Start"
-        case .fixPermissions: "Fix"
-        }
-    }
-
     /// A section the doctor names that this build has no sentence for, by name.
     static func title(ofSection section: String) -> String {
         Wording.capitalised(section.replacingOccurrences(of: "_", with: " "))
@@ -119,7 +104,6 @@ enum OverviewMessages {
     /// section's place.
     static func action(_ check: DoctorCheck) -> OverviewMessage.Action {
         switch check.section {
-        case "service": return .start
         case "security" where fixedByDoctor.contains(check.name): return .fixPermissions
         default: break
         }
@@ -133,8 +117,7 @@ enum OverviewMessages {
         case .phoneWebhooks?: return .request(.pointHere)
         case .voiceHere?, .voiceDownload?, .voiceLLM?: return .request(.local(.voice))
         case .startModelServer?, .chooseModel?: return .request(.local(.agents))
-        case .startKeryx?: return .start
-        case .phoneTunnel?, nil: break
+        case .startKeryx?, .phoneTunnel?, nil: break
         }
         switch check.section {
         case "voice": return .request(.settings(.voice))

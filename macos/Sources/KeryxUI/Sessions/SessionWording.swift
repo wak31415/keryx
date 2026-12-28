@@ -1,15 +1,9 @@
 import Foundation
 import KeryxKit
 
-/// How the Sessions screen says what it shows: which sessions the list holds, the footer,
-/// the bylines and the status lines. Kept apart from the views so each can be tested.
+/// How the Sessions screen says what it shows: which sessions the list holds, the bylines
+/// and the status lines. Kept apart from the views so each can be tested.
 enum SessionWording {
-    /// The label `keryx tasks usage` gives Keryx's own housekeeping (`HOUSEKEEPING_LABEL` in
-    /// `keryx/cli/tasks.py`); the app's `ProjectUsage` does not carry the CLI's `internal` flag.
-    static let housekeepingLabel = "(housekeeping)"
-    /// The window the model asks `keryx tasks usage` about (`AppModel.usageDays`).
-    static let usageDays = 30
-
     // MARK: - The list
 
     /// The sessions the list shows: housekeeping only when asked for, and those the status
@@ -38,29 +32,6 @@ enum SessionWording {
         case .queued?: "Queued"
         case .cancelled?: "Cancelled"
         }
-    }
-
-    /// Why a filter shows nothing, in a sentence.
-    static func noneMatching(_ filter: TaskStatus) -> String {
-        switch filter {
-        case .running, .queued: "Nothing is running right now."
-        case .done: "No session has finished yet."
-        case .failed: "No session has failed."
-        case .cancelled: "No session was cancelled."
-        }
-    }
-
-    /// "Last 30 days: 22 sessions, $47.77 estimated". The cost part is left out when no
-    /// session was priced.
-    static func footer(_ usage: UsageReport, housekeeping: Bool, locale: Locale = .autoupdatingCurrent) -> String {
-        let rows = usage.projects.filter { housekeeping || $0.label != housekeepingLabel }
-        let count = rows.reduce(0) { $0 + $1.tasks }
-        let costs = rows.compactMap(\.costUsd)
-        var text = "Last \(usageDays) days: \(count == 1 ? "1 session" : "\(count) sessions")"
-        if !costs.isEmpty {
-            text += ", \(Formatting.cost(costs.reduce(0, +), locale: locale)) estimated"
-        }
-        return text
     }
 
     /// The list's sections, newest first: "Today", "Yesterday" and "Earlier", each only when
@@ -155,7 +126,8 @@ enum SessionWording {
         return formatter.string(from: seconds)
     }
 
-    /// "48K in, 6.1K out, $1.84 estimated"; `nil` when nothing was measured.
+    /// "48K in, 6.1K out, $1.84 estimated", the status's tooltip; `nil` when nothing was
+    /// measured.
     static func usage(_ task: TaskItem, locale: Locale = .autoupdatingCurrent) -> String? {
         var parts: [String] = []
         if let input = task.inputTokens { parts.append("\(tokens(input, locale: locale)) in") }

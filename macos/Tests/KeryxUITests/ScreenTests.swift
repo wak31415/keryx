@@ -12,13 +12,6 @@ import KeryxPreview
         #expect(Wording.agent("gemini") == "gemini")
     }
 
-    @Test func shortStatusIsLowerCase() {
-        #expect(Wording.shortStatus(.idle) == "running")
-        #expect(Wording.shortStatus(.working(2)) == "2 sessions running")
-        #expect(Wording.shortStatus(.attention("Last restart failed")) == "last restart failed")
-        #expect(Wording.shortStatus(.locating) == nil)
-    }
-
     @Test func aProgramsNameKeepsItsCase() {
         #expect(Wording.capitalised("llama-server is not installed") == "llama-server is not installed")
         #expect(Wording.capitalised("install-launchd.sh failed") == "install-launchd.sh failed")
@@ -90,13 +83,6 @@ import KeryxPreview
         #expect(ApprovalWording.describe(entry("settled", "")) == ("Settled", nil))
     }
 
-    @Test func theSheetsCountsSayWhatTheCLICounts() {
-        var report = PreviewData.approvals
-        report.cancelledBeforeCall = 2
-        report.answeredAfterCall = 1
-        #expect(ApprovalsSheet.summary(report) == "2 answered before Keryx called, 1 at the keyboard after a call")
-    }
-
     @Test func eventsGatherByRequestNewestFirst() {
         let entries = [
             ApprovalEntry(ts: "1", event: "started", what: "", requestId: nil),
@@ -107,12 +93,11 @@ import KeryxPreview
             ApprovalEntry(ts: "6", event: "settled", what: "git push", requestId: .number(17)),
         ]
         let requests = ApprovalWording.requests(entries)
-        #expect(requests.map(\.id) == ["request-17", "request-18", "event-0"])
+        #expect(requests.map(\.id) == ["request-17", "request-18"], "the broker starting is no prompt")
         #expect(requests[0].events.map(\.ts) == ["6", "5", "4", "2"])
         #expect(requests[0].summary == "git push")
         #expect(requests[0].outcome == "Read out the choices", "settled says nothing about how")
         #expect(requests[1].outcome == "Claude Code asked")
-        #expect(requests[2].standalone)
         let rows = ApprovalsSheet.rows(ApprovalsReport(escalationEnabled: true, escalateAfterS: 300, maxPerHour: 4,
                                                        cancelledBeforeCall: 0, answeredAfterCall: 0,
                                                        entries: entries))

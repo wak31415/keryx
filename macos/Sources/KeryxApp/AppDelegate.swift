@@ -75,13 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Once, after launch, until setup has been seen through: opens the setup wizard while
     /// the plan says Keryx is not ready for a first call — not at a login launch, which opens
-    /// no window, and not once the owner has ticked "Don't show this again".
+    /// no window.
     private func openSetupIfNeeded() async {
-        guard !launchedAtLogin, !setupOpenedAtLaunch, !SetupLaunch.isHidden(), !SetupLaunch.completedOnce(),
-              model.client != nil else { return }
+        guard !launchedAtLogin, !setupOpenedAtLaunch, !SetupLaunch.completedOnce(), model.client != nil else { return }
         await model.refresh(.setupPlan)
-        guard SetupLaunch.atLaunch(plan: model.setupPlan.value, hidden: SetupLaunch.isHidden(),
-                                   alreadyOpened: setupOpenedAtLaunch) else { return }
+        guard SetupLaunch.atLaunch(plan: model.setupPlan.value, alreadyOpened: setupOpenedAtLaunch) else { return }
         setupOpenedAtLaunch = true
         Log.app.info("Opening the setup wizard: setup is not finished")
         openSetupWindow?(.launch)

@@ -26,12 +26,13 @@ struct KeryxApp: App {
             }
             CommandGroup(replacing: .appSettings) {
                 SettingsCommand(delegate: delegate)
+                Button("Run Setup Wizard…") { delegate.openSetupWindow?(.menu) }
             }
         }
 
         // The setup wizard: by itself once at launch while setup is not finished
         // (`AppDelegate.openSetupIfNeeded`), from the menu's Run Setup Wizard… (review), and
-        // from the Overview's Setup Checklist (first run).
+        // from the Overview (first run).
         Window("Set Up Keryx", id: KeryxWindow.setup) {
             SetupWizardView()
                 .environment(delegate.model)

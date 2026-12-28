@@ -10,8 +10,6 @@ struct SessionTimeline: View {
     let task: TaskItem
     /// Its log and report; `nil` until a load has begun.
     let detail: Loadable<TaskDetail>?
-    /// The assistant's name, for the sentence about being told.
-    let assistant: String
 
     @Environment(AppModel.self) private var model
 
@@ -20,9 +18,6 @@ struct SessionTimeline: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header
-                    Divider()
-                    OutgoingBubble(title: "You asked", time: SessionWording.time(task.createdAt),
-                                   text: Wording.capitalised(task.description))
                     log
                     ending
                     Color.clear.frame(height: 0).id(Self.bottom)
@@ -64,6 +59,7 @@ struct SessionTimeline: View {
                 .textSelection(.enabled)
                 .help(SessionWording.modelHelp(task) ?? "")
             StatusLabel(task: task)
+                .help(SessionWording.usage(task) ?? "")
         }
     }
 
@@ -71,16 +67,10 @@ struct SessionTimeline: View {
 
     @ViewBuilder private var log: some View {
         if let value = detail?.value {
-            if value.logTruncated {
-                Text("Only the most recent steps are kept")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-            }
             ForEach(SessionWording.stretches(value.log)) { stretch in
                 switch stretch {
                 case let .steps(entries):
-                    StepsBox(agent: agent, entries: entries)
+                    StepsBox(entries: entries)
                 case let .followup(entry):
                     OutgoingBubble(title: "You followed up", time: entry.time, text: Wording.capitalised(entry.text))
                 }
@@ -126,11 +116,8 @@ struct SessionTimeline: View {
                 .frame(maxWidth: .infinity)
         }
         if task.told == false {
-            Label("\(Wording.capitalised(assistant)) still reports this result on your next call.",
-                  systemImage: "phone")
-                .font(.callout)
+            Label("Not told to you yet", systemImage: "phone")
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -174,13 +161,6 @@ struct SessionTimeline: View {
                 Button("Show Full Report") {
                     NSWorkspace.shared.activateFileViewerSelecting([file])
                 }
-                .help("Only the start of the report is shown here. Shows the whole file in the Finder.")
-            }
-            if let usage = SessionWording.usage(task) {
-                Text(usage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
         }
     }
@@ -253,7 +233,6 @@ private struct OutgoingBubble: View {
 /// A run of the agent's steps, each a time and what it did; folded to the last few when
 /// there are many.
 private struct StepsBox: View {
-    let agent: String
     let entries: [SessionLogEntry]
 
     @State private var expanded = false
@@ -293,10 +272,6 @@ private struct StepsBox: View {
                 }
             }
             .padding(6)
-        } label: {
-            Text("\(agent) worked")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
         }
     }
 

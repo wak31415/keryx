@@ -21,14 +21,13 @@ import KeryxPreview
         return report
     }
 
-    /// Keryx not installed is soft and unset to doctor, but it is why calls go unanswered:
-    /// said, with Start, as the status card above says it is not running.
-    @Test func keryxNotInstalledIsSaid() {
+    /// Whether Keryx runs is the header's to say, with its Start: never a message under it too.
+    @Test func keryxNotRunningIsTheHeadersNotAMessage() {
         let notInstalled = check("service", "background process", severity: "soft", unset: true,
                                  fix: "service:install")
-        let messages = OverviewMessages.of(report([notInstalled]), status: nil, context: SetupContext(), assistant: nil)
-        #expect(messages.map(\.text) == ["Keryx isn't answering calls"])
-        #expect(messages.map(\.action) == [.start])
+        #expect(OverviewMessages.of(report([notInstalled]), status: nil, context: SetupContext(), assistant: nil).isEmpty)
+        let stopped = check("service", "Keryx running", fix: "service:start")
+        #expect(OverviewMessages.of(report([stopped]), status: nil, context: SetupContext(), assistant: nil).isEmpty)
         // Another soft, unset check is still something optional left off.
         let optional = check("plugins", "check_email", severity: "soft", unset: true)
         #expect(OverviewMessages.of(report([optional]), status: nil, context: SetupContext(), assistant: nil).isEmpty)
@@ -63,10 +62,10 @@ import KeryxPreview
             check("settings", "config file"), check("service", "Keryx running", fix: "start"),
             check("security", "secret files private"), check("local", "model server", fix: "models:start"),
         ]), status: nil, context: SetupContext(), assistant: "Lyra")
-        #expect(messages.map(\.section) == ["phone", "owner", "google", "settings", "service", "security", "local"])
+        #expect(messages.map(\.section) == ["phone", "owner", "google", "settings", "security", "local"])
         #expect(messages.map(\.action) == [
             .request(.settings(.phone)), .request(.setPin), .request(.connect(integration: "google")),
-            .request(.settings(.advanced)), .start, .fixPermissions, .request(.local(.agents)),
+            .request(.settings(.advanced)), .fixPermissions, .request(.local(.agents)),
         ])
     }
 

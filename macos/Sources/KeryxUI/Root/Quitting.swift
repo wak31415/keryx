@@ -45,24 +45,24 @@ public enum Quitting {
         }
         if startingModelServer {
             under.append(("the model server is starting",
-                          "It stops, and won't start again by itself. Start Model Server in Settings › Agents starts it again.",
-                          "Start Model Server in Settings › Agents starts the model server again"))
+                          "It stops, and won't start again by itself. Settings › Agents starts it again.",
+                          "Settings › Agents starts the model server again"))
         }
         if downloadingVoiceModels {
             under.append(("the speech models are downloading",
-                          "Download in Settings › Voice picks up where it left off.",
+                          "Apply in Settings › Voice picks up where it left off.",
                           "the speech models pick up where they left off"))
         }
         if changingVoiceLLM {
             // Stopped part way, the CLI puts back the words the voice had; quitting waits for it.
-            under.append(("\(possessive(assistant, opening: false)) voice LLM is being changed",
-                          "It stops, and the voice is put back on the words it had. Settings › Voice changes it again.",
-                          "Settings › Voice changes the voice LLM again"))
+            under.append(("\(possessive(assistant, opening: false)) language model is being changed",
+                          "It stops, and the voice keeps the one it had. Settings › Voice changes it again.",
+                          "Settings › Voice changes the voice's language model again"))
         }
         if startingVoiceLLMServer {
-            under.append(("the voice LLM's server is starting",
-                          "It stops, and won't start again by itself. Start Voice LLM Server in Settings › Voice starts it again.",
-                          "Start Voice LLM Server in Settings › Voice starts the voice LLM's server again"))
+            under.append(("the voice's language model is starting",
+                          "It stops, and won't start again by itself. Settings › Voice starts it again.",
+                          "Settings › Voice starts the voice's language model again"))
         }
         if let signingIn {
             under.append(("a sign-in to \(signingIn) is still going",

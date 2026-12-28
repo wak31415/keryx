@@ -31,7 +31,7 @@ public struct LocateView: View {
                     .frame(width: 56, height: 56)
             }
         } description: {
-            Text("Install Keryx, or choose the folder it was cloned into.")
+            Text(WizardWording.notFound)
         } actions: {
             VStack(spacing: 16) {
                 HStack {
@@ -51,7 +51,7 @@ public struct LocateView: View {
             preferences.keryxFolder = url.path
             Task { await model.relocate() }
         }
-        .fileDialogMessage("Choose the folder Keryx was cloned into.")
+        .fileDialogMessage("Choose the folder Keryx is in.")
         .fileDialogConfirmationLabel("Choose")
     }
 
