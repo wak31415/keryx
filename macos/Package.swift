@@ -7,7 +7,11 @@ let package = Package(
     products: [.executable(name: "KeryxApp", targets: ["KeryxApp"])],
     targets: [
         .target(name: "KeryxKit"),
-        .target(name: "KeryxUI", dependencies: ["KeryxKit"]),
+        // Embedded in the binary: build-app.sh copies no resource bundle into the app.
+        .target(name: "KeryxUI", dependencies: ["KeryxKit"],
+                resources: ["github.svg", "google.svg", "google-drive.png"].map {
+                    .embedInCode("Integrations/Logos/\($0)")
+                }),
         // The app links only the two above. What previews, snapshots and tests draw from —
         // the sample documents, a client that answers from them, the screen catalog — is
         // here, and the test doubles in KeryxTestSupport, so none of it ships.

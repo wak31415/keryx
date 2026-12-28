@@ -224,25 +224,18 @@ enum IntegrationsWording {
 
     // MARK: Looks
 
-    /// The symbol on the card's tile.
+    /// The symbol on the card's tile, for a service with no mark here (`Logo`).
     static func symbol(_ id: String) -> String {
         switch id {
-        case "google": "envelope.fill"
-        case "slack": "number"
+        case "slack": "bubble.left.and.bubble.right.fill"
         case "openai-admin", "anthropic-admin": "key.fill"
         default: "link"
         }
     }
 
-    /// The tile's colour: one per account, none a brand's.
+    /// The symbol tile's colour, none a brand's.
     static func tint(_ id: String) -> Color {
-        switch id {
-        case "google": .blue
-        case "slack": .purple
-        case "openai-admin": .teal
-        case "anthropic-admin": .orange
-        default: .gray
-        }
+        id == "slack" ? .teal : .gray
     }
 }
 

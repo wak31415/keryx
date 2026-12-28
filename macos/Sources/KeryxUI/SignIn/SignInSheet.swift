@@ -82,7 +82,7 @@ public struct SignInSheet: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            ServiceTile(id: Self.service(kind), symbol: Self.symbol(kind), tint: Self.tint(kind))
+            ServiceTile(id: kind.rawValue, symbol: Self.agentSymbol, tint: .indigo)
             Text(SignInWording.title(kind))
                 .font(.headline)
         }
@@ -347,27 +347,7 @@ public struct SignInSheet: View {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    static func symbol(_ provider: SignInProvider) -> String {
-        switch provider {
-        case .claude: "sparkle"
-        case .codex: "chevron.left.forwardslash.chevron.right"
-        case .google: IntegrationsWording.symbol("google")
-        }
-    }
-
-    /// The integration whose mark the sheet wears: Google's; the agents keep their symbol.
-    static func service(_ provider: SignInProvider) -> String {
-        switch provider {
-        case .google: "google"
-        case .claude, .codex: ""
-        }
-    }
-
-    static func tint(_ provider: SignInProvider) -> Color {
-        switch provider {
-        case .claude: .orange
-        case .codex: .indigo
-        case .google: IntegrationsWording.tint("google")
-        }
-    }
+    /// The tile's symbol for a coding agent: neither Anthropic nor OpenAI lets an app show its
+    /// mark without asking first (`Logo`).
+    static let agentSymbol = "chevron.left.forwardslash.chevron.right"
 }

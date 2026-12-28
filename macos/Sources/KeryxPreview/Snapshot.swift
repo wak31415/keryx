@@ -85,9 +85,7 @@ import SwiftUI
         // Drawn as the key window's controls are (a prominent primary in the accent colour),
         // since the harness is seldom the active app and macOS will not make it so.
         let root = AnyView(framed.background(Color(nsColor: .windowBackgroundColor))
-            .environment(\.controlActiveState, .key)
-            // Never the network: a service tile shows its symbol, as offline.
-            .environment(\.loadsRemoteLogos, false))
+            .environment(\.controlActiveState, .key))
         let host = NSHostingView(rootView: root)
         // The window is sized here; the view must not resize it to its own ideal size.
         host.sizingOptions = []
