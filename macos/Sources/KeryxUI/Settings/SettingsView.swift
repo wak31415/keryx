@@ -18,7 +18,7 @@ public struct SettingsView: View {
     /// The tab the catalog draws, until another is chosen.
     @State private var drawn: SettingsTab?
     /// The tabs whose Advanced disclosure is open.
-    @State private var advancedOpen: Set<String>
+    @State private var advancedOpen: Set<String> = []
     /// Errors to show under rows when the screen first appears (the catalog's write error).
     private let initialErrors: [String: KeryxError]
     /// The PIN sheet, asked for by another window (`AppRequest.setPin`); through `PinFlow`,
@@ -32,11 +32,9 @@ public struct SettingsView: View {
         self.init(search: "")
     }
 
-    package init(search: String, tab: SettingsTab? = nil, advancedOpen: Set<String> = [],
-                 errors: [String: KeryxError] = [:]) {
+    package init(search: String, tab: SettingsTab? = nil, errors: [String: KeryxError] = [:]) {
         _search = State(initialValue: search)
         _drawn = State(initialValue: tab)
-        _advancedOpen = State(initialValue: advancedOpen)
         initialErrors = errors
     }
 

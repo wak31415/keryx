@@ -228,7 +228,6 @@ import KeryxPreview
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["settings", "settings-search", "settings-search-tabs", "settings-search-none",
                    "settings-write-error", "settings-needs-restart", "settings-secret-sheet",
-                   "settings-voice-advanced",
                    "settings-search-screens",
                    "settings-general", "settings-voice", "settings-agents",
                    "settings-phone", "settings-approvals", "settings-advanced",

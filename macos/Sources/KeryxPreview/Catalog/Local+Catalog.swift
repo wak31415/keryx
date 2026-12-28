@@ -149,8 +149,8 @@ extension ScreenCatalog {
                 AgentsView(place: .thisMac, model: "gpt-oss-20b").environment(localInUse)
             },
             // The whole screen: Advanced is at its foot, under the catalog.
-            Entry("agents-local-advanced", size: CGSize(width: 720, height: 1800)) {
-                AgentsView(place: .thisMac).environment(AppModel.preview())
+            Entry("agents-local-advanced", size: CGSize(width: 720, height: 1300)) {
+                AgentsView(place: .thisMac, advancedOpen: true).environment(AppModel.preview())
             },
             Entry("agents-local-error", size: CGSize(width: 720, height: 420)) {
                 AgentsView(place: .thisMac).environment(AppModel.preview(client: PreviewClient(

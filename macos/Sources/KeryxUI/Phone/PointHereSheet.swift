@@ -51,7 +51,7 @@ package struct PointHereSheet: View {
                 ForEach(PhoneWording.hooks(report)) { hook in
                     Section(hook.title) {
                         LabeledContent("Now") {
-                            URLText(hook.now ?? "Not set", muted: hook.now == nil)
+                            URLText(hook.now ?? (report.current == nil ? "Unknown" : "Not set"), muted: hook.now == nil)
                         }
                         LabeledContent("New") {
                             URLText(hook.expected ?? "", muted: false)

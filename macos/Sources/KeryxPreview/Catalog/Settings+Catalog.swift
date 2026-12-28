@@ -3,8 +3,7 @@ import KeryxUI
 import SwiftUI
 
 extension ScreenCatalog {
-    /// Settings: its first tab, each tab in turn, the Advanced disclosure open on a tab of
-    /// one group and on one of several, a search filtering one tab's advanced settings, across
+    /// Settings: its first tab, each tab in turn, a search filtering one tab's advanced settings, across
     /// several (rows changed in place beside the way to those changed in context) and finding
     /// only the settings Integrations owns, and finding none, a write the CLI refused, a change waiting on a
     /// restart, the secret sheet, the option menus, the app's own settings on General (the
@@ -16,9 +15,6 @@ extension ScreenCatalog {
                 SettingsView().environment(AppModel.preview())
             },
         ] + tabEntries(size: screen) + [
-            Entry("settings-voice-advanced", size: CGSize(width: 760, height: 1180)) {
-                SettingsView(search: "", tab: .voice, advancedOpen: ["voice"]).environment(AppModel.preview())
-            },
             Entry("settings-search", size: CGSize(width: 760, height: 560)) {
                 SettingsView(search: "vad").environment(AppModel.preview())
             },
@@ -31,8 +27,8 @@ extension ScreenCatalog {
             Entry("settings-search-none", size: CGSize(width: 760, height: 460)) {
                 SettingsView(search: "nothing like it").environment(AppModel.preview())
             },
-            Entry("settings-write-error", size: CGSize(width: 760, height: 1180)) {
-                SettingsView(search: "", tab: .voice, advancedOpen: ["voice"], errors: ["VAD_SILENCE_MS": refusal])
+            Entry("settings-write-error", size: screen) {
+                SettingsView(search: "", tab: .advanced, errors: ["MAX_CALL_SECONDS": refusal])
                     .environment(AppModel.preview(client: PreviewClient(writeError: refusal)))
             },
             Entry("settings-needs-restart", size: screen) {
@@ -82,12 +78,12 @@ extension ScreenCatalog {
         PreviewData.config.first { $0.secret && $0.set } ?? PreviewData.config[0]
     }
 
-    /// What `keryx config set VAD_SILENCE_MS 12oo` says.
+    /// What `keryx config set MAX_CALL_SECONDS 12oo` says.
     private static let refusal = KeryxError.failed(
         command: "keryx config set", exitCode: 1,
-        message: "VAD_SILENCE_MS Input should be a valid integer, unable to parse string as an integer")
+        message: "MAX_CALL_SECONDS Input should be a valid integer, unable to parse string as an integer")
 
-    /// One entry per tab, by its id: `configuration-general` … `configuration-advanced`.
+    /// One entry per tab, by its id: `settings-general` … `settings-advanced`.
     @MainActor private static func tabEntries(size: CGSize) -> [Entry] {
         SettingsTab.allCases.map { tab in
             Entry("settings-\(tab.rawValue)", size: size) {

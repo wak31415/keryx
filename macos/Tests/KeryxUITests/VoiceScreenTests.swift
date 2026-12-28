@@ -201,13 +201,11 @@ import KeryxPreview
     }
 
     /// The wizard's Set Up Voice on This Mac always opens This Mac; a voice of the owner's own
-    /// opens the one in use. Only the first asks the Set Up question.
+    /// opens the one in use.
     @Test func setUpOnThisMacIsThisMacAndAnyOtherIsTheWayInUse() {
         #expect(VoiceView.picked(for: .setUpVoiceHere, inUse: .server) == .here)
         #expect(VoiceView.picked(for: .local(.voice), inUse: .server) == .server)
         #expect(VoiceView.picked(for: .local(.voice), inUse: .openai) == .here)
-        #expect(VoiceView.asksSetUp(.setUpVoiceHere))
-        #expect(!VoiceView.asksSetUp(.local(.voice)))
     }
 
     /// A setting asked for by its key opens the way it belongs to.

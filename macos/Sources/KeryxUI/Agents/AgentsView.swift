@@ -71,11 +71,15 @@ public struct AgentsView: View {
         self.init(signIn: { _ in })
     }
 
-    /// `place`, `model`: the agent and the model picked when it appears (the catalog's).
-    package init(place: WorkPlace? = nil, model: String? = nil,
+    private let advancedOpen: Bool
+
+    /// `place`, `model`: the agent and the model picked when it appears; `advancedOpen`: the
+    /// Advanced disclosure open (the catalog's).
+    package init(place: WorkPlace? = nil, model: String? = nil, advancedOpen: Bool = false,
                  signIn: @escaping (SignInProvider) -> Void = { _ in }) {
         _picked = State(initialValue: place)
         _agentModel = State(initialValue: model)
+        self.advancedOpen = advancedOpen
         self.signIn = signIn
     }
 
@@ -102,6 +106,14 @@ public struct AgentsView: View {
                             if let report {
                                 modelRow(report, busy: busy)
                                 if !pending { ModelServerRow(report: report) }
+                            } else if let error = model.models.error {
+                                HStack(alignment: .top) {
+                                    ErrorText(error.said("The models couldn't be read."))
+                                    Spacer()
+                                    Button("Try Again") { Task { await model.refresh(.models) } }
+                                }
+                            } else {
+                                LabeledContent("Model") { ProgressView().controlSize(.small) }
                             }
                         case .elsewhere:
                             ConfigRows(rows: Self.rows(rows, Self.elsewhere), titles: titles,
@@ -121,7 +133,7 @@ public struct AgentsView: View {
                             }
                         }
                     }
-                    ScreenAdvancedSection(tab: .agents, except: Self.inlineAdvanced) {
+                    ScreenAdvancedSection(tab: .agents, except: Self.inlineAdvanced, open: advancedOpen) {
                         advancedRows(shown, report: report)
                     }
                 }

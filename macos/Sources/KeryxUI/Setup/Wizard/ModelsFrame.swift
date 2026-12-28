@@ -372,10 +372,12 @@ package struct ModelsFrame: View {
         let ownVoice = state.voice == .thisMac && VoiceLLMPick.of(state.wordsModel).map { $0 != .shared } == true
         let fitting = ModelsRules.fitting(report, ownVoice: ownVoice)
         let chosen = state.workModel.flatMap { name in report?.models.first { $0.name == name } }
+        // The model chosen is in the menu whether or not it fits, or the menu would be blank.
+        let offered = fitting + [chosen].compactMap { $0 }.filter { entry in !fitting.contains { $0.name == entry.name } }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Picker("Model", selection: Binding { state.workModel ?? "" } set: { workModel = $0 }) {
-                    ForEach(fitting) { entry in
+                    ForEach(offered) { entry in
                         Text(VoiceLLMWording.menuTitle(entry, recommended: entry.recommended ? entry.name : nil,
                                                        tooBig: false))
                             .tag(entry.name)
