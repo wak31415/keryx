@@ -10,6 +10,7 @@ working.
 import hashlib
 import os
 import platform
+import re
 import shutil
 import tarfile
 import tempfile
@@ -44,10 +45,11 @@ LLAMA_CPP_SHA256 = {
     f"cudart-llama-{LLAMA_CPP_BUILD}-bin-ubuntu-cuda-13.4-arm64.tar.gz":
         "5477975025153908b703b559eac625412e7e913e3bbea0863edd28e2290177b2",
 }
-#: speech-to-speech, and what its Linux install lacks: Kokoro is not a default dependency
-#: there, and its phonemizer downloads a spaCy model at first use with a `pip` that a uv
-#: tool does not have — so the model is installed with it (both found on 2026-10-04).
-S2S_VERSION = "1.0.0"
+#: speech-to-speech, with the two voices that are extras of it (Kokoro, Phonon). Kokoro's
+#: phonemizer downloads a spaCy model at first use with a `pip` that a uv tool does not
+#: have, so the model is installed with it (found on 2026-10-04).
+S2S_VERSION = "1.1.0"
+S2S_EXTRAS = "kokoro,phonon"
 SPACY_MODEL = (
     "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/"
     "en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
@@ -91,6 +93,30 @@ def speech_to_speech() -> str | None:
     candidate = Path(os.environ.get("UV_TOOL_BIN_DIR") or "~/.local/bin").expanduser()
     candidate = candidate / "speech-to-speech"
     return str(candidate) if candidate.is_file() else None
+
+
+def s2s_version(program: str | None = None) -> str | None:
+    """The version of the speech-to-speech at `program`, read from its environment's
+    `.dist-info` with nothing run; None when it cannot be told."""
+    program = program or speech_to_speech()
+    if program is None:
+        return None
+    try:
+        packages = Path(program).resolve().parent.parent
+    except (OSError, RuntimeError):  # a loop of links
+        return None
+    found = sorted(packages.glob("lib/python*/site-packages/speech_to_speech-*.dist-info"))
+    return found[-1].name.removesuffix(".dist-info").rpartition("-")[2] if found else None
+
+
+def s2s_outdated(program: str | None = None) -> bool:
+    """Whether the one installed is older than the one Keryx sets up. False when its version
+    cannot be told: a newer one, or one of the owner's own making, is left alone."""
+    def parts(version: str) -> tuple[int, ...]:
+        return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
+
+    installed = s2s_version(program)
+    return installed is not None and parts(installed) < parts(S2S_VERSION)
 
 
 def speech_to_speech_python(program: str | None = None) -> str | None:
@@ -215,8 +241,8 @@ def s2s_install_argv(*, system: str | None = None) -> list[str]:
     """The `uv tool install` that makes `speech-to-speech` work on its first start."""
     argv = [
         "uv", "tool", "install", "--force", "--managed-python", "--python", S2S_PYTHON,
-        f"speech-to-speech=={S2S_VERSION}", "--with", SPACY_MODEL,
+        f"speech-to-speech[{S2S_EXTRAS}]=={S2S_VERSION}", "--with", SPACY_MODEL,
     ]
     if (system or platform.system()) != "Darwin":
-        argv += ["--with", "kokoro>=0.9.2", "--with", "soundfile"]
+        argv += ["--with", "soundfile"]
     return argv

@@ -3,12 +3,14 @@ for each `--stt` and `--tts`, whether they are in the Hugging Face cache, and fe
 ahead of the server's first start (`keryx voice download`, through `voice.download`).
 
 The repositories are speech-to-speech's own, read from the source of the version Keryx
-installs (`runtimes.S2S_VERSION`, 1.0.0) on 2026-10-07. Its handlers decide by
-`sys.platform == "darwin"`, so this does too:
+installs (`runtimes.S2S_VERSION`, 1.1.0) on 2026-12-28; they are 1.0.0's too. Its handlers
+decide by `sys.platform == "darwin"`, so this does too:
 
 - `--stt parakeet-tdt` — `STT/parakeet_tdt_handler.py`: mlx-community/parakeet-tdt-0.6b-v3
   through mlx-audio on a Mac, nvidia/parakeet-tdt-0.6b-v3 through nano-parakeet elsewhere;
-  `--parakeet_tdt_model_name` names another.
+  `--parakeet_tdt_model_name` names another. `parakeet-ultra` is Keryx's own name for one
+  of those (`stt_flags`): Moondream's retrained v3, in an MLX conversion the pinned mlx-audio
+  can load (it cannot load Moondream's own file), so on a Mac alone.
 - `--stt whisper` — `arguments_classes/whisper_stt_arguments.py`: distil-whisper/
   distil-large-v3 (`--stt_model_name`), through transformers' `from_pretrained`
   (`STT/whisper_stt_handler.py`).
@@ -20,6 +22,10 @@ installs (`runtimes.S2S_VERSION`, 1.0.0) on 2026-10-07. Its handlers decide by
 - `--tts qwen3` — `TTS/qwen3_tts_handler.py`: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
   (`--qwen3_tts_model_name`), mapped on a Mac to its mlx-community conversion at
   `--qwen3_tts_mlx_quantization`, 6bit by default (`_resolve_mlx_model_name`).
+- `--tts phonon` — `TTS/phonon_tts_handler.py`, through `ptts` on the CPU: Keryx always
+  names gradium/phonon-31m-en (Apache-2.0), since the handler's own default is a gated,
+  non-commercial model. ptts takes the four files `PHONON` lists, and its voice from
+  gradium/phonon-voices at the revision ptts 0.4.0 has built in. English only.
 - every pipeline's turn detector — `VAD/smart_turn.py`: pipecat-ai/smart-turn-v3's
   smart-turn-v3.2-cpu.onnx, unless `--no_smart_turn` or `--smart_turn_model_path`.
 
@@ -67,6 +73,11 @@ KOKORO_PRELOADED = ("af_heart", "ef_dora", "ff_siwis")
 SMART_TURN = "pipecat-ai/smart-turn-v3"
 SMART_TURN_FILE = "smart-turn-v3.2-cpu.onnx"
 QWEN3_TTS = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+PARAKEET_ULTRA = "parakeet-ultra"
+PARAKEET_ULTRA_MLX = "selcukkubur/parakeet-ultra-mlx"
+PHONON_VOICE = "Easton"
+PHONON_REVISION = "a924866d9e6e2ad91fc3c797d3ef28587f021026"
+PHONON_VOICES_REVISION = "da6c9ec0d47be8df5c87c730a3aa97187f3229c3"
 QWEN3_QUANTIZATIONS = ("bf16", "4bit", "6bit", "8bit")
 #: The script `fetch` runs with speech-to-speech's own Python.
 FETCH_SCRIPT = Path(__file__).with_name("speech_fetch.py")
@@ -80,12 +91,50 @@ class UnknownModels(ValueError):
 
 @dataclass(frozen=True)
 class Repo:
-    """One Hugging Face repository: `allow` the patterns of it fetched (None: all of it), and
-    `needs` the files that must be there whatever its listing says."""
+    """One Hugging Face repository: `allow` the patterns of it fetched (None: all of it),
+    `needs` the files that must be there whatever its listing says, and `revision` the commit
+    the server asks for (None: `main`)."""
 
     id: str
     allow: tuple[str, ...] | None = None
     needs: tuple[str, ...] = ()
+    revision: str | None = None
+
+
+#: What `--tts phonon` reads: the model, then the list of voices and the one it speaks in.
+_PHONON_FILES = ("config.json", "tokenizer.json", "default-voice.safetensors", "model.q8.gguf")
+_PHONON_VOICE_FILES = ("voices.jsonl", "voices/LMDIYE0Oa377Qh6Z.safetensors")
+PHONON = Repo("gradium/phonon-31m-en", _PHONON_FILES, _PHONON_FILES, PHONON_REVISION)
+PHONON_VOICES = Repo("gradium/phonon-voices", _PHONON_VOICE_FILES, _PHONON_VOICE_FILES,
+                     PHONON_VOICES_REVISION)
+
+
+# --- the server's flags --------------------------------------------------------------------
+
+
+def stt_flags(value: str) -> list[str]:
+    """`VOICE_SERVER_STT` as speech-to-speech's flags."""
+    if value == PARAKEET_ULTRA:
+        return ["--stt", "parakeet-tdt", "--parakeet_tdt_model_name", PARAKEET_ULTRA_MLX]
+    return ["--stt", value]
+
+
+def tts_flags(value: str, voice: str, *, outdated: bool = False) -> list[str]:
+    """`VOICE_SERVER_TTS` and `VOICE_SERVER_VOICE` as speech-to-speech's flags.
+
+    Kokoro's language follows its voice's first letter (`af_`, `bm_`): the handler's default
+    is British for every voice, and an American one read that way says "shedyool". Not to an
+    `outdated` one (1.0.0), whose answer to being told is to swap the voice for a British one
+    once the caller's language changes."""
+    flags = ["--tts", value]
+    if value == "kokoro":
+        flags += ["--kokoro_voice", voice]
+        if voice[:1] in ("a", "b") and not outdated:
+            flags += ["--kokoro_lang_code", voice[0]]
+    elif value == "phonon":
+        flags += ["--phonon_tts_model_name", PHONON.id, "--phonon_tts_revision",
+                  PHONON_REVISION, "--phonon_tts_voice", PHONON_VOICE]
+    return flags
 
 
 # --- which repositories --------------------------------------------------------------------
@@ -135,6 +184,8 @@ def stt_repos(value: str, *, platform: str | None = None, args: str = "") -> lis
         default = "mlx-community/parakeet-tdt-0.6b-v3" if mlx else "nvidia/parakeet-tdt-0.6b-v3"
         name = _flag(args, "parakeet_tdt_model_name") or default
         return _hub(name, MLX_FILES if mlx else None)
+    if value == PARAKEET_ULTRA and _mlx(args, "parakeet_tdt_device", mac=mac):
+        return _hub(_flag(args, "parakeet_tdt_model_name") or PARAKEET_ULTRA_MLX, MLX_FILES)
     if value == "whisper":
         name = _flag(args, "stt_model_name") or "distil-whisper/distil-large-v3"
         return _hub(name, TRANSFORMERS_FILES)
@@ -157,7 +208,16 @@ def tts_repos(
         if not mac:
             return _hub(name, None)
         return _hub(_qwen3_mlx(name, _flag(args, "qwen3_tts_mlx_quantization")), MLX_FILES)
+    if value == "phonon":
+        return [PHONON, PHONON_VOICES]
     return None
+
+
+def runs_here(kind: str, value: str, *, platform: str | None = None) -> bool:
+    """Whether this platform runs `value` for `VOICE_SERVER_STT` ("stt") or `_TTS` ("tts")."""
+    repos = (stt_repos(value, platform=platform) if kind == "stt"
+             else tts_repos(value, "af_heart", platform=platform))
+    return repos is not None
 
 
 def _qwen3_mlx(name: str, quantization: str | None) -> str:
@@ -208,7 +268,7 @@ def cached(repo: Repo, hub: Path | None = None) -> bool:
     """Whether every file of `repo` the server reads is in the cache's snapshot of it."""
     folder = (hub or hf_cache()) / ("models--" + repo.id.replace("/", "--"))
     try:
-        commit = (folder / "refs" / "main").read_text().strip()
+        commit = repo.revision or (folder / "refs" / "main").read_text().strip()
     except OSError:
         return False
     snapshot = folder / "snapshots" / commit
@@ -270,7 +330,7 @@ def fetch(
     Cancel included — the download is not left running behind it. Its environment holds no
     secret of Keryx's, and does hold a Hugging Face token (`child_env.operational_env`)."""
     spec = json.dumps([{"id": r.id, "allow": list(r.allow) if r.allow else None}
-                       for r in repos])
+                       | ({"revision": r.revision} if r.revision else {}) for r in repos])
     try:
         child = subprocess.Popen([python, str(FETCH_SCRIPT), spec], stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, text=True, env=operational_env())

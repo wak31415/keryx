@@ -665,6 +665,19 @@ def test_here_downloads_the_speech_models_before_it_configures_anything(settings
     assert len(log.of("script")) == 2  # the install and the unit
 
 
+def test_here_replaces_an_older_speech_to_speech_and_a_download_leaves_it(settings, monkeypatch):
+    """A download may run while a server of the old one is on a call; `here` never does."""
+    monkeypatch.setattr(voice.runtimes, "s2s_outdated", lambda program: True)
+    log, chosen = Log(), settings.model_copy(update=WORDS)
+
+    run_here(chosen, FakeMachine(log, s2s="/bin/s2s"), log)
+    assert voice.runtimes.s2s_install_argv() in [argv for (argv,) in log.of("script")]
+
+    log = Log()
+    assert voice.have_speech_to_speech(chosen, FakeMachine(log, s2s="/bin/s2s"), log) is True
+    assert log.of("script") == []
+
+
 def test_here_with_its_models_downloaded_does_not_download(settings):
     log = Log()
 

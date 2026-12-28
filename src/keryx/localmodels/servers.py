@@ -28,7 +28,7 @@ from typing import NoReturn
 
 from keryx.config import Settings
 from keryx.endpoints import LOOPBACK_HOST, Endpoint, Probe, probe
-from keryx.localmodels import runtimes
+from keryx.localmodels import runtimes, speech
 from keryx.localmodels.catalog import by_key
 from keryx.localmodels.download import model_path
 
@@ -166,11 +166,11 @@ def voice_argv(settings: Settings, binary: str) -> tuple[list[str], dict[str, st
         binary, "serve", "--host", HOST, "--port", str(settings.voice_server_port),
         "--llm_backend", "responses-api", "--responses_api_base_url", llm.base_url,
         "--model_name", llm.model,
-        "--stt", settings.voice_server_stt, "--tts", settings.voice_server_tts,
+        *speech.stt_flags(settings.voice_server_stt),
+        *speech.tts_flags(settings.voice_server_tts, settings.voice_server_voice,
+                          outdated=runtimes.s2s_outdated(binary)),
         "--num_pipelines", str(VOICE_PIPELINES),
     ]
-    if settings.voice_server_tts == "kokoro":
-        argv += ["--kokoro_voice", settings.voice_server_voice]
     argv += shlex.split(settings.voice_server_args)
     return argv, {"OPENAI_API_KEY": llm.bearer}
 

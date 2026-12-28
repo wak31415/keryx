@@ -1,4 +1,4 @@
-"""The voice server's speech models: the Hugging Face repositories speech-to-speech 1.0.0
+"""The voice server's speech models: the Hugging Face repositories speech-to-speech 1.1.0
 fetches for each `--stt` and `--tts` (read from its source), whether they are in the cache,
 and the download run inside its own environment — never Hugging Face itself."""
 
@@ -28,6 +28,7 @@ def ids(repos) -> list[str]:
     # STT/parakeet_tdt_handler.py: MLX on a Mac, nano-parakeet elsewhere.
     ("parakeet-tdt", MAC, "mlx-community/parakeet-tdt-0.6b-v3", MLX_FILES),
     ("parakeet-tdt", LINUX, "nvidia/parakeet-tdt-0.6b-v3", None),
+    ("parakeet-ultra", MAC, "selcukkubur/parakeet-ultra-mlx", MLX_FILES),
     # arguments_classes/whisper_stt_arguments.py: transformers, everywhere.
     ("whisper", MAC, "distil-whisper/distil-large-v3", TRANSFORMERS_FILES),
     ("whisper", LINUX, "distil-whisper/distil-large-v3", TRANSFORMERS_FILES),
@@ -50,6 +51,25 @@ def test_each_tts_is_the_repository_speech_to_speech_loads(value, platform, repo
     [found] = speech.tts_repos(value, "af_heart", platform=platform)
 
     assert (found.id, found.allow) == (repo, files)
+
+
+def test_phonon_is_the_open_model_and_its_voice_at_the_revisions_the_server_asks_for(tmp_path):
+    model, voices = speech.tts_repos("phonon", "af_heart", platform=LINUX)
+    assert (model.id, voices.id) == ("gradium/phonon-31m-en", "gradium/phonon-voices")
+
+    folder = tmp_path / "models--gradium--phonon-31m-en" / "snapshots" / model.revision
+    folder.mkdir(parents=True)
+    assert speech.cached(model, tmp_path) is False
+    for name in model.needs:
+        (folder / name).write_text("x")
+    assert speech.cached(model, tmp_path) is True  # no `refs/main`: it asks for a commit
+
+
+def test_parakeet_ultra_is_a_macs_alone():
+    assert speech.stt_repos("parakeet-ultra", platform=LINUX) is None
+    assert speech.runs_here("stt", "parakeet-ultra", platform=MAC) is True
+    assert speech.runs_here("stt", "parakeet-ultra", platform=LINUX) is False
+    assert speech.stt_repos("parakeet-ultra", platform=MAC, args="--device cpu") is None
 
 
 def test_kokoro_on_a_mac_needs_its_voice_and_the_ones_it_preloads():
@@ -328,7 +348,7 @@ class Info:
         self.will_download = not self.is_cached
 
 
-def snapshot_download(repo_id, *, allow_patterns=None, dry_run=False):
+def snapshot_download(repo_id, *, allow_patterns=None, revision=None, dry_run=False):
     files = PLAN["repos"][repo_id]
     root = Path(PLAN["hub"]) / repo_id
     if dry_run:

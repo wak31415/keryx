@@ -431,7 +431,7 @@ def here(
     if script is None:
         report.error(problem)
         return REFUSED
-    if not have_speech_to_speech(settings, probes, report):
+    if not have_speech_to_speech(settings, probes, report, update=True):
         return FAILED
     voice = choose_voice()
     # A Kokoro voice is a file of its own: the models are asked of the voice just chosen.
@@ -607,11 +607,15 @@ def _have_words(settings: Settings, probes: Probes, report: Report, *, no_words:
 
 
 def have_speech_to_speech(
-    settings: Settings, probes: Installs, report: "Report | DownloadReport"
+    settings: Settings, probes: Installs, report: "Report | DownloadReport", *,
+    update: bool = False,
 ) -> bool:
     """speech-to-speech here, installed with uv when it is missing (step `install`); False
-    once the report has been told why it is not."""
-    if probes.speech_to_speech() is not None:
+    once the report has been told why it is not. `update` also replaces one older than
+    Keryx's, for `here` alone, which refuses during a call and starts the server again after:
+    replaced under a running server, it could stop a call halfway."""
+    program = probes.speech_to_speech()
+    if program is not None and not (update and runtimes.s2s_outdated(program)):
         return True
     free = probes.free_bytes(settings.cache_dir)
     if free < (VOICE_SERVER_DOWNLOAD_GB + 2) * 1e9:

@@ -20,6 +20,8 @@ the version starts with 0.
   credentials are never sent to it.
 - **A voice server of your own** (`VOICE_BASE_URL`): any server that speaks the Realtime
   protocol, such as Hugging Face's speech-to-speech. Keryx converts the phone's audio for it.
+- **Two more speech models for a voice here**: `parakeet-ultra` to hear (Mac only) and
+  `phonon` to speak, on speech-to-speech 1.1.0, where American Kokoro voices sound American.
 - **Keryx for Mac.** A menu bar app and a window for the Keryx install on your Mac: whether
   it's running, your agent sessions as timelines from what you asked to the result, local
   models to download, choose and serve, and every setting. It reads and changes Keryx

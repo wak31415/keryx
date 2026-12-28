@@ -49,15 +49,17 @@ REALTIME_VOICES = (
 #: others, so the field is free-form and a value set before is kept; these are the ones
 #: offered. Not whisper-mlx: Lightning Whisper MLX is an extra Keryx does not install, with
 #: models of its own package's choosing.
-VOICE_SERVER_STT = ("parakeet-tdt", "whisper")
-VOICE_SERVER_TTS = ("kokoro", "qwen3")
+VOICE_SERVER_STT = ("parakeet-tdt", "parakeet-ultra", "whisper")
+VOICE_SERVER_TTS = ("kokoro", "phonon", "qwen3")
 #: Each one's name for a person and a line on what it is, true of the models
-#: `localmodels.speech` fetches for it (Parakeet TDT 0.6B v3, Distil-Whisper large-v3,
-#: Kokoro-82M, Qwen3-TTS 1.7B).
+#: `localmodels.speech` fetches for it (Parakeet TDT 0.6B v3, Moondream's Parakeet Ultra,
+#: Distil-Whisper large-v3, Kokoro-82M, Phonon 31M, Qwen3-TTS 1.7B).
 SPEECH_ABOUT = {
     "parakeet-tdt": ("Parakeet TDT", "NVIDIA's fast recogniser, in 25 European languages"),
+    "parakeet-ultra": ("Parakeet Ultra", "A more accurate Parakeet, and half the download"),
     "whisper": ("Distil-Whisper", "A smaller, faster Whisper; English only"),
     "kokoro": ("Kokoro", "Small and quick, with natural voices"),
+    "phonon": ("Phonon", "The quickest to start speaking; one English voice"),
     "qwen3": ("Qwen3 TTS", "Larger and more expressive; slower to answer"),
 }
 #: What an OpenAI id holds when it is not a chat model the Responses API can search with.
@@ -499,14 +501,16 @@ def kokoro_voices(settings: Settings, sources: Sources) -> Found:
 def _speech(kind: str, values: tuple[str, ...]) -> Callable[[Settings, Sources], Found]:
     """The voice server's speech models Keryx offers, by name and what each is, marked
     "downloaded" once its models are in the Hugging Face cache (`keryx voice download`
-    fetches them)."""
+    fetches them), and without one that does not run on this platform."""
     def option(value: str, ready: bool) -> Option:
         label, about = SPEECH_ABOUT[value]
         return Option(value, label, f"{about} (downloaded)" if ready else about)
 
     def found(settings: Settings, sources: Sources) -> Found:
-        return Found([option(v, sources.speech_ready(kind, v)) for v in values],
-                     "builtin", False)
+        from keryx.localmodels import speech
+
+        return Found([option(v, sources.speech_ready(kind, v)) for v in values
+                      if speech.runs_here(kind, v)], "builtin", False)
 
     return found
 

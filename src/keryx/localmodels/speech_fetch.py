@@ -4,7 +4,8 @@
 
 Keryx never imports this to run it: it needs nothing but the standard library and that
 `huggingface_hub`, and it is run by its path. Its one argument is JSON — a list of
-`{"id": repository, "allow": patterns or null}` — and it writes JSON lines to stdout:
+`{"id": repository, "allow": patterns or null}`, with a `revision` for one read at a commit —
+and it writes JSON lines to stdout:
 `{"progress": [done, total]}` (bytes; `total` null when Hugging Face does not say every
 size), then `{"done": true}` and exit 0, or `{"error": sentence}` and exit 1.
 
@@ -81,7 +82,7 @@ def main(
     for repo in repos:
         try:
             plans.append(snapshot_download(repo["id"], allow_patterns=repo["allow"],
-                                           dry_run=True))
+                                           revision=repo.get("revision"), dry_run=True))
         except Exception as error:  # the network, a repository gone: said, in a line
             say(error=f"{repo['id']} could not be asked about: {_said(error)}")
             return 1
@@ -113,7 +114,8 @@ def main(
     try:
         for repo in repos:
             try:
-                snapshot_download(repo["id"], allow_patterns=repo["allow"])
+                snapshot_download(repo["id"], allow_patterns=repo["allow"],
+                                  revision=repo.get("revision"))
             except Exception as error:
                 failed = f"{repo['id']} could not be downloaded: {_said(error)}"
                 break

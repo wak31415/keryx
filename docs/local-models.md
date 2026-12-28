@@ -162,6 +162,28 @@ before anything is tried (no local model, no installer), 1 for what
 stopped it — the message names the server's log when it did not come up — and 130 for a
 SIGTERM, which leaves a half-done install for the next run.
 
+## The speech models
+
+`VOICE_SERVER_STT` is what hears you and `VOICE_SERVER_TTS` what speaks; `keryx voice
+download` fetches both, and `keryx voice use here` starts the voice on them.
+
+| | Value | What it is |
+|---|---|---|
+| Hears | `parakeet-tdt` (default) | NVIDIA's Parakeet TDT 0.6B v3, 25 European languages |
+| | `parakeet-ultra` | Moondream's retrained Parakeet v3, on a Mac only: its makers report fewer errors, and it is half the download. The MLX conversion is a third party's (`selcukkubur/parakeet-ultra-mlx`) |
+| | `whisper` | Distil-Whisper large-v3, English |
+| Speaks | `kokoro` (default) | Kokoro 82M; `VOICE_SERVER_VOICE` picks the voice, and its first letter the accent (`af_` American, `bm_` British) |
+| | `phonon` | Gradium's Phonon 31M: runs on the CPU and speaks while it is still working the sentence out. English, one voice |
+| | `qwen3` | Qwen3-TTS 1.7B: larger, more expressive, slower |
+
+Measured on an M2 Pro on 2026-12-28 with speech-to-speech 1.1.0, on two sentences of made
+speech put through a phone line's 8 kHz µ-law: Parakeet TDT needed about 80 ms a sentence
+once warm; the first sound came after 340 to 590 ms from Kokoro and 10 to 31 ms from Phonon.
+Parakeet Ultra was not run there. None of this was a real call.
+
+Keryx sets up speech-to-speech 1.1.0. One installed at 1.0.0 keeps working, with every
+American Kokoro voice read in a British accent, until `keryx voice use here` replaces it.
+
 ## The voice's words
 
 A voice here is a pipeline, and its middle is a language model: `VOICE_LLM` says which.

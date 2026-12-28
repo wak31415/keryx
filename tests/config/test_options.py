@@ -716,16 +716,23 @@ def test_the_kokoro_voices_come_from_the_catalog(settings):
     assert (found.source, found.free_form, found.current) == ("catalog", True, "af_heart")
 
 
-def test_the_voice_servers_speech_models_are_built_in(settings):
+@pytest.fixture
+def on_a_mac(monkeypatch):
+    from keryx.localmodels import speech
+
+    monkeypatch.setattr(speech, "PLATFORM", "darwin")
+
+
+def test_the_voice_servers_speech_models_are_built_in(settings, on_a_mac):
     stt = options_for("VOICE_SERVER_STT", settings, sources())
     tts = options_for("VOICE_SERVER_TTS", settings, sources())
 
     assert values(stt)[0] == "parakeet-tdt" and "whisper" in values(stt)
-    assert values(tts) == ["kokoro", "qwen3"]
+    assert values(tts) == ["kokoro", "phonon", "qwen3"]
     assert stt.source == tts.source == "builtin" and stt.free_form and tts.free_form
 
 
-def test_a_speech_model_already_downloaded_says_so(settings):
+def test_a_speech_model_already_downloaded_says_so(settings, on_a_mac):
     cached = {("stt", "whisper"), ("tts", "kokoro")}
     asked: list[tuple] = []
     found = sources(speech_ready=lambda kind, value: asked.append((kind, value))
@@ -735,14 +742,14 @@ def test_a_speech_model_already_downloaded_says_so(settings):
     tts = options_for("VOICE_SERVER_TTS", settings, found)
 
     assert [(o.value, o.detail.endswith(" (downloaded)")) for o in stt.options] == [
-        ("parakeet-tdt", False), ("whisper", True)]
+        ("parakeet-tdt", False), ("parakeet-ultra", False), ("whisper", True)]
     assert [(o.value, o.detail.endswith(" (downloaded)")) for o in tts.options] == [
-        ("kokoro", True), ("qwen3", False)]
-    assert asked == [("stt", "parakeet-tdt"), ("stt", "whisper"),
-                     ("tts", "kokoro"), ("tts", "qwen3")]
+        ("kokoro", True), ("phonon", False), ("qwen3", False)]
+    assert asked == [("stt", "parakeet-tdt"), ("stt", "parakeet-ultra"), ("stt", "whisper"),
+                     ("tts", "kokoro"), ("tts", "phonon"), ("tts", "qwen3")]
 
 
-def test_each_speech_model_is_named_for_a_person_and_says_what_it_is(settings):
+def test_each_speech_model_is_named_for_a_person_and_says_what_it_is(settings, on_a_mac):
     found = sources(speech_ready=lambda kind, value: False)
 
     for key in ("VOICE_SERVER_STT", "VOICE_SERVER_TTS"):
@@ -750,17 +757,25 @@ def test_each_speech_model_is_named_for_a_person_and_says_what_it_is(settings):
             assert option.label != option.value and option.label[0].isupper(), option
             assert option.detail and "downloaded" not in option.detail, option
     labels = {o.value: o.label for o in options_for("VOICE_SERVER_STT", settings, found).options}
-    assert labels == {"parakeet-tdt": "Parakeet TDT", "whisper": "Distil-Whisper"}
+    assert labels == {"parakeet-tdt": "Parakeet TDT", "parakeet-ultra": "Parakeet Ultra",
+                      "whisper": "Distil-Whisper"}
 
 
-@pytest.mark.parametrize("platform", ["darwin", "linux"])
-def test_only_speech_models_keryx_can_set_up_are_offered(platform):
+def test_a_speech_model_this_platform_cannot_run_is_not_offered(settings, monkeypatch):
+    from keryx.localmodels import speech
+
+    monkeypatch.setattr(speech, "PLATFORM", "linux")
+    assert values(options_for("VOICE_SERVER_STT", settings, sources())) == [
+        "parakeet-tdt", "whisper"]
+
+
+def test_only_speech_models_keryx_can_set_up_are_offered():
     """Each one offered has models `keryx voice download` can name and fetch."""
     from keryx.localmodels import speech
 
-    assert all(speech.stt_repos(v, platform=platform) is not None
+    assert all(speech.stt_repos(v, platform="darwin") is not None
                for v in options.VOICE_SERVER_STT)
-    assert all(speech.tts_repos(v, "af_heart", platform=platform) is not None
+    assert all(speech.tts_repos(v, "af_heart", platform="darwin") is not None
                for v in options.VOICE_SERVER_TTS)
     assert "whisper-mlx" not in options.VOICE_SERVER_STT
 

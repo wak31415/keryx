@@ -25,8 +25,10 @@ class Hub:
                  dry_fail: bool = False) -> None:
         self.root, self.repos, self.fail, self.dry_fail = root, repos, fail, dry_fail
         self.asked: list[tuple] = []
+        self.revisions: set[str | None] = set()
 
-    def snapshot_download(self, repo_id, *, allow_patterns=None, dry_run=False):
+    def snapshot_download(self, repo_id, *, allow_patterns=None, revision=None, dry_run=False):
+        self.revisions.add(revision)
         self.asked.append((repo_id, allow_patterns, dry_run))
         folder = self.root / repo_id
         if dry_run:
@@ -82,6 +84,14 @@ def test_what_is_cached_already_counts_as_done(hub, tmp_path):
     _code, lines = run([{"id": "a/one", "allow": None}])
 
     assert lines[0] == {"progress": [90, 100]}
+
+
+def test_a_repository_read_at_a_commit_is_fetched_at_it(hub):
+    fake = hub({"a/one": {"config.json": 3}})
+
+    code, _lines = run([{"id": "a/one", "allow": None, "revision": "abc123"}])
+
+    assert code == 0 and fake.revisions == {"abc123"}
 
 
 def test_sizes_it_is_not_told_make_the_total_unknown(hub):

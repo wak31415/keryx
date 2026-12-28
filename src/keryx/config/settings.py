@@ -617,7 +617,7 @@ class Settings(BaseSettings):
     voice_server_stt: str = setting(
         "parakeet-tdt",
         "The local voice server's speech-to-text model: speech-to-speech's `--stt` "
-        "(`parakeet-tdt`, `whisper`, …).",
+        "(`parakeet-tdt`, `whisper`, …), or `parakeet-ultra` on a Mac.",
         title="Speech-to-text model",
         group="voice_model", advanced=False,
     )
@@ -656,7 +656,7 @@ class Settings(BaseSettings):
     voice_server_tts: str = setting(
         "kokoro",
         "The local voice server's text-to-speech model: speech-to-speech's `--tts` (`kokoro`, "
-        "`qwen3`, …).",
+        "`phonon`, `qwen3`, …).",
         title="Text-to-speech model",
         group="voice_model", advanced=False,
     )

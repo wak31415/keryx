@@ -104,6 +104,31 @@ def test_another_tts_takes_no_kokoro_voice(settings):
     assert "--kokoro_voice" not in argv
 
 
+@pytest.mark.parametrize(("voice", "outdated", "language"), [
+    ("af_heart", False, "a"), ("bm_george", False, "b"), ("ff_siwis", False, None),
+    ("af_heart", True, None)])
+def test_kokoro_reads_in_its_voices_own_english(settings, monkeypatch, voice, outdated, language):
+    """Told nothing, speech-to-speech reads every voice as British; 1.0.0 is told nothing."""
+    monkeypatch.setattr(runtimes, "s2s_outdated", lambda program: outdated)
+    settings.local_agent_base_url, settings.local_agent_model = "http://127.0.0.1:8090/v1", "m"
+    settings.voice_server_voice = voice
+    argv, _ = voice_argv(settings, "/bin/s2s")
+    told = argv[argv.index("--kokoro_lang_code") + 1] if "--kokoro_lang_code" in argv else None
+    assert told == language
+
+
+def test_parakeet_ultra_and_phonon_are_named_with_their_own_models(settings):
+    settings.local_agent_base_url, settings.local_agent_model = "http://127.0.0.1:8090/v1", "m"
+    settings.voice_server_stt, settings.voice_server_tts = "parakeet-ultra", "phonon"
+    argv, _ = voice_argv(settings, "/bin/s2s")
+    flags = dict(zip(argv[2::2], argv[3::2], strict=False))
+    assert (flags["--stt"], flags["--parakeet_tdt_model_name"]) == (
+        "parakeet-tdt", "selcukkubur/parakeet-ultra-mlx")
+    # Never the handler's own default, a gated and non-commercial model.
+    assert (flags["--tts"], flags["--phonon_tts_model_name"]) == (
+        "phonon", "gradium/phonon-31m-en")
+
+
 def test_no_local_model_is_no_voice_server(settings):
     with pytest.raises(ServerConfigError, match="LOCAL_AGENT_BASE_URL"):
         voice_argv(settings, "/bin/s2s")
@@ -251,13 +276,13 @@ LEGACY_HERE = {
     "LLM_SERVER_PORT": 8090,
 }
 #: What that install's voice server was started with before the voice LLM had a source of
-#: its own, byte for byte (taken from the build before it).
+#: its own (taken from the build before it), on the speech-to-speech it has: 1.0.0.
 LEGACY_ARGV = [
     "/bin/s2s", "serve", "--host", "127.0.0.1", "--port", "8765",
     "--llm_backend", "responses-api", "--responses_api_base_url", "http://127.0.0.1:8090/v1",
     "--model_name", "qwen3-coder-30b-a3b",
-    "--stt", "parakeet-tdt", "--tts", "kokoro", "--num_pipelines", "2",
-    "--kokoro_voice", "bf_emma", "--kokoro_speed", "1.1",
+    "--stt", "parakeet-tdt", "--tts", "kokoro", "--kokoro_voice", "bf_emma",
+    "--num_pipelines", "2", "--kokoro_speed", "1.1",
 ]
 
 
@@ -273,7 +298,8 @@ def _stored(config, secrets=None):
 
 
 @pytest.mark.parametrize("secrets", [None, {"LOCAL_AGENT_API_KEY": "lk-1"}])
-def test_a_legacy_install_starts_its_voice_server_exactly_as_before(secrets):
+def test_a_legacy_install_starts_its_voice_server_exactly_as_before(secrets, monkeypatch):
+    monkeypatch.setattr(runtimes, "s2s_outdated", lambda program: True)
     settings = _stored(LEGACY_HERE, {"OPENAI_API_KEY": "sk-owner", **(secrets or {})})
 
     argv, env = voice_argv(settings, "/bin/s2s")

@@ -111,9 +111,23 @@ def test_the_voice_server_installs_with_what_its_first_start_needs():
     mac = s2s_install_argv(system="Darwin")
 
     assert linux[:3] == ["uv", "tool", "install"]
-    assert f"speech-to-speech=={runtimes.S2S_VERSION}" in linux
+    assert f"speech-to-speech[kokoro,phonon]=={runtimes.S2S_VERSION}" in linux
     assert "--managed-python" in linux and runtimes.SPACY_MODEL in linux
-    assert "kokoro>=0.9.2" in linux and "kokoro>=0.9.2" not in mac
+    assert "soundfile" in linux and "soundfile" not in mac
+
+
+@pytest.mark.parametrize(("installed", "outdated"), [
+    ("1.0.0", True), ("1.1.0", False), ("1.10.0", False), (None, False)])
+def test_only_an_older_speech_to_speech_is_outdated(tmp_path, installed, outdated):
+    program = tmp_path / "bin" / "speech-to-speech"
+    program.parent.mkdir()
+    program.write_text("#!/bin/sh\n")
+    if installed:
+        (tmp_path / "lib/python3.12/site-packages" /
+         f"speech_to_speech-{installed}.dist-info").mkdir(parents=True)
+
+    assert runtimes.s2s_version(str(program)) == installed
+    assert runtimes.s2s_outdated(str(program)) is outdated
 
 
 @pytest.mark.parametrize(("length", "total"), [("6", 6), (None, None)])
