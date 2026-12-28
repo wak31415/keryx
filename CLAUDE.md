@@ -95,18 +95,23 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   app confirms first, showing both addresses; exit 1 when Twilio refuses, 2 when something
   it needs is not saved or `PUBLIC_HOST` is not a bare hostname — `phone.hostname_problem`,
   the wizard's own rule, since the settings tab can save `https://…` and a webhook written
-  from it would point somewhere else), `phone tunnel [--json]` (ngrok or cloudflared on
-  PATH, as `doctor` finds them, its unit, and `reachable`: whether Keryx answers at
+  from it would point somewhere else), `phone tunnel [--json]` (the tunnel program on PATH, as
+  `doctor` finds it — on macOS only ngrok, `doctor.tunnel_binaries`, because `service
+  install` runs nothing else there; elsewhere cloudflared or ngrok — its unit, `signed_in`,
+  whether ngrok's config has a token, null for cloudflared, and `reachable`: whether Keryx answers at
   `https://PUBLIC_HOST/health` within 3 s, null with no hostname, false with `error` for one
-  that is not a hostname; `install_url`, cloudflared's download page while neither is
+  that is not a hostname; `install_url`, its download page while none is
   installed, else null; `hostname`, the public hostname the tunnel's own config already
   names for Keryx — the hostname of cloudflared's ingress rule, or the reserved domain of
   ngrok's tunnel (v2) or endpoint (v3), whose upstream is Keryx's port on this machine;
   a rule for anything else, or an upstream's own URL, is never taken — read from disk only, never the network, null when none, and nothing else of
-  those files ever leaves, since they can hold the tunnel's token). The numbers are the owner's own, shown to the owner, and never
+  those files ever leaves, since they can hold the tunnel's token), `phone tunnel
+  --authtoken-stdin [--json]` (the owner's alone: ngrok's token, one line on stdin, into
+  ngrok's own config file, which is refused rather than rewritten when it cannot be edited
+  for sure). The numbers are the owner's own, shown to the owner, and never
   logged but as `mask_number`
-- Sign-ins: `uv run keryx auth login claude|codex|google|slack`, each with its own options
-  and refusing the others'. `claude|codex [--headless]` runs the agent's own login.
+- Sign-ins: `uv run keryx auth login claude|codex|google|slack|github`, each with its own
+  options and refusing the others'. `github` is `gh`'s own login, for issue reports. `claude|codex [--headless]` runs the agent's own login.
   `google [--headless] [--services a,b] [--account ADDRESS] [--client-file PATH]
   [--callback-url -]` is one sign-in for everything: with `--headless` it prints a link and
   takes back the address the browser landed on, and with no terminal that is two commands,
@@ -176,12 +181,15 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   (`keryx/setup/auth_stream.py`), one JSON-lines stream each: `open` (`url`, which the app
   opens, and Codex's `code`), Claude's `code` (the one line it then reads on stdin), then
   one ending; an `error` carries a `reason` the app acts on (`no_client`, `bad_client`,
-  `wrong_account`, `bad_token` with its `token`), null when there is none. Google's takes
+  `wrong_account`, `bad_token` with its `token`, `not_installed` for no `gh`), null when
+  there is none. GitHub's is `gh auth login --web` behind the pty, its code and page told as
+  Codex's are. Google's takes
   `--client-file PATH`, or `--client-id ID` with the secret as one line on stdin, and its own
   listener takes the redirect; Slack's opens nothing and takes the tokens on stdin with
   `--allow`. `auth login google|slack --describe --json` is what the app shows first — the
   account question with each way's steps, the permission boxes, the tokens and the link — in
-  the terminal's own words, read and never saved. Claude's drives `claude setup-token` behind a pty
+  the terminal's own words (each Google step with a short `title`, which the app shows with
+  the step as its tooltip), read and never saved. Claude's drives `claude setup-token` behind a pty
   (`setup/pty_child.py`) and stores the token it prints as `CLAUDE_CODE_OAUTH_TOKEN`; that
   screen carries the token, so it is never echoed, logged or quoted in an error — only fixed
   sentences, and a screen that no longer parses says "use an API key instead". A link is
@@ -580,7 +588,7 @@ remember:
   runner, the locator, the client over the CLI, the decoded models and `AppModel`),
   `KeryxUI` (the screens and the menu), `KeryxApp` (the shell: the window, the menu bar item,
   the app's own Settings) and `KeryxSnapshots` (the harness that photographs every screen).
-  It runs the `keryx` CLI and nothing else (but `brew install cloudflared` — the owner's
+  It runs the `keryx` CLI and nothing else (but `brew install ngrok` — the owner's
   Homebrew, only on their click in the setup wizard's Phone Line, its output kept for Show
   Details), so every rule above binds it without a copy: a command it needs gets a `--json`,
   never a route or a socket, and it writes none of Keryx's files itself. While it is open
@@ -622,7 +630,7 @@ remember:
   windows, by window id. `tests/test_macos_contract.py` holds the JSON contract — the keys
   the Swift decoders require from each command, with their JSON types, and the events,
   ending and exit codes of its streams (`models pull`, `voice use here`, `voice download`,
-  `models start`, the three `auth login NAME` and `auth smoke NAME`, `voice llm
+  `models start`, the five `auth login NAME` and `auth smoke NAME`, `voice llm
   shared|here|remote` and `models start --voice-llm`, each `--json`; `AWAITING` and
   `AWAITING_KEYS` hold what the CLI prints that the app has yet to name, empty today), and
   the constants the app draws from a CLI figure it does not print (`constants.speech_gb`,
@@ -2126,7 +2134,8 @@ want: only they know whether they meant "build it" or "pass it on". Four rulings
   `keryx setup` rather than answering it. The wizard's
   Issue reports section counts as left until it has been walked, whatever `doctor` says —
   off passes `doctor` — and it checks `gh` (`issues.gh_status`, a `Probes` field) and offers
-  `gh auth login` on the terminal. Nothing else in Keryx signs `gh` in.
+  `gh auth login` on the terminal. Nothing else in Keryx signs `gh` in but `keryx auth login
+  github`, which is what the Mac app runs.
 - **The owner does not pay for Keryx's bugs.** The look is about ten tool calls: no tests,
   no reproduction, no fix, no feature built, no edit to the checkout. The issue says the
   look was brief.

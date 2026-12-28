@@ -42,6 +42,8 @@ from setup.auth_fakes import (
     Clock,
     FakeChild,
 )
+from setup.test_auth import PipedSlack, connected_slack
+from setup.test_auth_stream import GH_LOGIN_SCREEN as GH_SCREEN
 from setup.test_google import FakePost, ScriptedListener
 from typer.testing import CliRunner
 
@@ -52,6 +54,7 @@ from keryx.cli import app
 from keryx.config import Settings
 from keryx.config.store import ConfigStore
 from keryx.continuity.memory import memory_path
+from keryx.integrations.slack import Workspace
 from keryx.issues import GhStatus
 from keryx.localmodels import (
     catalog,
@@ -86,8 +89,9 @@ NULLABLE = "|null"
 PULL = "models pull --json"
 VOICE_HERE = "voice use here --json"
 MODELS_START = "models start --json"
-#: The three sign-ins the app drives, each its own stream.
-AUTH_LOGINS = {name: f"auth login {name} --json" for name in ("claude", "codex", "google")}
+#: The sign-ins the app drives, each its own stream.
+AUTH_LOGINS = {name: f"auth login {name} --json"
+               for name in ("claude", "codex", "google", "slack", "github")}
 VOICE_DOWNLOAD = "voice download --json"
 #: The project-context draft: `--explore` or `--folder PATH` is added to it.
 PROJECT_CONTEXT = "setup project-context --json"
@@ -116,10 +120,12 @@ COMMANDS = {
     "models stop --json",
     "setup plan --json", "setup mark STEP --json", "pin --json", "pin set --json",
     "config verify KEY --json",
-    "integrations --json", "auth logout google --json",
+    "integrations --json", "auth logout google --json", "auth logout slack --json",
+    "auth login google --describe --json", "auth login slack --describe --json",
     "plugins install NAME --json", "plugins remove NAME --json", "plugins set NAME --json",
     "phone numbers --json", "phone webhooks --json", "phone webhooks --apply --json",
-    "phone tunnel --json", "plugins list --json", "tools --json", "plugins hosts --json",
+    "phone tunnel --json", "phone tunnel --authtoken-stdin --json",
+    "plugins list --json", "tools --json", "plugins hosts --json",
     "setup profile --json", "setup profile --preview --json", "setup profile --apply --json",
     "setup project-context --describe --json",
     "setup project-context --apply --json", "config options ASSISTANT_NAME --json",
@@ -146,6 +152,7 @@ PIPED = {
     "setup project-context --apply --json": json.dumps({
         "folders": [], "projects": [{"name": "keryx", "path": None, "summary": "This."}],
         "facts": ["Works nights."]}),
+    "phone tunnel --authtoken-stdin --json": "2abcDEF_0123456789abcdefghijkl\n",
 }
 #: A placeholder that stands for something else in one command line: the key to check, the
 #: plugin (the seed's, installed), and for `plugins set` its setting too.
@@ -536,6 +543,8 @@ def seeded(tmp_path, monkeypatch, every_agent_installed):
     tunnel_config.write_text('version: "3"\nagent:\n  authtoken: not-a-real-one\ntunnels:\n'
                              f"  keryx:\n    addr: {settings.port}\n"
                              "    domain: keryx.example.com\n")
+    # Slack connected, for its card's account and what may be done there.
+    settings = connected_slack(settings, "requests")
     # A plugin on, for the plugin commands to change and turn off.
     plugins.install(settings, "check_billing")
     # An ssh host cluster_stats could ask, its master up: `ssh` itself is never run.
@@ -952,6 +961,24 @@ def _child(monkeypatch, script, *, code=0):
                         lambda argv, env: FakeChild(script, Clock(), code=code))
 
 
+def _gh(monkeypatch, script, *, code=0):
+    from keryx.setup import auth_stream
+
+    monkeypatch.setattr(auth_stream.shutil, "which", lambda name: f"/bin/{name}")
+    _child(monkeypatch, script, code=code)
+
+
+def _slack(monkeypatch, slack_answers) -> tuple[list[str], str]:
+    """Slack's answers to the tokens, or a Cancel while it is asked (None)."""
+    from keryx.setup import slack
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(slack, "SlackApi", slack_answers.api if slack_answers else stopped)
+    return ["--stdin", "--no-test", "--allow", "none"], "xoxb-1\nxoxp-1\n"
+
+
 def _google_client(settings) -> list[str]:
     client = settings.data_dir / "client.json"
     client.write_text('{"installed": {"client_id": "cid", "client_secret": "cs"}}')
@@ -966,6 +993,7 @@ def _browser(monkeypatch, listener=None) -> None:
 
 #: Each way a sign-in ends, per name: how to arrange it (returning extra argv and stdin), its
 #: ending, and its exit code.
+GH_LOGIN_SCREEN = GH_SCREEN.format(url="https://github.com/login/device")
 SIGN_INS = {
     "claude": [
         (lambda mp, s: _child(mp, [*SIGN_IN, TYPED, *TOKEN_SHOWN]) or ([], "c#s\n"), "done", 0),
@@ -980,6 +1008,19 @@ SIGN_INS = {
         (lambda mp, s: _child(mp, [DEVICE_AUTH, KeyboardInterrupt()]) or ([], ""),
          "cancelled", 130),
     ],
+    "github": [
+        (lambda mp, s: _gh(mp, [GH_LOGIN_SCREEN]) or ([], ""), "done", 0),
+        (lambda mp, s: _gh(mp, ["error connecting to github.com\r\n"], code=1) or ([], ""),
+         "error", 1),
+        (lambda mp, s: _gh(mp, [GH_LOGIN_SCREEN, KeyboardInterrupt()]) or ([], ""),
+         "cancelled", 130),
+    ],
+    "slack": [
+        (lambda mp, s: _slack(mp, PipedSlack(team=Workspace(error="invalid_auth"))),
+         "error", 1),
+        (lambda mp, s: _slack(mp, PipedSlack()), "done", 0),
+        (lambda mp, s: _slack(mp, None), "cancelled", 130),
+    ],
     "google": [
         # First: a sign-in that finishes leaves its client on file.
         (lambda mp, s: ([], ""), "error", 1),
@@ -989,7 +1030,8 @@ SIGN_INS = {
     ],
 }
 #: The events each sign-in has besides its endings.
-SIGN_IN_EVENTS = {"claude": {"open", "code"}, "codex": {"open"}, "google": {"open"}}
+SIGN_IN_EVENTS = {"claude": {"open", "code"}, "codex": {"open"}, "google": {"open"},
+                  "slack": set(), "github": {"open"}}
 
 
 def sign_in_stream(name: str) -> dict:

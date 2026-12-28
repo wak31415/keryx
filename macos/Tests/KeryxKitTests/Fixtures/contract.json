@@ -371,7 +371,8 @@
    "": {
     "name": "string",
     "signed_in": "boolean",
-    "message": "string"
+    "message": "string",
+    "url": "string|null"
    }
   },
   "config verify KEY --json": {
@@ -396,7 +397,18 @@
     "settings": "array",
     "signin": "string|null",
     "used_by": "array",
-    "client_saved": "boolean|null"
+    "client_saved": "boolean|null",
+    "accounts": "array"
+   },
+   "integrations[].accounts[]": {
+    "name": "string",
+    "title": "string",
+    "grants": "array"
+   },
+   "integrations[].accounts[].grants[]": {
+    "id": "string",
+    "title": "string",
+    "granted": "boolean"
    }
   },
   "models stop --json": {
@@ -427,7 +439,8 @@
     "reachable": "boolean|null",
     "error": "string|null",
     "install_url": "string|null",
-    "hostname": "string|null"
+    "hostname": "string|null",
+    "signed_in": "boolean|null"
    }
   },
   "phone webhooks --apply --json": {
@@ -766,6 +779,66 @@
     "ok": "boolean",
     "message": "string"
    }
+  },
+  "phone tunnel --authtoken-stdin --json": {
+   "": {
+    "signed_in": "boolean"
+   }
+  },
+  "auth logout slack --json": {
+   "": {
+    "name": "string",
+    "signed_in": "boolean",
+    "message": "string",
+    "url": "string|null"
+   }
+  },
+  "auth login google --describe --json": {
+   "": {
+    "client_saved": "boolean",
+    "account": "string|null",
+    "client": "object"
+   },
+   "client": {
+    "question": "string",
+    "answers": "array"
+   },
+   "client.answers[]": {
+    "id": "string",
+    "title": "string",
+    "recommended": "boolean",
+    "steps": "array"
+   },
+   "client.answers[].steps[]": {
+    "title": "string|null",
+    "text": "string",
+    "url": "string|null"
+   }
+  },
+  "auth login slack --describe --json": {
+   "": {
+    "connected": "boolean",
+    "account": "string|null",
+    "question": "string",
+    "permissions": "array",
+    "allow": "array",
+    "tokens": "array",
+    "url": "string",
+    "manifest": "string|null"
+   },
+   "permissions[]": {
+    "id": "string",
+    "title": "string",
+    "description": "string",
+    "ticked": "boolean"
+   },
+   "tokens[]": {
+    "id": "string",
+    "title": "string",
+    "place": "string",
+    "prefix": "string",
+    "saved": "boolean"
+   }
   }
  },
  "streams": {
@@ -852,7 +925,8 @@
     },
     "error": {
      "message": "string",
-     "detail": "string|null"
+     "detail": "string|null",
+     "reason": "string|null"
     },
     "cancelled": {}
    },
@@ -882,7 +956,8 @@
     },
     "error": {
      "message": "string",
-     "detail": "string|null"
+     "detail": "string|null",
+     "reason": "string|null"
     },
     "cancelled": {}
    },
@@ -904,11 +979,15 @@
     },
     "done": {
      "name": "string",
-     "message": "string"
+     "message": "string",
+     "account": "string|null",
+     "connected": "array",
+     "missing": "array"
     },
     "error": {
      "message": "string",
-     "detail": "string|null"
+     "detail": "string|null",
+     "reason": "string|null"
     },
     "cancelled": {}
    },
@@ -1214,6 +1293,62 @@
      1,
      2
     ],
+    "cancelled": 130
+   }
+  },
+  "auth login slack --json": {
+   "events": {
+    "done": {
+     "name": "string",
+     "message": "string",
+     "account": "string|null",
+     "allow": "array",
+     "manifest": "string|null",
+     "url": "string|null"
+    },
+    "error": {
+     "message": "string",
+     "detail": "string|null",
+     "reason": "string|null"
+    },
+    "cancelled": {}
+   },
+   "terminal": [
+    "done",
+    "error",
+    "cancelled"
+   ],
+   "exit": {
+    "done": 0,
+    "error": 1,
+    "cancelled": 130
+   }
+  },
+  "auth login github --json": {
+   "events": {
+    "open": {
+     "url": "string",
+     "code": "string"
+    },
+    "done": {
+     "name": "string",
+     "message": "string"
+    },
+    "error": {
+     "message": "string",
+     "detail": "string|null",
+     "reason": "string|null"
+    },
+    "cancelled": {}
+   },
+   "terminal": [
+    "done",
+    "error",
+    "cancelled"
+   ],
+   "exit": {
+    "done": 0,
+    "error": 1,
     "cancelled": 130
    }
   }

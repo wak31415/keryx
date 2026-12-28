@@ -31,11 +31,13 @@ on `agent_cli`, `complete_google` and `slack.hand_over`; `sign_out` is `logout` 
 """
 
 import asyncio
+import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from keryx import issues
 from keryx.agents import registry
 from keryx.agents.registry import BACKENDS, install_command
 from keryx.config import Settings
@@ -65,7 +67,7 @@ SIGN_INS = {
 GOOGLE_ALIASES = ("gmail", "google-workspace")
 #: Every name a Google sign-in answers to.
 GOOGLE_NAMES = ("google", *GOOGLE_ALIASES)
-LOGINS = ("claude", "codex", *GOOGLE_NAMES, "slack")
+LOGINS = ("claude", "codex", *GOOGLE_NAMES, "slack", "github")
 #: What `logout` can end: a grant Keryx holds, and the files a sign-in left.
 LOGOUTS = ("google", "slack")
 #: Sign-ins Keryx runs without: `doctor` calls each optional, with a soft check that is
@@ -237,6 +239,12 @@ def login(
             raise AuthStopped(str(exc)) from None
         except google.GoogleSetupError as exc:
             raise AuthError(str(exc)) from None
+        return
+    if name == "github":  # gh's own login, for issue reports
+        if shutil.which("gh") is None:
+            raise AuthError(f"gh is not installed; it is at {issues.GH_INSTALL_URL}")
+        if run_login(list(issues.GH_LOGIN)) != 0:
+            raise AuthError("gh did not sign in")
         return
     raise AuthError(f"nothing called {name!r} to sign in to; one of: {', '.join(LOGINS)}")
 

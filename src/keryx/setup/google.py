@@ -314,19 +314,34 @@ def published_lines() -> list[tuple[str, str | None]]:
     return [(f"{number}. {step}", url) for number, (step, url) in enumerate(PUBLISHED_STEPS, 1)]
 
 
+#: Each step in a few words, for the Mac app, which keeps the step's own as its tooltip; the
+#: last of the second way is the app's own form, so it has none.
+_CLIENT_TITLES = ("Create a project as the account Keryx will use",
+                  "Name the client, agree, and choose Continue",
+                  "Download the JSON file, or copy the Client ID and Client Secret")
+_PUBLISHED_TITLES = ("Create a project with a personal Google account",
+                     "Turn on Google's APIs",
+                     "Set up the app, with the audience External",
+                     "Publish the app",
+                     "Create a Desktop client and download its JSON file",
+                     None)
+
+
 def describe_client() -> dict[str, Any]:
     """Making a client, as data for the Mac app: the question, and each answer's steps with
-    the page each happens on. The words are the terminal's own."""
+    the page each happens on. The words are the terminal's own, and each step's `title` is
+    it in a few."""
     personal = zip(CLIENT_STEPS, (PERSONAL_MODE_URL, None, None), strict=True)
-    ways = ((PERSONAL, PERSONAL_LABEL, PERSONAL_INTRO, personal),
-            (PUBLISHED, PUBLISHED_LABEL, PUBLISHED_INTRO, PUBLISHED_STEPS))
+    ways = ((PERSONAL, PERSONAL_LABEL, PERSONAL_INTRO, personal, _CLIENT_TITLES),
+            (PUBLISHED, PUBLISHED_LABEL, PUBLISHED_INTRO, PUBLISHED_STEPS, _PUBLISHED_TITLES))
     return {
         "why": WHY_OWN_CLIENT,
         "question": ACCOUNT_QUESTION,
         "answers": [
             {"id": way, "title": label, "recommended": way == PERSONAL, "intro": intro,
-             "steps": [{"text": step, "url": url} for step, url in listed]}
-            for way, label, intro, listed in ways
+             "steps": [{"title": title, "text": step, "url": url}
+                       for title, (step, url) in zip(titles, listed, strict=True)]}
+            for way, label, intro, listed, titles in ways
         ],
     }
 

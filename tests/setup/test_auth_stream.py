@@ -394,6 +394,54 @@ def test_codex_is_lent_no_secret_of_keryxs(settings, agents, clock, ambient):
     assert_holds_no_secret(run.spawned[0][1])
 
 
+GH_LOGIN_SCREEN = ("\r\n! First copy your one-time code: AB12-CD34\r\n"
+                   "Open this URL to continue in your web browser: {url}\r\n")
+
+
+@pytest.fixture
+def gh(monkeypatch):
+    monkeypatch.setattr(auth_stream.shutil, "which", lambda name: f"/bin/{name}")
+
+
+def test_github_hands_over_its_link_and_code_and_finishes(settings, gh, clock, ambient):
+    screen = GH_LOGIN_SCREEN.format(url="https://github.com/login/device")
+    run = Run(FakeChild([screen[:30], screen[30:]], clock))
+
+    assert run("github", settings, clock=clock) == 0
+    assert run.lines == [
+        {"event": "open", "url": "https://github.com/login/device", "code": "AB12-CD34"},
+        {"event": "done", "name": "github", "message": "Signed in to GitHub."}]
+    argv, env = run.spawned[0]
+    assert argv == ["/bin/gh", "auth", "login", "--hostname", "github.com", "--web"]
+    assert env["GH_PROMPT_DISABLED"] == "1"
+    assert_holds_no_secret(env)
+
+
+@pytest.mark.parametrize("url", ["https://github.com.evil.example/login/device",
+                                 "https://github.com/login/device/../../evil"])
+def test_a_github_page_that_is_not_githubs_is_never_opened(settings, gh, clock, url):
+    run = Run(FakeChild([GH_LOGIN_SCREEN.format(url=url)], clock, code=1))
+
+    assert run("github", settings, clock=clock) == 1
+    assert [line["event"] for line in run.lines] == ["error"]
+
+
+def test_a_github_sign_in_nobody_finishes_says_so(settings, gh, clock):
+    screen = GH_LOGIN_SCREEN.format(url="https://github.com/login/device")
+    run = Run(FakeChild([screen], clock, code=1))
+
+    assert run("github", settings, clock=clock) == 1
+    assert ending(run)["message"] == auth_stream.GITHUB_UNFINISHED
+
+
+def test_github_without_gh_says_it_is_not_installed(settings, clock, monkeypatch):
+    monkeypatch.setattr(auth_stream.shutil, "which", lambda name: None)
+    run = Run()
+
+    assert run("github", settings, clock=clock) == 1
+    assert ending(run)["reason"] == "not_installed" and run.spawned == []
+
+
 FOREIGN_DEVICE_LINKS = [
     "https://evil.example\\@auth.openai.com/codex/device",
     "https://user@auth.openai.com/codex/device",

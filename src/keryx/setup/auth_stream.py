@@ -1,4 +1,4 @@
-"""`keryx auth login NAME --json`: the four sign-ins as JSON lines, for the Mac app.
+"""`keryx auth login NAME --json`: the five sign-ins as JSON lines, for the Mac app.
 
 Each is one stream with exactly one ending (`done`, `error` or `cancelled`) on every path
 (`EventLines`): `open` hands the app a link to open (and, for Codex, the code to type
@@ -28,6 +28,9 @@ saved, in the terminal's own words.
   binary's strings and the open-source CLI that prints them, never run, since asking for a
   code is a request to OpenAI — then waits, and exits 0 once the browser has finished.
   Its link must be exactly `https://auth.openai.com/codex/device`.
+- **github** runs `gh auth login --web`, which issue reports are filed with, in the same way.
+  With its prompts off, `gh` (2.95.0, run and stopped at this point) prints "First copy your
+  one-time code: XXXX-XXXX" and the page, opens nothing, and waits.
 
 Every login child gets `child_env.login_env`: Keryx's environment with no secret of
 Keryx's in it, whatever the case of the variable's name.
@@ -65,6 +68,7 @@ from keryx.doctor import app_facing
 from keryx.integrations import google as account
 from keryx.integrations.accounts import google_client_saved
 from keryx.integrations.slack import APP, BASE, BOT, USER, manifest_json, new_app_url, token_kinds
+from keryx.issues import GH_LOGIN
 from keryx.localmodels.pull import EventLines
 from keryx.setup import agents, google, slack
 from keryx.setup.auth import (
@@ -102,6 +106,9 @@ NO_CODE = "No code came back, so the sign-in was stopped; start it again."
 CODEX_CHANGED = "Codex's sign-in changed; use an API key instead."
 CODEX_UNREACHABLE = "Codex could not start a sign-in; check the connection and try again."
 CODEX_UNFINISHED = "Codex's sign-in did not finish; start it again."
+GH_MISSING = "The GitHub command-line tool, gh, is not installed."
+GITHUB_CHANGED = "GitHub's sign-in could not start; check the connection and try again."
+GITHUB_UNFINISHED = "GitHub's sign-in did not finish; start it again."
 GOOGLE_FAILED = "Google could not be connected; start the sign-in again."
 NO_CLIENT = "Google needs a client of your own first."
 NOT_A_CLIENT_ID = "That is not a Client ID; copy the whole of it."
@@ -117,6 +124,8 @@ CLAUDE_AUTHORIZE_PATH = "/oauth/authorize"
 CLAUDE_AUTHORIZE_PARAMS = frozenset({"client_id", "code_challenge", "state"})
 #: Codex's device page, exactly.
 CODEX_DEVICE_HOST, CODEX_DEVICE_PATH = "auth.openai.com", "/codex/device"
+#: GitHub's.
+GITHUB_DEVICE_URL = "https://github.com/login/device"
 #: Every character a URL may hold (RFC 3986's unreserved and reserved sets, and `%`):
 #: anything else — `\`, which a browser reads as `/`, whitespace, a control character — is
 #: a link that parses one way here and another in the browser, and is refused.
@@ -136,6 +145,7 @@ _DEVICE_LINK = re.compile(r"Open\s+this\s+link[^\n]*\n\s*(https://\S+)\s")
 _DEVICE_CODE = re.compile(
     r"one-time\s+code(?:\s+\([^)\n]*\))?\s*\n\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})*)\s"
 )
+_GITHUB_CODE = re.compile(r"one-time\s+code[^:\n]*:\s*([A-Z0-9]{4}-[A-Z0-9]{4})\s")
 _DEVICE_FAILED = re.compile(r"Error\s+logging\s+in\s+with\s+device\s+code")
 
 
@@ -248,6 +258,8 @@ def stream(
             _codex(agent_cli(name), events, spawn or PtyChild, clock)
         elif name in GOOGLE_NAMES:
             _google(settings, store, events, lines, options, client_id, post)
+        elif name == "github":
+            _github(events, spawn or PtyChild, clock)
         else:
             _slack(settings, store, events, options)
     except SignInFailed as error:
@@ -411,12 +423,37 @@ def _codex(cli: str, events: LoginEvents, spawn: Spawn, clock: Callable[[], floa
     except OSError as error:
         raise SignInFailed(f"Codex's sign-in could not start ({error.strerror}).") from None
     try:
-        _device_auth(child, events, clock)
+        _device_auth(child, events, clock, _device_link, CODEX_CHANGED, CODEX_UNFINISHED)
     except OSError:
         raise SignInFailed(CODEX_CHANGED) from None
     finally:
         child.stop()
     events.done("codex", "Signed in to Codex with ChatGPT.")
+
+
+def _github(events: LoginEvents, spawn: Spawn, clock: Callable[[], float]) -> None:
+    gh = shutil.which("gh")
+    if gh is None:
+        raise SignInFailed(GH_MISSING, reason="not_installed")
+    try:
+        child = spawn([gh, *GH_LOGIN[1:], "--web"], login_env() | {"GH_PROMPT_DISABLED": "1"})
+    except OSError as error:
+        raise SignInFailed(f"GitHub's sign-in could not start ({error.strerror}).") from None
+    try:
+        _device_auth(child, events, clock, _github_link, GITHUB_CHANGED, GITHUB_UNFINISHED)
+    except OSError:
+        raise SignInFailed(GITHUB_CHANGED) from None
+    finally:
+        child.stop()
+    events.done("github", "Signed in to GitHub.")
+
+
+def _github_link(screen: Screen) -> tuple[str, str] | None:
+    """`gh`'s one-time code, once it and exactly GitHub's device page are on the screen."""
+    code = _GITHUB_CODE.search(screen.words)
+    if code is None or GITHUB_DEVICE_URL not in screen.words.split():
+        return None
+    return GITHUB_DEVICE_URL, code.group(1)
 
 
 def _device_link(screen: Screen) -> tuple[str, str] | None:
@@ -431,27 +468,29 @@ def _device_link(screen: Screen) -> tuple[str, str] | None:
     return url, code.group(1)
 
 
-def _device_auth(child: Child, events: LoginEvents, clock: Callable[[], float]) -> None:
-    """Hand over Codex's link and code, then wait for it to say the sign-in finished."""
+def _device_auth(child: Child, events: LoginEvents, clock: Callable[[], float],
+                 link: Callable[[Screen], tuple[str, str] | None], changed: str,
+                 unfinished: str) -> None:
+    """Hand over the link and code `link` reads, then wait for the CLI to say it finished."""
     screen, started, shown = Screen(), clock(), False
     while True:
         now = clock()
         if now - started >= CODEX_TIMEOUT_S:
             raise SignInFailed(TIMED_OUT)
         if not shown and now - started >= START_TIMEOUT_S:
-            raise SignInFailed(CODEX_CHANGED)
+            raise SignInFailed(changed)
         chunk = child.read(POLL_S)
         if chunk is None:
             # Its terminal has closed; give it as long to be reaped as a stop would.
             if shown and child.wait(STOP_AFTER_S) == 0:
                 return
             if shown:
-                raise SignInFailed(CODEX_UNFINISHED)
+                raise SignInFailed(unfinished)
             raise SignInFailed(
-                CODEX_UNREACHABLE if _DEVICE_FAILED.search(screen.words) else CODEX_CHANGED
+                CODEX_UNREACHABLE if _DEVICE_FAILED.search(screen.words) else changed
             )
         screen.feed(chunk)
-        if not shown and (found := _device_link(screen)):
+        if not shown and (found := link(screen)):
             events.open(*found)
             shown = True
 

@@ -31,6 +31,10 @@ the version starts with 0.
   `macos/scripts/build-app.sh`, which puts it in /Applications, signed with a local
   identity that `macos/scripts/make-signing-identity.sh` makes once. See
   [macos/README.md](macos/README.md).
+- **ngrok's token and GitHub's sign-in from Keryx**: `keryx phone tunnel --authtoken-stdin`
+  saves the token ngrok needs, and `keryx auth login github` runs `gh`'s login. On a Mac,
+  `keryx doctor` and `keryx phone tunnel` now look for ngrok alone, the one tunnel Keryx
+  runs there.
 - **`keryx status [--json]`**: whether Keryx is running and what it has to say, in one
   report that always exits 0.
 - **JSON for the Mac app, and for scripts.** `keryx tasks list --json` and `keryx tasks show

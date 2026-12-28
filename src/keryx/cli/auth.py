@@ -80,8 +80,9 @@ def auth_login(
     name: Annotated[
         str,
         typer.Argument(
-            help="claude, codex, google or slack. gmail and google-workspace, the two older "
-            "Google sign-ins, are still accepted for one release and mean google."
+            help="claude, codex, google, slack or github (gh's own login). gmail and "
+            "google-workspace, the two older Google sign-ins, are still accepted for one "
+            "release and mean google."
         ),
     ],
     headless: Annotated[
@@ -180,7 +181,7 @@ def auth_login(
                      "it ended. A code or a secret is read as one line on stdin."),
     ] = False,
 ) -> None:
-    """Sign in to one thing: a coding agent, Google, or Slack.
+    """Sign in to one thing: a coding agent, Google, Slack, or GitHub.
 
     google is one sign-in for Gmail, Calendar, Drive, Docs, Sheets and Slides. With a
     browser on this machine it opens the consent screen and finishes by itself; with
@@ -211,7 +212,7 @@ def auth_login(
          "--stdin, --no-test, --allow and --workspace are for slack"),
         (not for_google and any(value is not None for value in googles),
          "--services, --account, --client-file, --client-id and --callback-url are for google"),
-        (name == "slack" and headless is not None,
+        (name in ("slack", "github") and headless is not None,
          "--headless and --browser are for claude, codex and google"),
         (client_id is not None and client_file is not None,
          "give --client-file or --client-id, not both"),
