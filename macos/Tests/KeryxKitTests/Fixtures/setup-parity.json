@@ -1,0 +1,122 @@
+{
+ "sections": {
+  "voice": {"steps": ["voice"], "cli": ["sections.run_voice"], "app": ["ModelsFrame", "SecretSheet"]},
+  "agents": {"steps": ["agents"], "cli": ["agents._choose_agents", "agents._choose_default", "agents._sign_in"], "app": ["ModelsFrame", "SignInSheet", "SecretSheet", "AgentsView"], "why": "The app's setup picks the one agent that does the work; more of them, and a token for a machine with no browser, are on its Agents screen."},
+  "local": {"steps": ["local"], "cli": ["local_models._where_agent", "local_models._where_voice", "local_models._runtime", "local_models._pick_model", "local_models._agent_elsewhere", "local_models._use_local", "local_models._voice_here", "local_models._voice_words", "local_models._voice_elsewhere"], "app": ["ModelsFrame", "ModelServerBranch", "VoiceServerBranch", "SecretSheet", "ModelRow"], "why": "Ollama and a model file of the owner's own are a terminal's: the app runs its models with llama.cpp."},
+  "settings": {"steps": [], "cli": ["sections.run_settings", "sections._ask_setting", "sections._service_permissions"], "app": ["SettingsView"], "why": "The app has every setting on a screen of its own, so its setup never walks them."},
+  "owner": {"steps": ["owner", "pin"], "cli": ["sections.ask_assistant_name", "sections.run_owner", "sections.run_pin", "sections._new_pin"], "app": ["AboutYouFrame", "PinSheet"]},
+  "phone": {"steps": ["phone"], "cli": ["phone.run_section", "phone._twilio", "phone._tunnel", "phone._webhooks", "phone._texting"], "app": ["PhoneLineFrame", "TwilioAccountSheet", "TunnelSetup", "PointHereSheet", "PhoneView"], "why": "ngrok's token is a step of the terminal's guide and a field in the app; texting is on the app's Phone screen."},
+  "google": {"steps": ["google"], "cli": ["google.connect", "google._admitted", "google._own_client", "google._sign_in"], "app": ["SignInSheet", "GoogleQuestions", "IntegrationCard"]},
+  "plugins": {"steps": ["plugins"], "cli": ["plugins.run_section", "plugins._turn_off", "plugins.run_slack", "plugins._slack_token", "plugins._ask_slack_app_token", "plugins._ask_slack_user_token", "plugins.run_billing", "plugins.run_cluster", "plugins._partition"], "app": ["SlackQuestions", "SecretSheet", "ToolsView", "PluginCard"]},
+  "issues": {"steps": ["issues"], "cli": ["issues.run_section", "issues._check_gh"], "app": ["IntegrationCard", "SignInSheet"]},
+  "profile": {"steps": ["profile"], "cli": ["profile.run_section"], "app": ["ProfileSheet"]},
+  "projects": {"steps": ["projects"], "cli": ["project_context.run_section", "project_context._ask_folders", "project_context._review_projects", "project_context._review_facts"], "app": ["ProjectContextSheet"]},
+  "service": {"steps": ["service"], "cli": ["sections.run_service"], "app": ["FinishFrame", "WelcomeFrame"], "why": "The app starts Keryx itself and keeps it running while it is open; it asks only whether to open at login."}
+ },
+ "cli": {
+  "agents._choose_agents": ["checkbox"],
+  "agents._choose_default": ["select"],
+  "agents._sign_in": ["confirm", "secret", "secret", "secret", "select"],
+  "google.connect": ["confirm", "select", "select"],
+  "google._admitted": ["confirm"],
+  "google._own_client": ["secret", "select", "text"],
+  "google._sign_in": ["select", "text"],
+  "issues.run_section": ["confirm", "text"],
+  "issues._check_gh": ["confirm"],
+  "local_models._where_agent": ["select"],
+  "local_models._where_voice": ["select"],
+  "local_models._runtime": ["confirm", "select"],
+  "local_models._pick_model": ["select", "text"],
+  "local_models._agent_elsewhere": ["confirm", "secret", "select", "select", "text", "text"],
+  "local_models._use_local": ["confirm"],
+  "local_models._voice_here": ["select"],
+  "local_models._voice_words": ["select"],
+  "local_models._voice_elsewhere": ["confirm", "secret", "text"],
+  "phone.run_section": ["select"],
+  "phone._twilio": ["secret", "select", "text"],
+  "phone._tunnel": ["text", "text"],
+  "phone._webhooks": ["confirm"],
+  "phone._texting": ["confirm"],
+  "plugins.run_section": ["checkbox"],
+  "plugins._turn_off": ["confirm", "confirm"],
+  "plugins.run_slack": ["checkbox", "confirm"],
+  "plugins._slack_token": ["confirm", "secret"],
+  "plugins._ask_slack_app_token": ["secret"],
+  "plugins._ask_slack_user_token": ["secret"],
+  "plugins.run_billing": ["secret", "select", "text"],
+  "plugins.run_cluster": ["checkbox", "select"],
+  "plugins._partition": ["select", "text"],
+  "profile.run_section": ["checkbox", "confirm", "confirm", "text", "text"],
+  "project_context.run_section": ["select"],
+  "project_context._ask_folders": ["text"],
+  "project_context._review_projects": ["select", "text"],
+  "project_context._review_facts": ["checkbox"],
+  "sections.run_voice": ["confirm", "confirm", "secret", "select"],
+  "sections.run_settings": ["checkbox", "select"],
+  "sections._ask_setting": ["confirm", "select", "text"],
+  "sections._service_permissions": ["checkbox"],
+  "sections.ask_assistant_name": ["select", "text"],
+  "sections.run_owner": ["text", "text"],
+  "sections.run_pin": ["confirm", "confirm", "select"],
+  "sections._new_pin": ["secret", "secret"],
+  "sections.run_service": ["confirm"]
+ },
+ "app": {
+  "ProfileSheet": ["TextField", "Toggle", "Toggle"],
+  "ProjectContextSheet": ["Picker", "Toggle", "Toggle"],
+  "AboutYouFrame": ["OptionMenu", "Picker", "SecureField", "SecureField", "TextField", "TextField"],
+  "ModelsFrame": ["OptionMenu", "OptionMenu", "OptionMenu", "Picker", "Picker", "Picker"],
+  "ModelServerBranch": ["OptionMenu", "Picker", "TextField"],
+  "VoiceServerBranch": ["TextField"],
+  "PhoneLineFrame": ["Picker", "TextField"],
+  "WelcomeFrame": ["Toggle"],
+  "SignInSheet": ["TextField"],
+  "GoogleQuestions": ["Picker", "SecureField", "TextField"],
+  "SlackQuestions": ["SecureField", "Toggle"],
+  "PinSheet": ["SecureField", "SecureField"],
+  "TwilioAccountSheet": ["SecureField", "TextField"],
+  "TunnelSetup": ["SecureField"],
+  "SecretSheet": ["SecureField"]
+ },
+ "runs": {
+  "about you": [
+   {"argv": ["config", "set", "OWNER_NAME", "Ada"]},
+   {"argv": ["config", "set", "ASSISTANT_NAME", "Vega"]},
+   {"argv": ["config", "set", "ALLOWED_CALLERS", "+447700900123,+15550100200"]},
+   {"argv": ["config", "set", "OWNER_NUMBER", "+447700900123"]},
+   {"argv": ["pin", "set", "--stdin", "--json"], "stdin": "482915\n482915\n"}
+  ],
+  "the PIN left to the first call": [
+   {"argv": ["config", "set", "OWNER_NAME", "Ada"]},
+   {"argv": ["config", "set", "ALLOWED_CALLERS", "+15550001111"]},
+   {"argv": ["config", "set", "OWNER_NUMBER", "+15550001111"]},
+   {"argv": ["setup", "mark", "pin", "--json"]}
+  ],
+  "OpenAI's voice and Codex": [
+   {"argv": ["config", "set", "OPENAI_API_KEY", "--stdin"], "stdin": "sk-test"},
+   {"argv": ["config", "set", "AGENTS_ENABLED", "claude,codex"]},
+   {"argv": ["config", "set", "AGENT_BACKEND", "codex"]}
+  ],
+  "a voice and a model on servers elsewhere": [
+   {"argv": ["voice", "use", "server", "http://gpu-box:8765", "--json"]},
+   {"argv": ["config", "set", "LOCAL_AGENT_BASE_URL", "http://gpu-box:11434"]},
+   {"argv": ["config", "set", "LOCAL_AGENT_MODEL", "gpt-oss-20b"]},
+   {"argv": ["config", "set", "LOCAL_AGENT_API", "openai-responses"]},
+   {"argv": ["config", "set", "AGENTS_ENABLED", "claude,local"]},
+   {"argv": ["config", "set", "AGENT_BACKEND", "local"]}
+  ],
+  "about you, then the phone": [
+   {"argv": ["config", "set", "ALLOWED_CALLERS", "+15550001111"]},
+   {"argv": ["config", "set", "OWNER_NUMBER", "+15550001111"]},
+   {"argv": ["pin", "set", "--stdin", "--json"], "stdin": "482915\n482915\n"},
+   {"argv": ["config", "set", "TWILIO_ACCOUNT_SID", "AC00000000000000000000000000000000"]},
+   {"argv": ["config", "set", "TWILIO_AUTH_TOKEN", "--stdin"], "stdin": "tok"},
+   {"argv": ["config", "set", "TWILIO_NUMBER", "+15550001111"]},
+   {"argv": ["config", "set", "PUBLIC_HOST", "ada.ngrok-free.dev"]},
+   {"argv": ["phone", "webhooks", "--apply", "--json"]}
+  ],
+  "the phone left for later": [
+   {"argv": ["setup", "mark", "phone", "--json"]}
+  ]
+ }
+}

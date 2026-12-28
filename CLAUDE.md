@@ -200,7 +200,8 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   installers, Keryx's own unit installer — which keeps only the Hugging Face tokens
 - The accounts Keryx connects to, as the Mac app's Integrations section shows them: `uv run
   keryx integrations [--json]` (google, slack, github, openai-admin, anthropic-admin:
-  connected or not, `why` in the app's words, the secrets — set or not — and settings each
+  connected or not, `why` the problem in the app's words, null when it is only not
+  connected yet, the secrets — set or not — and settings each
   card edits, its sign-in, and the plugins that use it; only reads, and asks `gh` only while
   issue reports are on; `keryx/integrations/accounts.py`)
 - Run the agent: `uv run keryx serve` (`--demo` / `--host` / `--port`); `scripts/dev.sh` adds
@@ -232,7 +233,8 @@ wake-word channel is developed on `feat/local-wakeword` and is not part of
   (`{name, on, message}`; remove then asks nothing). `plugins list --json` also describes
   each for the Mac app: `title`, `description`, typed `fields`, the integrations it
   `needs` (any one will do), and `ready` — would it work on a call once turned on, read
-  beside `on` — with `why` in the app's words. `set` can repair a file that does not
+  beside `on` — with `why` in the app's words, and what it `follows` (a Slack permission,
+  whose box turns it on). `set` can repair a file that does not
   validate: the change goes over the raw file, and only a result that validates is written
   (one that does not parse is left for the owner, as the wizard leaves it)
 - Slack, for a coding agent (each allowed inside a task; see "Slack reads with one tool
@@ -635,7 +637,12 @@ remember:
   `AWAITING_KEYS` hold what the CLI prints that the app has yet to name, empty today), and
   the constants the app draws from a CLI figure it does not print (`constants.speech_gb`,
   the speech models' share, is `catalog.VOICE_SERVER_GB`) — so renaming a field fails
-  pytest, not the app at runtime.
+  pytest, not the app at runtime. **The app's setup and `keryx setup` are held to each
+  other** by `tests/setup/test_mac_parity.py` and `SetupParityTests.swift`, over one table,
+  `Fixtures/setup-parity.json`: every question the wizard asks and every control the app's
+  setup shows is paired there, and the same answers given to both leave the same settings,
+  PIN, webhooks and plan. A question added to one gets its place in the other, then in the
+  table.
 
 `logging_util.mask_number` is the only shape a phone number may take in a log line, and
 `logging_util.configure_logging` is the only thing that turns logging on (the CLI and the
