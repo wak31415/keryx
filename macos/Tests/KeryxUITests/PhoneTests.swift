@@ -16,12 +16,13 @@ import KeryxPreview
     @Test func theAccountIsItsNameOrWhyNot() {
         #expect(PhoneWording.account(PreviewData.phoneNumbers, sidSet: true, tokenSet: true)
             == PhoneWording.Line(tone: .ok, text: "Connected", hint: "Ada's account"), "the name in the caption")
-        #expect(PhoneWording.account(PreviewData.phoneNumbersUnset, sidSet: false, tokenSet: false).text == "Not connected")
+        #expect(PhoneWording.account(PreviewData.phoneNumbersUnset, sidSet: false, tokenSet: false) == nil,
+                "Connect… says it")
         var refused = PreviewData.phoneNumbersUnset
         refused.error = "Twilio didn't accept the account SID and auth token."
         let line = PhoneWording.account(refused, sidSet: true, tokenSet: true)
-        #expect(line.tone == .error)
-        #expect(line.hint == "Twilio didn't accept the account SID and auth token.")
+        #expect(line?.tone == .error)
+        #expect(line?.hint == "Twilio didn't accept the account SID and auth token.")
     }
 
     @Test func anAccountSIDIsCheckedBeforeTwilioIsAsked() {
@@ -59,24 +60,42 @@ import KeryxPreview
         #expect(PhoneWording.choices([], saved: nil).isEmpty)
     }
 
-    @Test func theNumbersCaptionSaysWhatToDoFirst() {
-        let titles = ["TWILIO_ACCOUNT_SID": "Twilio account SID", "TWILIO_AUTH_TOKEN": "Twilio auth token"]
-        #expect(PhoneWording.numberCaption(Loadable(value: PreviewData.phoneNumbersUnset), connected: false, titles: titles)
-            == "Connect your Twilio account first, then choose its number.")
-        #expect(PhoneWording.numberCaption(Loadable(value: PreviewData.phoneNumbersUnset), connected: true, titles: titles)
-            == "Its numbers are listed here once Twilio answers.", "the account row says why")
-        #expect(PhoneWording.numberCaption(Loadable(value: PreviewData.phoneNumbers), connected: true, titles: titles)
-            == "The number Keryx answers and calls from.")
+    @Test func onlyAMissingNumberIsExplained() {
+        #expect(PhoneWording.numberProblem(Loadable(value: PreviewData.phoneNumbers)) == nil)
+        #expect(PhoneWording.numberProblem(Loadable(value: PreviewData.phoneNumbersUnset)) == nil,
+                "the account row says why")
+        var empty = PreviewData.phoneNumbers
+        empty.numbers = []
+        #expect(PhoneWording.numberProblem(Loadable(value: empty))?.hasPrefix("This account has no numbers yet.") == true)
+        #expect(PhoneWording.numberProblem(Loadable(error: .timedOut(command: "keryx phone numbers"))) != nil)
+    }
+
+    /// Which number Keryx calls is a question only when there is a choice, or it is another.
+    @Test func whichNumberToCallIsAskedOnlyWithAChoice() throws {
+        let number = try #require(PreviewData.config.first { $0.key == "OWNER_NUMBER" })
+        let callers = try #require(PreviewData.config.first { $0.key == "ALLOWED_CALLERS" })
+        func asks(callers list: [String], own: String?, focus: String? = nil) -> Bool {
+            var (first, second) = (callers, number)
+            first.value = .array(list.map(JSONValue.string))
+            second.value = own.map(JSONValue.string) ?? .null
+            return PhoneWording.callerRows([first, second], focus: focus).contains { $0.key == "OWNER_NUMBER" }
+        }
+        #expect(!asks(callers: ["+15550100100"], own: nil))
+        #expect(!asks(callers: ["+15550100100"], own: "+15550100100"))
+        #expect(asks(callers: ["+15550100100", "+447700900123"], own: nil))
+        #expect(asks(callers: ["+15550100100"], own: "+447700900123"), "set to another: shown, to be changed")
+        #expect(asks(callers: ["+15550100100"], own: nil, focus: "OWNER_NUMBER"), "asked for by its key")
     }
 
     @Test func theWebhooksSayWhereCallsGo() {
         #expect(PhoneWording.webhooks(PreviewData.phoneWebhooksMatching).tone == .ok)
-        #expect(PhoneWording.webhooks(PreviewData.phoneWebhooks).text == "+15550001111 points elsewhere")
+        #expect(PhoneWording.webhooks(PreviewData.phoneWebhooks).text == "Go to another address")
         #expect(PhoneWording.webhooks(PreviewData.phoneWebhooksUnset, titles: ["TWILIO_NUMBER": "Twilio number"]).hint
             == "There's no “Twilio number” saved.")
         var unasked = PreviewData.phoneWebhooks
         unasked.current = nil
-        #expect(PhoneWording.webhooks(unasked).text.hasPrefix("Couldn't ask Twilio"))
+        #expect(PhoneWording.webhooks(unasked) == PhoneWording.Line(tone: .warning, text: "Not checked",
+                                                                    hint: "Twilio didn't answer."))
     }
 
     @Test func pointHereActsOnlyOnTheSheetsOwnSuccessfulRead() {
@@ -127,7 +146,7 @@ import KeryxPreview
         #expect(PhoneWording.hooks(PreviewData.phoneWebhooksMatching).allSatisfy { $0.matches })
         #expect(PhoneWording.Hook(title: "x", now: "https://a/b/", expected: "https://a/b").matches,
                 "a trailing slash aside, as Keryx compares them")
-        #expect(PhoneWording.applyTitle(PreviewData.phoneWebhooks) == "Point +15550001111 at This Mac?")
+        #expect(PhoneWording.applyTitle(PreviewData.phoneWebhooks) == "Point +1 555 000 1111 to This Mac?")
     }
 
     @Test func theTunnelSaysWhatIsMissing() {
@@ -153,10 +172,9 @@ import KeryxPreview
         return status
     }
 
-    @Test func aRunningKeryxAnswersAndNamesItsUnitOnlyInTheTooltip() {
+    @Test func aRunningKeryxAnswersAndNeverNamesItsUnit() {
         let line = ServiceWording.answering(PreviewData.status, step: .running, change: nil, failure: nil)
-        #expect(line.text == "Yes" && line.tone == .ok && !line.offersStart)
-        #expect(line.help == "Running as launchd dev.keryx.agent")
+        #expect(line.text == "Keryx is answering calls" && line.tone == .ok && !line.offersStart)
         #expect(line.hint == nil)
         for text in [line.text, line.hint ?? ""] {
             #expect(!text.lowercased().contains("service") && !text.contains("launchd"))
@@ -165,10 +183,9 @@ import KeryxPreview
 
     @Test func startIsOfferedOnlyWhenKeryxShouldRunAndDoesNot() {
         let should = ServiceWording.answering(Self.notInstalled, step: .start, change: nil, failure: nil)
-        #expect(should.text == "No" && should.offersStart)
+        #expect(should.text == "Keryx isn't answering calls" && should.offersStart)
         let waiting = ServiceWording.answering(Self.notInstalled, step: .waitingForSetup, change: nil, failure: nil)
-        #expect(waiting.text == "Not yet" && !waiting.offersStart)
-        #expect(waiting.hint == "Keryx starts once setup is finished")
+        #expect(!waiting.offersStart, "the setup is what is left, not a start")
         let unknown = ServiceWording.answering(Self.notInstalled, step: .unknown, change: nil, failure: nil)
         #expect(!unknown.offersStart)
     }
@@ -178,7 +195,8 @@ import KeryxPreview
                                         message: "PUBLIC_HOST is not set")
         let line = ServiceWording.answering(Self.notInstalled, step: .waitingForSetup, change: nil, failure: failure)
         #expect(line.tone == .error && line.offersStart)
-        #expect(line.hint?.hasPrefix("Keryx couldn't start") == true)
+        #expect(line.text == "Keryx couldn't start")
+        #expect(line.details?.contains("PUBLIC_HOST") == true && line.hint == nil, "what Keryx printed is a detail")
     }
 
     @Test func aStartUnderWayIsAWordAndASpinner() {
@@ -192,23 +210,16 @@ import KeryxPreview
         var byHand = Self.notInstalled
         byHand.health.reachable = true
         let line = ServiceWording.answering(byHand, step: .running, change: nil, failure: nil)
-        #expect(line.text == "Yes" && !line.offersStart)
-        #expect(line.hint == "Started outside this app")
+        #expect(line.text == "Keryx is answering calls" && !line.offersStart)
     }
 
-    /// A relaunch into a Keryx the owner stopped (`keryx service stop`) says so
-    /// quietly, never as an error, and only until it starts again.
-    @Test func stoppedByTheOwnerIsSaidQuietlyUntilStarted() {
+    /// A relaunch into a Keryx the owner stopped (`keryx service stop`) is never an error.
+    @Test func stoppedByTheOwnerIsNoError() {
         var stopped = Self.notInstalled
         stopped.service.installed = true
         stopped.restart.state = "stopped"
         let waiting = ServiceWording.answering(stopped, step: .start, change: nil, failure: nil)
-        #expect(waiting.hint == "Keryx was stopped by its owner")
-        #expect(waiting.tone != .error, "quiet, never an error")
-        var running = stopped
-        running.service.active = true
-        let answeringNow = ServiceWording.answering(running, step: .running, change: nil, failure: nil)
-        #expect(answeringNow.hint == nil, "gone once it answers again")
+        #expect(waiting.tone == .inactive && waiting.offersStart)
     }
 
     @Test func quittingAsksWhileKeryxStarts() {

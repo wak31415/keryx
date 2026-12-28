@@ -8,23 +8,23 @@ package enum WizardMetrics {
     static let column: CGFloat = 540
 }
 
-/// The large symbol at the top of a frame.
+/// The large symbol at the top of Welcome and You're Ready (`WizardPage.hero`).
 enum WizardSymbol {
     /// The Keryx mark.
     case mark
     case system(String, Color? = nil)
 }
 
-/// One frame: a symbol, a title, the dot strip, one sentence, the frame's sections, and its
-/// buttons — the leading ones (Back, a checkbox) on the left, the rest on the right with the
-/// primary last.
+/// One frame: a title, the dot strip, the frame's sections, and its buttons — the leading
+/// ones on the left, the rest on the right with the primary last. Welcome and You're Ready
+/// (`hero`) have a large symbol over the title and a sentence under it.
 struct WizardPage<Content: View, Leading: View, Trailing: View>: View {
-    let symbol: WizardSymbol
+    var symbol: WizardSymbol?
     let title: String
-    let sentence: String
+    var sentence: String?
     /// "Step 3 of 6": the frame shown, of all this run shows; `nil` hides the strip.
     var position: (index: Int, count: Int)?
-    /// Welcome's and You're Ready's: a larger symbol, lower in the window.
+    /// Welcome's and You're Ready's: lower in the window, with its symbol.
     var hero = false
     @ViewBuilder var content: Content
     @ViewBuilder var leading: Leading
@@ -33,34 +33,34 @@ struct WizardPage<Content: View, Leading: View, Trailing: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                icon
-                    .frame(height: hero ? 88 : 38)
-                    .padding(.bottom, hero ? 14 : 2)
-                    .accessibilityHidden(true)
+                if hero {
+                    icon
+                        .frame(height: 88)
+                        .padding(.bottom, 14)
+                        .accessibilityHidden(true)
+                }
                 Text(title)
                     .font(hero ? .largeTitle.weight(.semibold) : .title2.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 if let position, position.count > 1 {
                     StepDots(index: position.index, count: position.count)
                 }
-                Text(sentence)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 460)
-                    .padding(.top, 2)
+                if let sentence {
+                    Text(sentence)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 460)
+                        .padding(.top, 2)
+                }
             }
             .padding(.top, hero ? 120 : 20)
             .padding(.horizontal, 40)
 
-            // In a stack of its own, so an empty frame still takes the room; a short one sits a
-            // third of the way down what is left, rather than leaving the lower half empty or
-            // floating apart from its title.
+            // In a stack of its own, so an empty frame still takes the room.
             VStack(spacing: 0) {
-                if !hero { Spacer(minLength: 0) }
                 content
                 Spacer(minLength: 0)
-                if !hero { Spacer(minLength: 0) }
             }
             .frame(maxWidth: WizardMetrics.column)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -82,19 +82,21 @@ struct WizardPage<Content: View, Leading: View, Trailing: View>: View {
 
     @ViewBuilder private var icon: some View {
         switch symbol {
-        case .mark:
-            KeryxMark().frame(width: hero ? 88 : 38, height: hero ? 88 : 38)
-        case let .system(name, colour):
+        case .mark?:
+            KeryxMark().frame(width: 88, height: 88)
+        case let .system(name, colour)?:
             Image(systemName: name)
-                .font(.system(size: hero ? 72 : 32, weight: .light))
+                .font(.system(size: 72, weight: .light))
                 .foregroundStyle(colour.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint))
                 .symbolRenderingMode(.hierarchical)
+        case nil:
+            EmptyView()
         }
     }
 }
 
 extension WizardPage where Leading == EmptyView {
-    init(symbol: WizardSymbol, title: String, sentence: String, position: (index: Int, count: Int)?,
+    init(symbol: WizardSymbol? = nil, title: String, sentence: String? = nil, position: (index: Int, count: Int)?,
          hero: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
         self.init(symbol: symbol, title: title, sentence: sentence, position: position, hero: hero,
                   content: content, leading: { EmptyView() }, trailing: trailing)
@@ -219,60 +221,67 @@ struct FoldedSection: View {
     }
 }
 
-/// A choice that must be seen to be made: cards side by side, one chosen. A card that
-/// cannot be chosen is greyed with why under it, and is never hidden.
-struct RadioCards<Choice: Hashable & Identifiable>: View {
+/// One choice of a few, one to a line: its title, what it costs at the trailing edge, and the
+/// whole line to click. One that can't be chosen is greyed, with why in place of the cost.
+struct RadioRows<Choice: Hashable & Identifiable>: View {
     let choices: [Choice]
     @Binding var selection: Choice
     let title: (Choice) -> String
-    let caption: (Choice) -> String
+    let caption: (Choice) -> String?
     var unavailable: (Choice) -> String? = { _ in nil }
-    var disabled = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(choices) { choice in
-                card(choice)
-            }
+        VStack(spacing: 0) {
+            ForEach(choices) { row($0) }
         }
         .accessibilityElement(children: .contain)
     }
 
-    private func card(_ choice: Choice) -> some View {
+    private func row(_ choice: Choice) -> some View {
         let chosen = choice == selection
         let why = unavailable(choice)
         return Button {
             selection = choice
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
-                        .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .imageScale(.medium)
-                    Text(title(choice))
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
+            HStack(spacing: 8) {
+                Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .accessibilityHidden(true)
+                Text(title(choice))
+                Spacer(minLength: 12)
+                if let said = why ?? caption(choice) {
+                    Text(said)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
-                Text(why ?? caption(choice))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(chosen ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.background.opacity(0.6))))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator), lineWidth: chosen ? 1.5 : 1))
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(disabled || why != nil)
+        .disabled(why != nil)
         .opacity(why != nil ? 0.55 : 1)
-        .accessibilityLabel(title(choice))
-        .accessibilityHint(why ?? caption(choice))
         .accessibilityAddTraits(chosen ? [.isSelected] : [])
+    }
+}
+
+/// A frame's Continue: why it is not on yet is its tooltip.
+struct ContinueButton: View {
+    /// Why it is off; `nil` when it is on.
+    let waiting: String?
+    var saving = false
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if saving { ProgressView().controlSize(.small) }
+            Button("Continue", action: action)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(waiting != nil || saving)
+                .accessibilityHint(waiting ?? "")
+        }
+        .help(waiting ?? "")
     }
 }
 

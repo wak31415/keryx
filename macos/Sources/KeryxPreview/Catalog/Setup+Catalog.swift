@@ -156,7 +156,6 @@ extension ScreenCatalog {
                 wizard(.finish, model: fresh(plan: PreviewData.setupPlanReady, values: readyValues,
                                              claudeSignedIn: true, pin: PreviewData.pinFile, phone: .reachable))
             },
-            Entry("wizard-ready-no-pin", size: size) { wizard(.finish, model: ready(pin: PreviewData.pinNone)) },
             Entry("wizard-nearly-ready", size: size) {
                 wizard(.finish, model: fresh(plan: nearlyReady, values: ["OPENAI_API_KEY": .string("(set)")]))
             },
@@ -280,8 +279,9 @@ extension ScreenCatalog {
     ]) { $1 }
 
     /// Everything set: ready for a first call on +1 555 000 1111, which rings this Mac.
-    @MainActor private static func ready(pin: PinStatus = PreviewData.pinFile) -> AppModel {
-        fresh(plan: PreviewData.setupPlanReady, values: readyValues, claudeSignedIn: true, pin: pin, phone: .pointed)
+    @MainActor private static func ready() -> AppModel {
+        fresh(plan: PreviewData.setupPlanReady, values: readyValues, claudeSignedIn: true, pin: PreviewData.pinFile,
+              phone: .pointed)
     }
 
     /// Ready but for the owner's details, as today's CLI holds a blank name.

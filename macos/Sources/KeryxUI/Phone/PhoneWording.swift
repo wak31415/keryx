@@ -13,20 +13,33 @@ enum PhoneWording {
 
     // MARK: - The account
 
-    static let callerKeys = ["ALLOWED_CALLERS", "OWNER_NUMBER", "KERYX_PIN", "BRIEFING_BEFORE_PIN"]
+    static let callerKeys = ["ALLOWED_CALLERS", "OWNER_NUMBER", "KERYX_PIN", "BRIEFING_BEFORE_PIN", "SMS_ENABLED"]
+
+    /// The rows about calls. Which of the owner's numbers Keryx rings is a question only with
+    /// two or more of them, when it is set to another, or when that setting was asked for.
+    static func callerRows(_ rows: [ConfigRow], focus: String?) -> [ConfigRow] {
+        callerKeys.compactMap { key in rows.first { $0.key == key } }.filter { row in
+            guard row.key == "OWNER_NUMBER", focus != row.key else { return true }
+            let callers = rows.first { $0.key == "ALLOWED_CALLERS" }.map { numbers($0.value) } ?? []
+            let own = ConfigWording.editText(row.value)
+            return callers.count > 1 || !(own.isEmpty || callers.contains(own))
+        }
+    }
+
+    private static func numbers(_ value: JSONValue?) -> [String] {
+        ConfigWording.editText(value).split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 
     /// The account: connected, with its name under the row's title once Twilio has
-    /// answered, else why not. `titles`: the
+    /// answered, or why not; nil when there is none yet (Connect… says it). `titles`: the
     /// settings' titles by key, to say a key the CLI names in.
     static func account(_ numbers: PhoneNumbers?, sidSet: Bool, tokenSet: Bool,
-                        titles: [String: String] = [:]) -> Line {
+                        titles: [String: String] = [:]) -> Line? {
         if let name = numbers?.account, !name.isEmpty {
             return Line(tone: .ok, text: "Connected", hint: name)
         }
-        guard sidSet, tokenSet else {
-            return Line(tone: .inactive, text: "Not connected",
-                        hint: "Your account SID and auth token are on Twilio's console")
-        }
+        guard sidSet, tokenSet else { return nil }
         if let error = numbers?.error, !error.isEmpty {
             return Line(tone: .error, text: "Not connected", hint: said(error, titles: titles))
         }
@@ -60,17 +73,11 @@ enum PhoneWording {
         KeryxError.sentence(Wording.named(text, titles: titles))
     }
 
-    /// The line under the number picker.
-    static func numberCaption(_ numbers: Loadable<PhoneNumbers>, connected: Bool, titles: [String: String]) -> String {
-        if !connected { return "Connect your Twilio account first, then choose its number." }
-        if let report = numbers.value {
-            // The account row says why already; this one says what follows.
-            if report.error != nil, report.numbers.isEmpty { return "Its numbers are listed here once Twilio answers." }
-            if report.numbers.isEmpty { return "This account has no numbers yet. Buy one on Twilio's console." }
-        } else if let error = numbers.error {
-            return error.message
-        }
-        return "The number Keryx answers and calls from."
+    /// Why there is no number to choose; nil when there is one, or the account row says why.
+    static func numberProblem(_ numbers: Loadable<PhoneNumbers>) -> String? {
+        guard let report = numbers.value else { return numbers.error?.message }
+        guard report.error == nil, report.numbers.isEmpty else { return nil }
+        return "This account has no numbers yet. Buy one on Twilio's console."
     }
 
     /// A write in the account sheet that failed: the app's sentence, and what Keryx said
@@ -122,16 +129,13 @@ enum PhoneWording {
         if let error = report.error, !error.isEmpty {
             return Line(tone: .inactive, text: "Not checked", hint: said(error, titles: titles))
         }
-        let number = report.number ?? "The number"
         if report.matches {
-            return Line(tone: .ok, text: "\(number) points to this Mac")
+            return Line(tone: .ok, text: "Come to this Mac")
         }
         if report.current == nil {
-            return Line(tone: .warning, text: "Couldn't ask Twilio where \(number)'s calls go",
-                        hint: "Point Here is offered once Twilio answers")
+            return Line(tone: .warning, text: "Not checked", hint: "Twilio didn't answer.")
         }
-        return Line(tone: .warning, text: "\(number) points elsewhere",
-                    hint: "Point Here sends them to this Mac")
+        return Line(tone: .warning, text: "Go to another address")
     }
 
     /// Point Here can be offered: Twilio has said where the number points now (so the
@@ -176,11 +180,10 @@ enum PhoneWording {
 
     /// The question before the one write Keryx makes to Twilio.
     static func applyTitle(_ report: PhoneWebhooks) -> String {
-        "Point \(report.number ?? "the Number") at This Mac?"
+        "Point \(report.number.map(PhoneDisplay.format) ?? "Your Number") to This Mac?"
     }
 
-    static let applyMessage = "Twilio will send this number's calls, and their status, to the addresses below. "
-        + "This changes the number in your Twilio account; it's the one change Keryx makes there."
+    static let applyMessage = "This changes the number in your Twilio account."
 
     // MARK: - The tunnel
 

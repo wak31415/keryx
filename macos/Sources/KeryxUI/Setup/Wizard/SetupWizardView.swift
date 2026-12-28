@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The setup wizard: one frame at a time in the window with id `KeryxWindowID.setup`, from
 /// Welcome to You're Ready. Opened by itself once at launch while Keryx is not ready, and
-/// from "Run Setup Wizard…" (review) or the Overview's Setup Checklist (first run).
+/// from "Run Setup Wizard…" (review) or the Overview (first run).
 ///
 /// It renders `keryx setup plan` and the settings: each frame writes its answers on Continue,
 /// the plan is read again, and the next frame that has something to ask is shown. Quitting

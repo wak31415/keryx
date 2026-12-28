@@ -45,7 +45,7 @@ package struct ProjectContextSheet: View {
                 } else if let readError {
                     Section { ErrorText(readError.said("The question couldn't be read.")) }
                 } else {
-                    Section { StatusLine(tone: .working, text: "Reading the existing briefs…") }
+                    Section { StatusLine(tone: .working, text: "Loading…") }
                 }
                 if let failure {
                     Section { ErrorText(failure.said("Nothing was kept.")) }
@@ -69,14 +69,10 @@ package struct ProjectContextSheet: View {
 
     @ViewBuilder private func ask(_ question: ProjectContextQuestion) -> some View {
         Section {
-            Text(question.note)
+            Text("\(Wording.agent(WizardFacts(model).text("AGENT_BACKEND") ?? "claude")) reads your projects and drafts "
+                + "a short brief of each for you to check.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !question.summaries.isEmpty {
-                Text("Briefs kept already: \(Wording.list(question.summaries)).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
         }
         Section(question.question) {
             Picker(question.question, selection: $choice) {
@@ -130,11 +126,6 @@ package struct ProjectContextSheet: View {
     }
 
     @ViewBuilder private func review(_ draft: ProjectDraft) -> some View {
-        Section {
-            Text(draft.summary)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
         if !draft.projects.isEmpty {
             Section("Projects") {
                 ForEach(draft.projects) { project in
@@ -169,7 +160,7 @@ package struct ProjectContextSheet: View {
         }
         if !draft.dropped.isEmpty {
             Section {
-                Text("Left out because a call reads only so much: \(Wording.list(draft.dropped)).")
+                Text("Left out, since a call reads only so much: \(Wording.list(draft.dropped)).")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

@@ -77,7 +77,7 @@ and never shown to you as such: the app says "Answering calls" and "Start Keryx"
 
 - **Opening it** starts Keryx, once setup has reached the step that needs it running. One
   rule decides, whoever asks — the launch, a plan read (the setup wizard's phone frame), the
-  status poll, the wizard's Checking, the Setup Checklist's Start Keryx and the Overview's
+  status poll, the wizard's Checking and the Overview's
   Start: the app reads `keryx setup plan` and `keryx status`, and when the plan's service
   step is reachable and Keryx is not running it starts it. An agent already installed (the
   last Quit stopped it) is started again with `keryx service start --all --json`, which
@@ -189,32 +189,26 @@ directories, it reaches that sandbox and nothing else.
 
 - **The menu bar**: the mark, with a dot when something needs you and a slash when Keryx is
   stopped or not found. The menu says which, and lists up to three sessions that are
-  running or have results not yet told, the local model and any download. It has Open
-  Keryx, Run Setup Wizard…, Restart Keryx, Pause Approval Calls, Settings, and Quit Keryx,
-  with a footnote that the assistant stops answering calls when Keryx quits. The app is in the Dock too, for as
-  long as it runs.
-- **Overview**: whether Keryx is answering calls (Yes, No, Not yet while setup is left,
-  Starting…), with Start only when a start failed or never ran and the unit's name only in
-  the tooltip; calls in progress, the version running and whether a restart would load a
-  newer one, the last restart, and a restart button; the Setup Checklist, what `keryx
-  doctor` says is still to set up, each with the button that mends it, and Set Up Keryx…,
-  which opens the setup wizard; the approval calls switch and its history; and where the
-  assistant's memory is.
+  running or have results not yet told, a local model that has stopped and any download. It
+  has Open Keryx, Run Setup Wizard… (in the app menu too), Restart Keryx…, the approval
+  calls switch, Settings… and Quit Keryx. The app is in the Dock too, for as long as it runs.
+- **Overview**: whether Keryx is answering calls, with Start only when a start failed or
+  never ran; what needs you, one sentence for each part of the setup with the button that
+  mends it; and the newest sessions.
 - **The setup wizard**: one frame at a time, from Welcome to You're Ready — who the
-  assistant works for and the PIN, where the voice runs and who does the work, the phone line, then Checking, which finishes the downloads and
-  sets Keryx answering calls. It opens by itself at launch only until setup has once been
-  seen through (Welcome's "Don't show this again" turns that off), skipping what is set;
+  assistant works for and the PIN, where the voice runs and who does the work, the phone
+  line, then Checking, which finishes the downloads and sets Keryx answering calls. It opens
+  by itself at launch only until setup has once been seen through, skipping what is set;
   from the menu it shows every frame prefilled. Its last frame offers what can wait: Google,
-  plugins, telling the assistant about yourself, briefs of your projects, issue reports.
-- **Sessions**: every agent session, newest first. Each one opens as a timeline: what you
-  asked, the agent's steps, any follow-ups, and the result. A running one is read again
-  every 10 seconds while it is on screen. The last 30 days' totals are under the list.
-- **Local Models**: what this Mac can run, the model the local agent uses and its server,
-  every model in the catalog to download or choose, and the voice server. A download shows
-  its progress, can be cancelled, and carries on while the window is closed.
-- **Configuration**: every setting by its title, with its environment key as a caption, and
-  a control for its type. Once a change is saved, a banner offers the restart that loads it.
-  The PIN shows only whether one is set; it is set or changed in its own sheet.
+  tools, telling the assistant about yourself, briefs of your projects, issue reports.
+- **Sessions**: every agent session, newest first, by day. Each one opens as a timeline: what
+  you asked, the agent's steps, any follow-ups, and the result. A running one is read again
+  every 10 seconds while it is on screen.
+- **Settings**: every setting by its title, with a control for its type and what it does as
+  its tooltip; the few that matter first, the rest under Advanced. Voice and Agents each
+  start with where they run: the cloud, this Mac (with the models to download) or a server
+  of yours. Once a change is saved, Apply Changes offers the restart that loads it. The PIN
+  shows only whether one is set; it is set or changed in its own sheet.
 
 The status is polled every 30 seconds, and `keryx doctor` every five minutes. View ›
 Refresh (⌘R) reads everything again.

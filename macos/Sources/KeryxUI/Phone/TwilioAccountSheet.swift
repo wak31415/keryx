@@ -57,9 +57,6 @@ package struct TwilioAccountSheet: View {
                             .textSelection(.enabled)
                         }
                         if let failure { ErrorText(failure) }
-                        Text("Both are checked with Twilio before they're saved. The token is stored privately "
-                            + "on this Mac; never shown again.")
-                            .foregroundStyle(.secondary)
                     }
                     .font(.callout)
                 }
@@ -78,9 +75,6 @@ package struct TwilioAccountSheet: View {
                 Button("Cancel", role: .cancel) { close() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(saving)
-                Button("Verify") { verify(thenSave: false) }
-                    .disabled(!complete || busy)
-                    .help("Checks the pair with Twilio, without saving either")
                 Button(check.saveTitle, action: save)
                     .keyboardShortcut(check.savesAnyway ? nil : .defaultAction)
                     .disabled(!complete || busy)
@@ -113,7 +107,7 @@ package struct TwilioAccountSheet: View {
         failure = nil
     }
 
-    private func verify(thenSave: Bool) {
+    private func verifyThenSave() {
         guard complete, !busy else { return }
         let pair = (trimmedSID, token)
         check = .checking
@@ -128,7 +122,7 @@ package struct TwilioAccountSheet: View {
                 return
             }
             check = SecretCheck(answer)
-            if thenSave, case .works = check { save() }
+            if case .works = check { save() }
         }
     }
 
@@ -145,7 +139,7 @@ package struct TwilioAccountSheet: View {
     private func save() {
         guard complete, !busy else { return }
         if check.mustCheckFirst {
-            verify(thenSave: true)
+            verifyThenSave()
             return
         }
         let pair = (trimmedSID, token)

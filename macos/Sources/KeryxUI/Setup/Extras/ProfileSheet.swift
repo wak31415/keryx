@@ -80,8 +80,7 @@ package struct ProfileSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if questions.question("replace") != nil {
-                Toggle("\(questions.assistant) already remembers a few things about you. Replace them with what you say here?",
-                       isOn: $replace)
+                Toggle("Replace what \(questions.assistant) remembers", isOn: $replace)
             }
         }
         if let question = questions.question("uses") {
@@ -130,15 +129,12 @@ package struct ProfileSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 220)
-                Text("\(preview.chars.formatted()) of \(preview.maxChars.formatted()) characters; every call reads it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         } else if preview.problems.isEmpty {
             Section {
                 StatusLine(tone: .none, text: preview.status == "kept"
-                    ? "What \(questions?.assistant ?? "the assistant") remembers now is kept: nothing would change."
-                    : "Nothing was said, so nothing would be written.")
+                    ? "\(questions?.assistant ?? "The assistant") keeps what it remembers now."
+                    : "Nothing to save yet.")
             }
         }
     }
@@ -148,9 +144,9 @@ package struct ProfileSheet: View {
             if result.refused {
                 ForEach(result.problems) { StatusLine(tone: .problem, text: $0.message) }
             } else if result.written {
-                StatusLine(tone: .ok, text: "Saved. \(questions?.assistant ?? "The assistant") reads it at the top of every call.")
+                StatusLine(tone: .ok, text: "Saved")
             } else {
-                StatusLine(tone: .ok, text: "Nothing changed: what \(questions?.assistant ?? "the assistant") remembers is kept.")
+                StatusLine(tone: .ok, text: "Nothing changed")
             }
         }
     }
@@ -222,8 +218,8 @@ package struct ProfileSheet: View {
     }
 }
 
-/// The memory as a person reads it: its headings as headings and its facts as a list, with
-/// no Markdown markers left in sight.
+/// The memory as a person reads it: its headings as headings — those with nothing under them
+/// left out — and its facts as a list, with no Markdown markers left in sight.
 struct MemoryText: View {
     let text: String
 
@@ -256,7 +252,7 @@ struct MemoryText: View {
     }
 
     static func lines(_ text: String) -> [Line] {
-        text.split(separator: "\n").compactMap { raw in
+        let all = text.split(separator: "\n").compactMap { raw -> Line? in
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { return nil }
             if line.hasPrefix("#") {
@@ -265,6 +261,14 @@ struct MemoryText: View {
             }
             if line.hasPrefix("- ") || line.hasPrefix("* ") { return .item(String(line.dropFirst(2))) }
             return .plain(line)
+        }
+        return all.enumerated().compactMap { index, line in
+            guard case let .heading(_, level) = line else { return line }
+            for next in all[(index + 1)...] {
+                guard case let .heading(_, other) = next else { return line }
+                if other <= level { return nil }
+            }
+            return nil
         }
     }
 }

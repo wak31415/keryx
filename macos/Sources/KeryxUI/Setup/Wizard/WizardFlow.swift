@@ -75,12 +75,6 @@ package enum WizardFlow {
         return order[(index + 1)...].filter { shows($0, mode: mode, facts: facts) }
     }
 
-    /// The questions this run asks: the frames it shows but Welcome and the last, for
-    /// Welcome's "Three short steps".
-    package static func questions(mode: SetupWizardMode, facts: WizardFacts) -> Int {
-        upcoming(after: .welcome, mode: mode, facts: facts).filter { $0 != .finish }.count
-    }
-
     /// Where the dot strip is: the frame shown (1-based) of all this run will show — the
     /// frames already walked, and those still to come.
     package static func position(path: [WizardFrame], mode: SetupWizardMode, facts: WizardFacts)
@@ -387,8 +381,6 @@ package enum VoiceLLMPick: Equatable, Hashable, Sendable {
 package struct ModelsChoice: Equatable, Sendable {
     package var voice: VoicePlace
     package var work: WorkPlace
-    package var hears: String?
-    package var speaks: String?
     package var speaksIn: String?
     /// The voice's "Thinks": its own model's name, `ModelsRules.sameAsWork` for the work's,
     /// `ModelsRules.keep` for what is set; or, from an older CLI, the model its words come
@@ -397,13 +389,10 @@ package struct ModelsChoice: Equatable, Sendable {
     package var serverModel: String?
     package var harness: String?
 
-    package init(voice: VoicePlace, work: WorkPlace, hears: String? = nil, speaks: String? = nil,
-                 speaksIn: String? = nil, wordsModel: String? = nil, serverModel: String? = nil,
+    package init(voice: VoicePlace, work: WorkPlace, speaksIn: String? = nil, wordsModel: String? = nil, serverModel: String? = nil,
                  harness: String? = nil) {
         self.voice = voice
         self.work = work
-        self.hears = hears
-        self.speaks = speaks
         self.speaksIn = speaksIn
         self.wordsModel = wordsModel
         self.serverModel = serverModel
@@ -524,7 +513,7 @@ package enum ModelsRules {
     }
 
     /// What Models' Continue writes for the choices made: the voice put on OpenAI when it is
-    /// not; this Mac's speech models as picked (the voice's own LLM is brought up by Checking,
+    /// not; this Mac's voice as picked (the voice's own LLM is brought up by Checking,
     /// `voice llm`, never written here); the default
     /// agent (one pick, so `AGENTS_ENABLED` is emptied with it); a model server elsewhere's
     /// model and harness, the local agent made the default, and this Mac's model server
@@ -536,11 +525,8 @@ package enum ModelsRules {
         case .openai:
             if voice?.kind != .openai { writes.append(.voiceOpenAI) }
         case .thisMac:
-            let here = voice?.here
-            for (key, picked, saved) in [("VOICE_SERVER_STT", choice.hears, here?.stt),
-                                         ("VOICE_SERVER_TTS", choice.speaks, here?.tts),
-                                         ("VOICE_SERVER_VOICE", choice.speaksIn, here?.voice)] {
-                if let picked, picked != saved { writes.append(.choose(key, picked)) }
+            if let picked = choice.speaksIn, picked != voice?.here.voice {
+                writes.append(.choose("VOICE_SERVER_VOICE", picked))
             }
         case .elsewhere:
             break
@@ -609,8 +595,8 @@ package enum CheckRow: Hashable, Identifiable, Sendable {
         }
     }
 
-    /// The frame that sets it, for Fix…; `nil` for a step no frame sets (the main window's
-    /// checklist mends it).
+    /// The frame that sets it, for Fix…; `nil` for a step no frame sets (the Overview
+    /// mends it).
     package var frame: WizardFrame? {
         switch step {
         case "voice", "agents", "local": .models
@@ -684,15 +670,5 @@ package enum CheckingRules {
                                        stopped: Set<LocalStep>) -> Bool {
         guard !stopped.contains(step) else { return false }
         return mode == .firstRun || approved
-    }
-}
-
-// MARK: - Words
-
-package enum WizardNumbers {
-    /// "Six" for 6: the frames this run shows, said in a sentence.
-    package static func word(_ count: Int) -> String {
-        let words = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
-        return words.indices.contains(count) ? words[count] : String(count)
     }
 }
