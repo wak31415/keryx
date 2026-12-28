@@ -68,8 +68,8 @@ def account(tmp_path, monkeypatch, every_agent_installed):
     return fake
 
 
-def run(*args, env=None):
-    return runner.invoke(app, ["phone", *args], env=env)
+def run(*args, env=None, input=None):
+    return runner.invoke(app, ["phone", *args], env=env, input=input)
 
 
 # --- numbers -----------------------------------------------------------------------------
@@ -243,9 +243,23 @@ def test_tunnel_json(account, monkeypatch):
     assert json.loads(result.stdout) == {
         "kind": "ngrok", "binary": "/opt/homebrew/bin/ngrok", "public_host": HOST,
         "unit_installed": True, "reachable": True, "error": None, "install_url": None,
-        "hostname": None,
+        "signed_in": False, "hostname": None,
     }
     assert asked == [f"https://{HOST}/health"]
+
+
+def test_the_ngrok_token_comes_on_stdin_and_is_never_said(monkeypatch):
+    token = "2abcDEFghiJKLmnoPQRstu_4VwXyZ0123456789ab"
+
+    result = run("tunnel", "--authtoken-stdin", "--json", input=f"{token}\n")
+    assert (result.exit_code, json.loads(result.stdout)) == (0, {"signed_in": True})
+    assert phone.ngrok_signed_in()
+
+    refused = run("tunnel", "--authtoken-stdin", input="nonsense words\n")
+    assert refused.exit_code == 2 and "nonsense" not in refused.output
+
+    monkeypatch.setenv("KERYX_ACTOR", "service")
+    assert run("tunnel", "--authtoken-stdin", input=f"{token}\n").exit_code == 1
 
 
 def test_tunnel_as_text(account, monkeypatch):
@@ -258,7 +272,7 @@ def test_tunnel_as_text(account, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert "no tunnel on PATH" in result.output
-    assert phone.CLOUDFLARED_DOWNLOADS in result.output
+    assert phone.DOWNLOADS["cloudflared"] in result.output
     assert f"{HOST} does not answer as Keryx" in result.output
     assert "its config names" not in result.output
 

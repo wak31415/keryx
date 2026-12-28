@@ -340,6 +340,24 @@ def test_ngrok_still_counts_as_a_tunnel(healthy, monkeypatch):
     assert (check.ok, check.detail, check.hint) == (True, "ngrok is installed", "/bin/ngrok")
 
 
+def test_a_mac_needs_ngrok_signed_in(healthy, monkeypatch):
+    """The installer there runs ngrok alone: cloudflared passing would end in a dead stop."""
+    from keryx import doctor, phone
+
+    monkeypatch.setattr(doctor, "PLATFORM", "darwin")
+    monkeypatch.setattr("shutil.which", lambda name: None if name == "ngrok" else "/bin/" + name)
+    missing = by_name(run_doctor_checks(healthy))["tunnel"]
+    assert (missing.ok, missing.fix) == (False, "phone:tunnel")
+    assert "ngrok, is not installed" in missing.detail
+
+    monkeypatch.setattr("shutil.which", lambda name: "/bin/" + name)
+    unsigned = by_name(run_doctor_checks(healthy))["tunnel"]
+    assert (unsigned.ok, unsigned.fix) == (False, "phone:tunnel")
+
+    phone.save_ngrok_token("2abcDEFghiJKLmnoPQRstu_4VwXyZ0123456789ab")
+    assert by_name(run_doctor_checks(healthy))["tunnel"].ok
+
+
 def test_no_tunnel_binary_at_all_is_a_hard_failure(healthy, monkeypatch):
     monkeypatch.setattr(
         "shutil.which", lambda name: None if name in {"cloudflared", "ngrok"} else "/bin/" + name

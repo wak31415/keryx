@@ -15,9 +15,11 @@ cloudflared tunnel route dns keryx keryx.example.com   # your own hostname
 runs both in the foreground). Install `cloudflared` from
 <https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/>.
 
-**macOS — ngrok** with a reserved domain: `brew install ngrok`, sign in
-(`ngrok config add-authtoken …`), and reserve a domain at
-<https://dashboard.ngrok.com/domains>. `keryx service install` runs it for you.
+**macOS — ngrok**, whose free account comes with a domain of its own: `brew install ngrok`,
+save the token from <https://dashboard.ngrok.com/get-started/your-authtoken> with
+`keryx phone tunnel --authtoken-stdin`, and copy your domain from
+<https://dashboard.ngrok.com/domains>. `keryx service install` runs it for you. The free
+account is good for 1 GB and 20,000 requests a month.
 
 Either way, the hostname you give below is `PUBLIC_HOST`: just the name, with no
 `https://` and no path.

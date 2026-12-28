@@ -9,6 +9,7 @@ and tells) and `keryx phone`, whose `--json` the Mac app reads:
 - `apply_webhooks` — the write. It is the one write either makes to anything outside the
   machine, and both make it only after the owner has seen both addresses and said yes, at
   the terminal or in the app; `keryx phone webhooks --apply` is the owner's alone;
+- `save_ngrok_token` — ngrok's sign-in, in ngrok's own file and nowhere of Keryx's;
 - `tunnel_report` — which tunnel this machine has, its unit, whether Keryx answers
   through `PUBLIC_HOST`, and the public hostname the tunnel's own config already names
   (`tunnel_hostname`), for the app to offer as `PUBLIC_HOST`.
@@ -29,10 +30,11 @@ from urllib.parse import urlparse
 
 import httpx
 
+from keryx import doctor
 from keryx.config import Settings
-from keryx.config.files import xdg_home
+from keryx.config.files import write_private, xdg_home
 from keryx.config.options import TIMEOUT_S
-from keryx.doctor import STATUS_PATH, TUNNEL_BINARIES, VOICE_PATH
+from keryx.doctor import STATUS_PATH, VOICE_PATH
 from keryx.logging_util import mask_number
 from keryx.notify.twilio_out import TwilioAdmin, TwilioError, TwilioNumber
 
@@ -46,10 +48,12 @@ TWILIO_REFUSED = (401, 403, 404)
 NOT_ON_ACCOUNT = "TWILIO_NUMBER isn't one of this Twilio account's numbers."
 NO_NUMBER = "There's no TWILIO_NUMBER saved."
 NO_HOST = "There's no PUBLIC_HOST saved, so there's nowhere to point it."
-#: Where to get cloudflared, as a page the app can open: it never shows `brew install`.
-CLOUDFLARED_DOWNLOADS = (
-    "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
-)
+#: Where to get each tunnel, as a page the app can open: it never shows `brew install`.
+DOWNLOADS = {
+    "cloudflared": "https://developers.cloudflare.com/cloudflare-one/connections/"
+                   "connect-networks/downloads/",
+    "ngrok": "https://ngrok.com/download",
+}
 BAD_HOST = "PUBLIC_HOST isn't a bare hostname: just the name, no https:// and no path."
 #: A bare public hostname: labels and a top-level domain, nothing else — no scheme, port,
 #: path, credentials, fragment or control character, any of which would point a webhook
@@ -286,12 +290,14 @@ def tunnel_report(
     """`keryx phone tunnel --json`: the tunnel binary on `PATH` (as `doctor` finds it), its
     unit, the hostname, and whether Keryx answers there — null with no hostname to ask, and
     false, with `error` saying why, for one that is not a bare hostname. `install_url` is
-    cloudflared's download page while there is no tunnel program, else null."""
+    the download page of this platform's tunnel while there is none, else null; `signed_in`
+    whether ngrok has an authtoken, null while the tunnel is not ngrok."""
     from keryx import units
 
     find = which or shutil.which
     kind, binary = None, None
-    for name in TUNNEL_BINARIES:
+    names = doctor.tunnel_binaries()
+    for name in names:
         if found := find(name):
             kind, binary = name, found
             break
@@ -308,9 +314,75 @@ def tunnel_report(
         "unit_installed": bool(tunnel.get("installed")),
         "reachable": reachable,
         "error": bad,
-        "install_url": CLOUDFLARED_DOWNLOADS if binary is None else None,
+        "install_url": DOWNLOADS[names[0]] if binary is None else None,
+        "signed_in": ngrok_signed_in() if kind == "ngrok" else None,
         "hostname": tunnel_hostname(settings, kind),
     }
+
+
+# --- ngrok's sign-in ---------------------------------------------------------------------
+
+#: An authtoken as ngrok hands it out; anything else never reaches its file.
+NGROK_TOKEN = re.compile(r"[A-Za-z0-9_]{20,200}")
+NOT_A_TOKEN = "That isn't an ngrok authtoken."
+NGROK_UNREADABLE = "ngrok's own configuration couldn't be read, so it was left as it is."
+
+
+def _ngrok_config() -> Path:
+    """The file the ngrok that Keryx starts reads: the unit gives it `HOME` and nothing else,
+    so on macOS never `XDG_CONFIG_HOME`'s."""
+    if doctor.PLATFORM == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ngrok" / "ngrok.yml"
+    return xdg_home("config") / "ngrok" / "ngrok.yml"
+
+
+def _ngrok_token(text: str) -> str | None:
+    """The authtoken in ngrok's config: under `agent` in version 3, at the top before it."""
+    config = _yaml(text) or {}
+    agent = config.get("agent")
+    return (agent.get("authtoken") if isinstance(agent, dict) else None) or config.get("authtoken")
+
+
+def ngrok_signed_in() -> bool:
+    try:
+        return bool(_ngrok_token(_config_text(_ngrok_config()) or ""))
+    except (ValueError, AttributeError):
+        return False
+
+
+def save_ngrok_token(token: str) -> None:
+    """Sign ngrok in: `ngrok config add-authtoken`'s write, made here because that command
+    takes the token on its command line, which every user of the machine can read. The rest of
+    the file stays as it is; one this cannot edit for sure is refused, never rewritten."""
+    token = token.strip()
+    if not NGROK_TOKEN.fullmatch(token):
+        raise Refused(NOT_A_TOKEN)
+    path = _ngrok_config().resolve()
+    text = _config_text(path)
+    if text is None and path.exists():
+        raise Refused(NGROK_UNREADABLE)
+    text = text or ""
+    try:
+        config = _yaml(text) or {}
+        if _ngrok_token(text):
+            new = re.sub(r"(?m)^([ \t]*authtoken[ \t]*:).*$", rf"\1 {token}", text, count=1)
+        elif config.get("version") in (None, "1", "2") and config:
+            new = f"{text.rstrip()}\nauthtoken: {token}\n"
+        elif re.search(r"(?m)^agent[ \t]*:[ \t]*$", text):
+            inner = re.search(r"(?m)^agent[ \t]*:[ \t]*\n([ \t]+)\S", text)
+            indent = inner.group(1) if inner else "    "
+            new = re.sub(r"(?m)^(agent[ \t]*:[ \t]*)$", rf"\1\n{indent}authtoken: {token}",
+                         text, count=1)
+        elif "agent" not in config:
+            new = f'{text.rstrip() or 'version: "3"'}\nagent:\n    authtoken: {token}\n'
+        else:
+            raise Refused(NGROK_UNREADABLE)
+        # Read back before it is written: exactly this change, or none.
+        if _ngrok_token(new) != token:
+            raise Refused(NGROK_UNREADABLE)
+    except (ValueError, AttributeError):
+        raise Refused(NGROK_UNREADABLE) from None
+    write_private(path, new)
 
 
 # --- the hostname the tunnel already knows -----------------------------------------------
@@ -336,7 +408,7 @@ def tunnel_hostname(settings: Settings, kind: str | None) -> str | None:
     upstream's own URL; with none for Keryx's port, None. The tunnel found (`kind`) is asked
     first, then the other. Only reads, never the network, and never raises: a config that
     will not read is None. Only a hostname ever leaves — these files can hold a token."""
-    order = sorted(TUNNEL_BINARIES, key=lambda name: name != kind)
+    order = sorted(doctor.tunnel_binaries(), key=lambda name: name != kind)
     for name in order:
         read = _cloudflared_hostname if name == "cloudflared" else _ngrok_hostname
         for path in _tunnel_configs(name):

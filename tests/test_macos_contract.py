@@ -527,13 +527,15 @@ def seeded(tmp_path, monkeypatch, every_agent_installed):
         requested_at=now.isoformat(), state="failed", error="launchctl exited 5",
     ))
 
-    # The phone: a Twilio account that answers. The tunnel's hostname answers nothing, and
-    # cloudflared's own config names it.
+    # The phone, on a Mac: a Twilio account that answers. The tunnel's hostname answers
+    # nothing, and ngrok's own config names it.
+    monkeypatch.setattr("keryx.doctor.PLATFORM", "darwin")
     monkeypatch.setattr(phone, "rest_admin", TwilioAccount())
-    tunnel_config = Path.home() / ".cloudflared" / "config.yml"
+    tunnel_config = Path.home() / "Library/Application Support/ngrok/ngrok.yml"
     tunnel_config.parent.mkdir(parents=True)
-    tunnel_config.write_text("ingress:\n  - hostname: keryx.example.com\n"
-                             f"    service: http://localhost:{settings.port}\n")
+    tunnel_config.write_text('version: "3"\nagent:\n  authtoken: not-a-real-one\ntunnels:\n'
+                             f"  keryx:\n    addr: {settings.port}\n"
+                             "    domain: keryx.example.com\n")
     # A plugin on, for the plugin commands to change and turn off.
     plugins.install(settings, "check_billing")
     # An ssh host cluster_stats could ask, its master up: `ssh` itself is never run.

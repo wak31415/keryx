@@ -8,6 +8,7 @@ import typer
 from keryx import phone
 from keryx.cli.apps import phone_app
 from keryx.cli.common import _configure_readonly, _owner_only
+from keryx.cli.config import _read_secret_line
 
 
 @phone_app.command("numbers")
@@ -83,18 +84,35 @@ def phone_webhooks(
 
 @phone_app.command("tunnel")
 def phone_tunnel(
+    authtoken_stdin: Annotated[
+        bool,
+        typer.Option("--authtoken-stdin", help="Sign ngrok in with the authtoken on standard "
+                     "input, in ngrok's own configuration (the owner's alone)."),
+    ] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON and nothing else.")] = False,
 ) -> None:
     """The tunnel that puts this machine in front of Twilio: its program, its service,
     whether Keryx answers at https://PUBLIC_HOST/health, and the hostname the tunnel's own
-    config names. Only reads."""
+    config names. Only reads, but for --authtoken-stdin, which exits 2 for what is no token."""
+    if authtoken_stdin:
+        _owner_only("sign ngrok in")
+        try:
+            phone.save_ngrok_token(_read_secret_line("the ngrok authtoken"))
+        except phone.Refused as why:
+            typer.echo(str(why), err=True)
+            raise typer.Exit(2) from None
+        typer.echo(json.dumps({"signed_in": True}, indent=2) if as_json
+                   else "ngrok is signed in.")
+        return
     report = phone.tunnel_report(_configure_readonly())
     if as_json:
         typer.echo(json.dumps(report, indent=2))
         return
-    typer.echo(f"tunnel: {report['binary'] or 'no tunnel on PATH (ngrok or cloudflared)'}")
+    typer.echo(f"tunnel: {report['binary'] or 'no tunnel on PATH'}")
     if report["install_url"]:
-        typer.echo(f"get cloudflared from {report['install_url']} (or `brew install cloudflared`)")
+        typer.echo(f"get one from {report['install_url']}")
+    if report["signed_in"] is False:
+        typer.echo("ngrok has no authtoken yet: `keryx phone tunnel --authtoken-stdin`")
     typer.echo(f"its service: {'installed' if report['unit_installed'] else 'not installed'}")
     if report["hostname"]:
         typer.echo(f"its config names: {report['hostname']}")

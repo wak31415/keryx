@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import httpx
 import pytest
 
-from keryx import phone
+from keryx import doctor, phone
 from keryx.notify.twilio_out import TwilioError, TwilioNumber
 
 HOST = "keryx.example.com"
@@ -352,16 +352,13 @@ def test_no_tunnel_and_no_hostname_asks_nothing(settings):
 
     assert report == {"kind": None, "binary": None, "public_host": None,
                       "unit_installed": False, "reachable": None, "error": None,
-                      "install_url": phone.CLOUDFLARED_DOWNLOADS, "hostname": None}
+                      "install_url": phone.DOWNLOADS["cloudflared"], "signed_in": None,
+                      "hostname": None}
     assert get.calls == []
 
 
 def test_where_to_get_the_tunnel_is_said_only_while_there_is_none(settings):
-    """A link the app opens, not a command it would have to show: cloudflared's own page."""
-    assert phone.CLOUDFLARED_DOWNLOADS == (
-        "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/"
-        "downloads/"
-    )
+    """A link the app opens, not a command it would have to show."""
     found = phone.tunnel_report(settings, which=which("cloudflared"), get=FakeGet(),
                                 unit_status=units_with(True))
 
@@ -379,6 +376,68 @@ def test_the_tunnel_is_found_as_doctor_finds_it(settings, found, kind):
 
     assert (report["kind"], report["binary"]) == (kind, f"/opt/homebrew/bin/{kind}")
     assert report["unit_installed"] is True
+
+
+def test_on_a_mac_only_ngrok_is_the_tunnel(settings, monkeypatch):
+    """What `keryx service install` runs there: cloudflared would leave it with none."""
+    monkeypatch.setattr(doctor, "PLATFORM", "darwin")
+
+    report = phone.tunnel_report(settings, which=which("cloudflared"), get=FakeGet(),
+                                 unit_status=units_with(False))
+    assert (report["kind"], report["install_url"]) == (None, "https://ngrok.com/download")
+
+    report = phone.tunnel_report(settings, which=which("cloudflared", "ngrok"), get=FakeGet(),
+                                 unit_status=units_with(False))
+    assert (report["kind"], report["signed_in"]) == ("ngrok", False)
+
+
+# --- ngrok's sign-in ---
+
+TOKEN = "2abcDEFghiJKLmnoPQRstu_4VwXyZ0123456789ab"
+
+
+@pytest.mark.parametrize(("before", "kept"), [
+    (None, 'version: "3"'),
+    ('version: "3"\n', 'version: "3"'),
+    ('version: 3\nagent:\n  log_level: warn\n', "  log_level: warn"),
+    ('version: "3"\nagent:\n    authtoken: old_old_old_old_old_old\n    region: eu\n',
+     "    region: eu"),
+    ('version: "2"\ntunnels:\n  blog:\n    addr: 3000\n', "    addr: 3000"),
+    ('version: "2"\nauthtoken: old_old_old_old_old_old\nregion: us\n', "region: us"),
+])
+def test_ngroks_token_is_saved_in_its_own_file_and_the_rest_is_kept(monkeypatch, before, kept):
+    monkeypatch.setattr(doctor, "PLATFORM", "darwin")
+    path = phone.Path.home() / "Library/Application Support/ngrok/ngrok.yml"
+    if before is not None:
+        path.parent.mkdir(parents=True)
+        path.write_text(before)
+    assert phone.ngrok_signed_in() is ("authtoken" in (before or ""))
+
+    phone.save_ngrok_token(f"{TOKEN}\n")
+
+    text = path.read_text()
+    assert phone.ngrok_signed_in() and phone._ngrok_token(text) == TOKEN
+    assert kept in text.splitlines() and "old_old" not in text and text.count(TOKEN) == 1
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("before", [
+    "agent: {log_level: warn}\nversion: 3\n", "not a mapping at all\n", "\xff\xfe"])
+def test_an_ngrok_file_that_cannot_be_edited_for_sure_is_left_alone(before):
+    path = phone.xdg_home("config") / "ngrok" / "ngrok.yml"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(before.encode("latin-1"))
+
+    with pytest.raises(phone.Refused):
+        phone.save_ngrok_token(TOKEN)
+    assert path.read_bytes() == before.encode("latin-1")
+
+
+@pytest.mark.parametrize("typed", ["", "short", f"{TOKEN}\nagent:", "$(id) aaaaaaaaaaaaaaaaaaaaa"])
+def test_what_is_no_token_never_reaches_ngroks_file(typed):
+    with pytest.raises(phone.Refused, match="isn't an ngrok authtoken"):
+        phone.save_ngrok_token(typed)
+    assert not phone._ngrok_config().exists()
 
 
 def test_reachable_is_keryx_answering_through_the_hostname(phoned):

@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -79,9 +80,14 @@ WRITE_PROBE_NAME = ".doctor-write-probe"
 
 MARKERS = {"ok": "✅", "hard": "❌", "soft": "⚠️", "optional": "○ "}
 
-#: Tunnels that can put `/twilio/*` in front of Twilio, best first. The deployment uses
-#: Cloudflare Tunnel; ngrok still counts, so a dev machine set up before the move passes.
-TUNNEL_BINARIES = ("cloudflared", "ngrok")
+PLATFORM = sys.platform
+
+
+def tunnel_binaries() -> tuple[str, ...]:
+    """The tunnels that can put `/twilio/*` in front of Twilio, best first. On macOS ngrok
+    alone, since it is what `keryx service install` runs there. On Linux that is Cloudflare
+    Tunnel; ngrok still counts, so a dev machine set up before the move passes."""
+    return ("ngrok",) if PLATFORM == "darwin" else ("cloudflared", "ngrok")
 
 #: What gives a terminal's text away — a command, a prompt, a traceback — which nothing the
 #: Mac app shows may hold (`app_facing`).
@@ -833,21 +839,30 @@ def _owner_name_check(settings: Settings) -> Check:
 
 
 def _tunnel_check() -> Check:
-    """Is a tunnel binary on `PATH`? Without one Twilio cannot reach this machine."""
-    for name in TUNNEL_BINARIES:
-        found = shutil.which(name)
-        if found:
-            return Check("tunnel", True, f"{name} is installed", section="phone", hint=found)
-    return Check(
-        "tunnel",
-        False,
-        f"the tunnel program, {TUNNEL_BINARIES[0]}, is not installed — Twilio cannot reach "
-        "this machine without one",
-        section="phone",
-        unset=True,
-        hint=f"none of {', '.join(TUNNEL_BINARIES)} on PATH; `brew install cloudflared`",
-        fix="phone:tunnel",
-    )
+    """Is a tunnel binary on `PATH`, and on macOS is ngrok signed in? Without either Twilio
+    cannot reach this machine."""
+    from keryx.phone import ngrok_signed_in
+
+    names = tunnel_binaries()
+    found = next(((name, path) for name in names if (path := shutil.which(name))), None)
+    if found is None:
+        return Check(
+            "tunnel",
+            False,
+            f"the tunnel program, {names[0]}, is not installed — Twilio cannot reach "
+            "this machine without one",
+            section="phone",
+            unset=True,
+            hint=f"none of {', '.join(names)} on PATH; `brew install {names[0]}`",
+            fix="phone:tunnel",
+        )
+    if PLATFORM == "darwin" and not ngrok_signed_in():
+        return Check(
+            "tunnel", False, "ngrok has no authtoken yet, so it cannot open the tunnel",
+            section="phone", unset=True, fix="phone:tunnel",
+            hint="`keryx phone tunnel --authtoken-stdin` saves one from "
+            "https://dashboard.ngrok.com/get-started/your-authtoken")
+    return Check("tunnel", True, f"{found[0]} is installed", section="phone", hint=found[1])
 
 
 def service_manager_check(settings: Settings) -> Check:
