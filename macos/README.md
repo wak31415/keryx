@@ -227,7 +227,7 @@ Refresh (⌘R) reads everything again.
 - **It writes no Keryx file itself.** Every change is a `keryx` command, starting and
   stopping Keryx included (`keryx service start|stop --all`, `keryx service install`) and the
   model servers (`keryx models start|stop`); it never runs `launchctl`. The one command it
-  runs that is not `keryx` is `brew install cloudflared`, to install Cloudflare Tunnel, only
+  runs that is not `keryx` is `brew install ngrok`, only
   when Homebrew is on this Mac and only on a click. The only files it writes are its own: its
   preferences, the detached stop's output in its temporary folder, and the scripts it hands
   Terminal.
@@ -264,10 +264,12 @@ The app reads and changes Keryx through these commands:
 - `keryx voice --json`, `keryx voice use openai|server URL --json`, `keryx voice use here
   --json`, `keryx voice download --json` and `keryx voice llm shared|here NAME|remote URL
   --json` (JSON lines)
-- `keryx auth login NAME --json` and `keryx auth smoke NAME --json` (JSON lines), `keryx auth
-  logout NAME --json`, `keryx integrations --json`
+- `keryx auth login claude|codex|google|slack|github --json` and `keryx auth smoke NAME
+  --json` (JSON lines), `keryx auth login google|slack --describe --json`, `keryx auth logout
+  NAME --json`, `keryx integrations --json`
 - `keryx pin --json`, `keryx pin set --stdin --json`
-- `keryx phone numbers|tunnel|webhooks --json`, `keryx phone webhooks --apply --json`
+- `keryx phone numbers|tunnel|webhooks --json`, `keryx phone webhooks --apply --json`,
+  `keryx phone tunnel --authtoken-stdin --json`
 - `keryx plugins list|hosts --json`, `keryx plugins install|remove|set NAME --json`, `keryx
   tools --json`
 - `keryx config list --json`, `keryx config options KEY --json`, `keryx config set`,
@@ -283,6 +285,11 @@ Swift decoders require, and each stream the events and exit codes the app reads,
 renaming a field fails the Python tests rather than the app. It also pins the one figure the
 app draws without the CLI printing it: the speech models' 3 GB share of the memory bar is
 `VOICE_SERVER_GB`.
+
+`tests/setup/test_mac_parity.py` and `SetupParityTests.swift` hold the app's setup and `keryx
+setup` to each other: every question of one has its place in the other
+(`Tests/KeryxKitTests/Fixtures/setup-parity.json`), and the same answers leave the same
+settings, PIN, webhooks and plan.
 
 ## Now and later
 
