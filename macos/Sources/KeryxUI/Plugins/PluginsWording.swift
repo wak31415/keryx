@@ -190,30 +190,33 @@ enum PluginsWording {
 
     // MARK: Looks
 
+    /// The symbol on a plugin's tile, for one that wears no mark (`service`). `send_to_slack`
+    /// is what an older Keryx calls `slack_report`.
     static func symbol(_ name: String) -> String {
         switch name {
-        case "send_to_slack": "paperplane.fill"
+        case "slack_report", "send_to_slack": "paperplane.fill"
+        case "slack_read": "text.bubble.fill"
+        case "slack_message": "arrowshape.turn.up.right.fill"
         case "check_email": "envelope.open.fill"
+        case "check_calendar": "calendar"
+        case "add_calendar_event": "calendar.badge.plus"
         case "check_billing": "dollarsign"
         case "cluster_stats": "server.rack"
         default: "puzzlepiece.extension.fill"
         }
     }
 
-    /// The integration whose mark a plugin wears: the service it is a voice for, none for
-    /// the two that read Keryx's own sources.
+    /// The service whose mark (`Logo`) a plugin wears. Google's G is not for email or the
+    /// calendar: it stands for the company, not for Gmail or Google Calendar.
     static func service(_ name: String) -> String {
-        switch name {
-        case "send_to_slack": "slack"
-        case "check_email": "google"
-        default: ""
-        }
+        name == "find_document" ? "google-drive" : ""
     }
 
     static func tint(_ name: String) -> Color {
         switch name {
-        case "send_to_slack": .purple
+        case "slack_report", "send_to_slack", "slack_read", "slack_message": IntegrationsWording.tint("slack")
         case "check_email": .blue
+        case "check_calendar", "add_calendar_event": .orange
         case "check_billing": .green
         case "cluster_stats": .indigo
         default: .gray

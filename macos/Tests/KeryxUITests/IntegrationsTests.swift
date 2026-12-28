@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import KeryxKit
 import KeryxPreview
@@ -21,19 +21,38 @@ import KeryxPreview
         }
     }
 
-    /// Every card wears its service's mark: GitHub's shipped (and it decodes), every other
-    /// read from the vendor over https, never shipped.
-    @Test func everyCardHasItsServicesMark() {
-        #expect(Logo.github.size == CGSize(width: 98, height: 96))
-        #expect(Logo.url("github") == nil)
-        for id in PreviewData.integrations.integrations.map(\.id) where id != "github" {
-            #expect(Logo.url(id)?.scheme == "https", "\(id)")
+    /// Every account, plugin and sign-in the CLI can name (read from its own tables) has its
+    /// service's mark, or a symbol chosen for it that this Mac can draw.
+    @Test func everyServiceHasAMarkOrASymbolOfItsOwn() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        func ids(_ file: String, _ pattern: Regex<(Substring, Substring)>) throws -> [String] {
+            let source = try String(contentsOf: root.appendingPathComponent("src/keryx/\(file)"), encoding: .utf8)
+            return source.matches(of: pattern).map { String($0.output.1) }
         }
-        #expect(PluginsWording.service("send_to_slack") == "slack")
-        #expect(PluginsWording.service("check_email") == "google", "one Google sign-in, one mark")
-        #expect(SignInSheet.service(.google) == "google")
-        #expect(Logo.url("gmail") == nil)
-        #expect(Logo.url(PluginsWording.service("check_billing")) == nil)
+        let accounts = try ids("integrations/accounts.py", #/\bIntegration\(\s*"([^"]+)"/#)
+        let plugins = try ids("plugins/__init__.py", #/\bPlugin\(\s*name="([^"]+)"/#)
+        #expect(accounts.contains("google") && plugins.contains("slack_report"), "the CLI's tables were read")
+
+        func drawn(_ id: String, mark: String, symbol: String, unknown: String?) {
+            if let image = Logo.image(mark) {
+                #expect(image.isValid && image.size.width > 0, "\(id)")
+            } else {
+                #expect(symbol != unknown, "\(id) has only the symbol of an unknown one")
+                #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(id): \(symbol)")
+            }
+        }
+        for id in accounts {
+            drawn(id, mark: id, symbol: IntegrationsWording.symbol(id), unknown: IntegrationsWording.symbol(""))
+        }
+        for id in plugins {
+            drawn(id, mark: PluginsWording.service(id), symbol: PluginsWording.symbol(id),
+                  unknown: PluginsWording.symbol(""))
+        }
+        for provider in SignInProvider.allCases {
+            drawn(provider.rawValue, mark: provider.rawValue, symbol: SignInSheet.agentSymbol, unknown: nil)
+        }
+        for id in ["github", "google", "google-drive"] { #expect(Logo.image(id) != nil, "\(id) decodes") }
     }
 
     @Test func catalogHasEveryState() {

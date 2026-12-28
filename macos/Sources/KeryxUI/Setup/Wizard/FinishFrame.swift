@@ -479,7 +479,7 @@ package struct FinishFrame: View {
                     .font(.headline)
                     .padding(.top, 4)
                 VStack(spacing: 0) {
-                    extra("Connect Google", "envelope", step: "google", facts) { open(.connect(integration: "google")) }
+                    extra("Connect Google", nil, step: "google", facts) { open(.connect(integration: "google")) }
                     Divider().padding(.leading, 64)
                     extra("Turn On Add-ons", "wrench.and.screwdriver", step: "plugins", facts) { open(.show(.tools)) }
                     Divider().padding(.leading, 64)
@@ -504,9 +504,9 @@ package struct FinishFrame: View {
         }
     }
 
-    /// One thing to do whenever: a tick in its own column when its step is done, its symbol,
-    /// its title, and the button.
-    private func extra(_ title: String, _ symbol: String, step: String, _ facts: WizardFacts,
+    /// One thing to do whenever: a tick in its own column when its step is done, its symbol
+    /// (with none, the mark of the service the step is named after), its title, and the button.
+    private func extra(_ title: String, _ symbol: String?, step: String, _ facts: WizardFacts,
                        action: @escaping () -> Void) -> some View {
         let done = facts.done(step)
         return HStack(spacing: 10) {
@@ -516,9 +516,14 @@ package struct FinishFrame: View {
                 .frame(width: 16)
                 .accessibilityLabel("Done")
                 .accessibilityHidden(!done)
-            Image(systemName: symbol)
-                .foregroundStyle(.tint)
-                .frame(width: 20)
+            Group {
+                if let symbol {
+                    Image(systemName: symbol).foregroundStyle(.tint)
+                } else if let mark = Logo.image(step) {
+                    LogoTile(image: Image(nsImage: mark), size: 20)
+                }
+            }
+            .frame(width: 20)
             Text(title)
             Spacer()
             Button(done ? "Open…" : "Set Up…") { action() }
