@@ -261,7 +261,7 @@ public final class AppModel {
     /// A coding agent's test task (`keryx auth smoke NAME`). Held here, not by a screen, so
     /// going back and forth never starts a second (paid) run, and quitting stops it.
     public let smokeRun: StreamRun<AgentSmoked>
-    /// Cloudflare Tunnel installed with Homebrew, after a click.
+    /// ngrok installed with Homebrew, after a click.
     public let tunnelInstall: ProgramInstall
     /// How the setup wizard opens next, or opened last: first-run or review, with a fresh id
     /// each time it is asked to open, so a window already open starts again at Welcome.
@@ -892,25 +892,34 @@ public final class AppModel {
 
     // MARK: - Phone
 
-    /// Homebrew's `brew`, when this Mac has one: Cloudflare Tunnel can be installed from the app.
+    /// Homebrew's `brew`, when this Mac has one: ngrok can be installed from the app.
     public var homebrew: String? { client?.homebrew() }
 
-    /// Installs Cloudflare Tunnel with Homebrew, then asks Keryx whether it finds it. Only
+    /// Installs ngrok with Homebrew, then asks Keryx whether it finds it. Only
     /// ever after the owner's click.
     public func installTunnel() {
         guard let client, let brew = client.homebrew() else { return }
-        tunnelInstall.start(client.installCloudflared(brew: brew)) { [weak self] in
+        tunnelInstall.start(client.installNgrok(brew: brew)) { [weak self] in
             guard let self else { return false }
             await refresh(.phoneTunnel, .setupPlan, .doctor)
-            return phoneTunnel.value?.kind != nil || client.cloudflaredInstalled()
+            return phoneTunnel.value?.kind != nil || client.ngrokInstalled()
         }
     }
 
-    /// Cloudflare Tunnel is installed where Homebrew puts it, but Keryx's own PATH does not
+    /// ngrok is installed where Homebrew puts it, but Keryx's own PATH does not
     /// reach it: the tunnel reads as missing to Keryx though the install worked.
     public var tunnelOutsideKeryxPath: Bool {
         guard phoneTunnel.value?.kind == nil, let client else { return false }
-        return client.cloudflaredInstalled()
+        return client.ngrokInstalled()
+    }
+
+    /// Saves ngrok's account token, then reads the tunnel and the plan again; what went
+    /// wrong, or nil.
+    public func saveTunnelToken(_ token: String) async -> KeryxError? {
+        let answer = await answer(writing: .setting) { try await $0.saveTunnelToken(token) }
+        await refresh(.phoneTunnel, .setupPlan, .doctor)
+        if case let .failure(error) = answer { return error }
+        return nil
     }
 
     // MARK: - Phone
@@ -1551,15 +1560,15 @@ public final class AppModel {
 
     /// Signs in to `provider` in `signInRun`, one sign-in at a time: false when one is
     /// already going. Its `open` is the page to open (through `TrustedLink`), its `send`
-    /// takes the one line Claude's and Google's ask for; the others' stdin is closed at once.
+    /// takes the code Claude's asks for.
     /// Once it has worked the accounts are read again; a token stored as a setting
     /// (Claude's) is loaded by the next restart.
     @discardableResult
-    public func signIn(_ provider: SignInProvider, clientFile: String? = nil) -> Bool {
+    public func signIn(_ provider: SignInProvider, options: SignInOptions = SignInOptions()) -> Bool {
         guard let client else { return false }
-        let takes: StreamRun<SignedIn>.Input = provider.readsALine ? .oneLine : .none
+        let takes: StreamRun<SignedIn>.Input = provider.asksForCode ? .oneLine : .none
         let started = signInRun.start(reason: "Signing in", takes: takes,
-                                      { client.signIn(provider, clientFile: clientFile) }) {
+                                      { client.signIn(provider, options: options) }) {
             [weak self] done in
             if done.stored != nil { self?.configNeedsRestart = true }
             self?.invalidateOptions()
@@ -1569,7 +1578,17 @@ public final class AppModel {
         return started
     }
 
-    /// Signs out of Google, then reads the accounts again.
+    /// What Google's sign-in shows before it starts.
+    public func googleSetup() async -> Result<GoogleSetup, KeryxError> {
+        await answer { try await $0.googleSetup() }
+    }
+
+    /// What Slack's shows before it starts, for `allow` (nil: what is allowed now).
+    public func slackSetup(allow: [String]? = nil) async -> Result<SlackSetup, KeryxError> {
+        await answer { try await $0.slackSetup(allow: allow) }
+    }
+
+    /// Signs out of Google or Slack, then reads the accounts again.
     public func signOut(_ provider: SignInProvider) async -> Result<SignOutResult, KeryxError> {
         let answer = await answer(writing: .signOut) { try await $0.signOut(provider) }
         if case .success = answer { await refresh(.integrations, .plugins, .tools, .setupPlan) }

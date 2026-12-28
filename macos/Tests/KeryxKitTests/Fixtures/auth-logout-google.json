@@ -1,5 +1,6 @@
 {
   "name": "google",
   "signed_in": false,
-  "message": "Google was not signed in; there was nothing to remove."
+  "message": "Google was not signed in; there was nothing to remove.",
+  "url": null
 }

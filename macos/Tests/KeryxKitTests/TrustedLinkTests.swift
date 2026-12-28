@@ -47,7 +47,8 @@ import KeryxPreview
             let links = PreviewData.signInLines(provider).compactMap { line -> String? in
                 if case let .open(url, _) = SignInEvent.parse(line) { url } else { nil }
             }
-            #expect(!links.isEmpty, "\(provider)")
+            // Slack's opens nothing: its tokens are typed.
+            #expect(links.isEmpty == (provider == .slack), "\(provider)")
             #expect(links.allSatisfy(TrustedLink.isTrusted), "\(provider)")
         }
     }

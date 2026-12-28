@@ -1,7 +1,7 @@
 import Foundation
 
 /// One line of a long-running `keryx … --json` command that is not a model pull: `models
-/// start`, `voice download` and the four `auth login NAME`. They share one vocabulary — a
+/// start`, `voice download` and the `auth login NAME`s. They share one vocabulary — a
 /// `step` before each phase's slow work, `progress` in bytes while something downloads,
 /// `open` and `code` while a sign-in waits on the owner — and end with exactly one `done`
 /// (its payload, `Done`, is each command's own), `error` or `cancelled`.
@@ -87,9 +87,19 @@ public enum StreamEvent<Done: StreamDone>: Equatable, Sendable {
 public struct StreamFailure: Equatable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
     public var message: String
     public var detail: String?
+    /// What the app does about it, for a sign-in: `no_client`, `bad_client`,
+    /// `wrong_account` (with the `account` that answered), `bad_token` (with which `token`),
+    /// `not_installed`.
+    public var reason: String?
+    public var account: String?
+    public var token: String?
 
-    public init(_ message: String, detail: String? = nil) {
+    public init(_ message: String, detail: String? = nil, reason: String? = nil, account: String? = nil,
+                token: String? = nil) {
         self.message = message
+        self.reason = reason
+        self.account = account
+        self.token = token
         let trimmed = detail?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.detail = trimmed?.isEmpty == false ? trimmed : nil
     }
@@ -102,7 +112,8 @@ public struct StreamFailure: Equatable, Sendable, ExpressibleByStringLiteral, Cu
     /// missing from a CLI older than it).
     public init?(event: [String: Any]) {
         guard let message = event["message"] as? String else { return nil }
-        self.init(message, detail: event["detail"] as? String)
+        self.init(message, detail: event["detail"] as? String, reason: event["reason"] as? String,
+                  account: event["account"] as? String, token: event["token"] as? String)
     }
 
     public var description: String { message }
@@ -165,23 +176,38 @@ public struct VoiceModelsDownloaded: StreamDone {
 
 /// `keryx auth login NAME --json`'s `done`.
 public struct SignedIn: StreamDone {
-    /// The sign-in's name (`claude`, `codex`, `google`).
+    /// The sign-in's name (`SignInProvider`'s raw value).
     public var name: String
     /// What happened, in a sentence, said as it is.
     public var message: String
     /// The setting the sign-in stored (Claude's `CLAUDE_CODE_OAUTH_TOKEN`); `nil` for the
     /// others, whose tokens are their own files.
     public var stored: String?
+    /// Who Google or Slack says it is.
+    public var account: String?
+    /// The Google services that were asked for and not allowed.
+    public var missing: [String]
+    /// What to paste into the owner's Slack app at `url`, when it still allows more than
+    /// they ticked.
+    public var manifest: String?
+    public var url: String?
 
-    public init(name: String, message: String, stored: String? = nil) {
+    public init(name: String, message: String, stored: String? = nil, account: String? = nil,
+                missing: [String] = [], manifest: String? = nil, url: String? = nil) {
         self.name = name
         self.message = message
         self.stored = stored
+        self.account = account
+        self.missing = missing
+        self.manifest = manifest
+        self.url = url
     }
 
     public init?(event: [String: Any]) {
         guard let name = event["name"] as? String, let message = event["message"] as? String else { return nil }
-        self.init(name: name, message: message, stored: event["stored"] as? String)
+        self.init(name: name, message: message, stored: event["stored"] as? String,
+                  account: event["account"] as? String, missing: event["missing"] as? [String] ?? [],
+                  manifest: event["manifest"] as? String, url: event["url"] as? String)
     }
 
     public static let stoppedWithoutSaying =

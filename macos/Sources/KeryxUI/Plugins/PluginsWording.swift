@@ -22,6 +22,17 @@ struct FieldProblem: Error, Equatable {
     var message: String
 }
 
+/// Plugins that read one account, in one section.
+struct PluginGroup: Identifiable {
+    var plugins: [Plugin]
+    /// The account's name, over more than one plugin.
+    var title: String?
+    /// Connects that account, while it is not.
+    var connect: AppRequest?
+
+    var id: String { plugins[0].name }
+}
+
 /// What was asked of a plugin.
 enum PluginChange { case on, off, settings }
 
@@ -37,20 +48,23 @@ enum PluginsWording {
 
     // MARK: State
 
-    /// The dot and word beside the switch: on (installed and loading), not loading
-    /// (installed and refused), or off.
-    static func status(_ plugin: Plugin) -> (tone: StatusDot.Tone, text: String) {
-        if plugin.on { return plugin.ready ? (.ok, "On") : (.warning, "Not ready") }
-        if plugin.installed { return (.warning, "Not ready") }
-        return (.inactive, "Off")
+    /// What is wrong with a plugin that is on, or stops one from being turned on.
+    static func problem(_ plugin: Plugin) -> String? {
+        if let why = plugin.why { return why }
+        return plugin.installed && !plugin.on ? plugin.refused.map(refusal) : nil
     }
 
-    /// The sentence under the status: why it would not work, or that it will.
-    static func detail(_ plugin: Plugin, assistant: String?) -> String? {
-        if let why = plugin.why { return why }
-        if plugin.on { return "\(assistant ?? "The assistant") can use it from the next call." }
-        if plugin.installed, let refused = plugin.refused { return refusal(refused) }
-        return nil
+    /// The button for what a plugin needs before its switch is any use: the account it reads
+    /// (any one of them will do), or, for one of Slack's that act as the owner, the box in
+    /// Slack's sign-in. `nil` with nothing to do first, or before the accounts are read.
+    static func first(_ plugin: Plugin, integrations: IntegrationsReport?) -> (title: String, request: AppRequest)? {
+        let missing = missingAccounts(plugin, integrations: integrations)
+        if let account = missing.first {
+            return missing.count == 1
+                ? ("Connect \(Wording.titleCase(account.title))…", .connect(integration: account.id))
+                : ("Connect…", .show(.integrations))
+        }
+        return integrations != nil && plugin.follows != nil && !plugin.ready ? ("Allow…", .signIn(.slack)) : nil
     }
 
     /// The accounts it needs, when none of them is connected (any one will do); empty when
@@ -61,45 +75,50 @@ enum PluginsWording {
         return needed.contains(where: \.connected) ? [] : needed
     }
 
-    /// "Slack ✓": the account an add-on reads, once one it needs is connected; nil before,
-    /// when `connectFirst` says what to connect, and for one that needs none.
-    static func connectedAccount(_ plugin: Plugin, integrations: IntegrationsReport?) -> String? {
-        plugin.needs.compactMap { integrations?.integration($0) }.first(where: \.connected).map { "\($0.title) ✓" }
+    /// Slack's two that act as the owner say nothing until Slack is connected: "Slack
+    /// reports" offers that.
+    static func isListed(_ plugin: Plugin, integrations: IntegrationsReport?) -> Bool {
+        plugin.follows == nil || plugin.installed || missingAccounts(plugin, integrations: integrations).isEmpty
     }
 
-    /// "Connect Google…"; with a choice of accounts, Integrations itself.
-    static func connectFirst(_ missing: [Integration]) -> String? {
-        guard let first = missing.first else { return nil }
-        return missing.count == 1 ? "Connect \(Wording.titleCase(first.title))…" : "Open Integrations"
+    /// The plugins listed, those next to each other that read the same account together.
+    static func groups(_ report: PluginsReport, integrations: IntegrationsReport?) -> [PluginGroup] {
+        var groups: [PluginGroup] = []
+        for plugin in report.plugins where isListed(plugin, integrations: integrations) {
+            if plugin.needs.count == 1, groups.last?.plugins[0].needs == plugin.needs {
+                groups[groups.count - 1].plugins.append(plugin)
+            } else {
+                groups.append(PluginGroup(plugins: [plugin]))
+            }
+        }
+        for index in groups.indices where groups[index].plugins.count > 1 {
+            let plugin = groups[index].plugins[0]
+            groups[index].title = integrations?.integration(plugin.needs[0])?.title
+            groups[index].connect = missingAccounts(plugin, integrations: integrations).first
+                .map { .connect(integration: $0.id) }
+        }
+        return groups
     }
 
-    /// Asked before a plugin is turned off.
-    static func turnOffQuestion(_ plugin: Plugin, assistant: String?) -> IntegrationQuestion {
-        IntegrationQuestion(
-            title: "Turn Off \(plugin.title)?",
-            message: "\(assistant ?? "The assistant") stops offering it from the next call. Its settings are kept "
-                + "for when you turn it on again.",
-            button: "Turn Off")
-    }
-
-    /// A change that failed, as the card says it: the CLI names plugins by their tool
-    /// (`send_to_slack`), the card by their title.
     /// What a card says when turning it on, off, or saving its settings was refused: the
     /// app's sentence for that, with what Keryx said under Show Details.
     static func failure(_ error: KeryxError, _ change: PluginChange, plugin: Plugin) -> StreamFailure {
         let sentence = switch change {
-        case .on: "\(plugin.title) wasn't turned on."
-        case .off: "\(plugin.title) wasn't turned off."
-        case .settings: "\(plugin.title)'s settings weren't saved."
+        case .on: "Couldn't turn on \(plugin.title)."
+        case .off: "Couldn't turn off \(plugin.title)."
+        case .settings: "Couldn't save the \(plugin.title) settings."
         }
         return error.said(sentence)
     }
 
     // MARK: Fields
 
-    /// The fields asked first, and the rest (under More Settings).
-    static func split(_ fields: [PluginField]) -> (important: [PluginField], more: [PluginField]) {
-        (fields.filter(\.important), fields.filter { !$0.important })
+    /// The settings a card shows, the rest under Advanced: all of them while it is on, only
+    /// what it cannot be turned on without while it is off.
+    static func shown(_ plugin: Plugin, first: (title: String, request: AppRequest)?)
+        -> (important: [PluginField], more: [PluginField]) {
+        guard plugin.installed else { return (first == nil && !plugin.ready ? plugin.fields.filter(\.important) : [], []) }
+        return (plugin.fields.filter(\.important), plugin.fields.filter { !$0.important })
     }
 
     /// A field's value as its editor holds it: a whole number without `.0`, a bool as
@@ -167,14 +186,6 @@ enum PluginsWording {
                 tools.refused.filter { !pluginFiles.contains($0.file) })
     }
 
-    /// A tool's description is written for the model ("Say that it is opening…"): its first
-    /// sentence is what it does.
-    static func firstSentence(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let end = trimmed.range(of: #"[.!?](\s|$)"#, options: .regularExpression) else { return trimmed }
-        return String(trimmed[..<end.upperBound]).trimmingCharacters(in: .whitespaces)
-    }
-
     /// Why the next call refuses a file, as the loader said it, less any command it quotes
     /// (the remedy is a button here, never a command).
     static func refusal(_ reason: String) -> String {
@@ -190,11 +201,10 @@ enum PluginsWording {
 
     // MARK: Looks
 
-    /// The symbol on a plugin's tile, for one that wears no mark (`service`). `send_to_slack`
-    /// is what an older Keryx calls `slack_report`.
+    /// The symbol on a plugin's tile, for one that wears no mark (`service`).
     static func symbol(_ name: String) -> String {
         switch name {
-        case "slack_report", "send_to_slack": "paperplane.fill"
+        case "slack_report": "paperplane.fill"
         case "slack_read": "text.bubble.fill"
         case "slack_message": "arrowshape.turn.up.right.fill"
         case "check_email": "envelope.open.fill"
@@ -214,7 +224,7 @@ enum PluginsWording {
 
     static func tint(_ name: String) -> Color {
         switch name {
-        case "slack_report", "send_to_slack", "slack_read", "slack_message": IntegrationsWording.tint("slack")
+        case "slack_report", "slack_read", "slack_message": IntegrationsWording.tint("slack")
         case "check_email": .blue
         case "check_calendar", "add_calendar_event": .orange
         case "check_billing": .green

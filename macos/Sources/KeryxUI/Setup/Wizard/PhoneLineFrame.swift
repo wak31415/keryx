@@ -1,13 +1,13 @@
 import KeryxKit
 import SwiftUI
 
-/// Phone Line: four sub-steps down the frame, each enabled by the one before, each folding
-/// to a ticked line once done — the Twilio account (the account sheet, which checks the pair
-/// before saving), the number Lyra answers (`TWILIO_NUMBER`), the hostname Twilio reaches
-/// this Mac at (`PUBLIC_HOST`), and the number pointed here. Pointing it is the one write
-/// outside this Mac: its own button, through the Point Here question, never Continue's.
+/// Phone Line: the Twilio account (the account sheet, which checks the pair before saving),
+/// the number Lyra answers (`TWILIO_NUMBER`), and the address Twilio reaches this Mac at
+/// (ngrok, then `PUBLIC_HOST`) — each shown once the one before it is done, each folding to
+/// a ticked line. Continue saves them, then asks before pointing the number here
+/// (`PointHereSheet`), the one write outside this Mac.
 ///
-/// Continue needs the first three; Set Up Later goes to Checking and ends on Nearly Ready.
+/// Set Up Later goes to Checking and ends on Nearly Ready.
 package struct PhoneLineFrame: View {
     @Environment(AppModel.self) private var model
     @Environment(SetupWizard.self) private var wizard
@@ -20,19 +20,18 @@ package struct PhoneLineFrame: View {
     @State private var savingNumber = false
     @State private var savingHost = false
     @State private var failure: KeryxError?
-    /// The sub-steps the owner asked to change, though done.
-    @State private var changing: Set<Int> = []
+    /// Parts the owner asked to change, though done.
+    @State private var changingNumber = false
+    @State private var changingAddress = false
     @State private var leaving = false
+    /// Where the run was when Continue asked to point the number here.
+    @State private var from: [WizardFrame] = []
     @FocusState private var hostFocused: Bool
-    @State private var noDomainShown = false
-    /// Homebrew's `brew`, looked for once as the frame opens rather than on every redraw.
-    @State private var homebrew: String?
 
     package init(host: String = "") {
         _host = State(initialValue: host)
     }
 
-    static let console = URL(string: "https://console.twilio.com/")!
     static let signUp = URL(string: "https://www.twilio.com/try-twilio")!
     static let buyNumber = URL(string: "https://console.twilio.com/us1/develop/phone-numbers/manage/search")!
 
@@ -46,9 +45,8 @@ package struct PhoneLineFrame: View {
             ScrollView {
                 VStack(spacing: 6) {
                     account(steps)
-                    number(steps, assistant: who)
-                    reaching(steps, facts: facts)
-                    pointHere(steps)
+                    if steps.accountDone { number(steps) }
+                    if steps.accountDone, !steps.choices.isEmpty { address(steps) }
                     if let failure {
                         ErrorText(failure.said("That wasn't saved."))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,9 +57,6 @@ package struct PhoneLineFrame: View {
         } leading: {
             Button(WizardWording.setUpLater) { setUpLater(facts) }
                 .disabled(leaving)
-            if !steps.canContinue(pickedNumber: picked, typedHost: typedHost) {
-                WaitingCaption(text: "Finish steps 1 to 3 to continue")
-            }
         } trailing: {
             if leaving { ProgressView().controlSize(.small) }
             Button("Back") { wizard.back() }
@@ -75,12 +70,11 @@ package struct PhoneLineFrame: View {
         .sheet(isPresented: $editingAccount, onDismiss: { Task { await readPhone() } }) {
             TwilioAccountSheet(savedSID: facts.text("TWILIO_ACCOUNT_SID"))
         }
-        .sheet(isPresented: $pointing, onDismiss: { Task { await model.refresh(.phoneWebhooks, .setupPlan) } }) {
+        .sheet(isPresented: $pointing, onDismiss: { Task { await pointed() } }) {
             if let report = model.phoneWebhooks.value { PointHereSheet(report: report) }
         }
         .task {
             if host.isEmpty { host = facts.text("PUBLIC_HOST") ?? "" }
-            homebrew = model.homebrew
             await readPhone()
             // The hostname the tunnel already routes here, when the CLI knows it.
             if host.isEmpty, let known = model.phoneTunnel.value?.hostname { host = known }
@@ -89,67 +83,46 @@ package struct PhoneLineFrame: View {
 
     private var typedHost: String { host.trimmingCharacters(in: .whitespaces) }
 
-    // MARK: - 1 · Twilio account
+    // MARK: - The parts
 
     @ViewBuilder private func account(_ steps: PhoneSteps) -> some View {
-        if steps.accountDone, !changing.contains(1) {
-            FoldedSection(title: "1  Twilio Account", summary: steps.accountName ?? "Connected") { editingAccount = true }
+        if steps.accountDone {
+            FoldedSection(title: "Twilio Account", summary: steps.accountName ?? "") { editingAccount = true }
         } else {
-            WizardSection(title: "1  Twilio Account") {
-                VStack(alignment: .leading, spacing: 6) {
-                    if steps.sidSet, steps.tokenSet, !model.phoneNumbers.isLoading,
-                       let error = model.phoneNumbers.value?.error {
-                        // Refused: what to do is in the sentence; the change is beside it.
-                        HStack(alignment: .top) {
-                            ErrorText(StreamFailure(PhoneSteps.refused, detail: error))
-                            Spacer()
-                            Button("Change…") { editingAccount = true }
-                                .controlSize(.regular)
-                        }
-                    } else {
-                        if model.phoneNumbers.isLoading {
-                            StatusLine(tone: .working, text: "Checking with Twilio…")
-                        } else {
-                            Text(WizardWording.twilioIntro)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        HStack(spacing: 12) {
-                            Link("Open Twilio", destination: Self.console)
-                                .foregroundStyle(.tint)
-                            if !steps.sidSet {
-                                Link("Sign Up Free", destination: Self.signUp)
-                                    .foregroundStyle(.tint)
-                            }
-                            Spacer()
-                            Button(steps.sidSet ? "Change…" : "Connect…") { editingAccount = true }
-                                .controlSize(.regular)
-                        }
-                        .font(.callout)
+            WizardSection(title: "Twilio Account") {
+                let refused = steps.sidSet && steps.tokenSet && !model.phoneNumbers.isLoading
+                    ? model.phoneNumbers.value?.error : nil
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if model.phoneNumbers.isLoading {
+                        StatusLine(tone: .working, text: "Checking with Twilio…")
+                    } else if let refused {
+                        ErrorText(StreamFailure(PhoneSteps.refused, detail: refused))
+                    } else if !steps.sidSet {
+                        Link("Create a Free Account", destination: Self.signUp)
                     }
+                    Spacer(minLength: 8)
+                    Button(steps.sidSet ? "Change…" : "Connect…") { editingAccount = true }
+                        .controlSize(.regular)
                 }
             }
         }
     }
 
-    // MARK: - 2 · The number
-
-    @ViewBuilder private func number(_ steps: PhoneSteps, assistant: String) -> some View {
-        let title = "2  Phone Number"
-        if steps.numberDone, !changing.contains(2) {
-            FoldedSection(title: title, summary: steps.savedNumber.map(PhoneDisplay.format) ?? "") { changing.insert(2) }
+    @ViewBuilder private func number(_ steps: PhoneSteps) -> some View {
+        if steps.numberDone, !changingNumber {
+            FoldedSection(title: "Phone Number", summary: steps.savedNumber.map(PhoneDisplay.format) ?? "") {
+                changingNumber = true
+            }
         } else {
-            WizardSection(title: title) {
-                if !steps.accountDone {
-                    StatusLine(tone: .none, text: "Connect your Twilio account first.")
-                } else if steps.choices.isEmpty {
-                    HStack {
+            WizardSection(title: "Phone Number") {
+                if steps.choices.isEmpty {
+                    HStack(spacing: 8) {
                         StatusLine(tone: .warning, text: "This account has no number yet.")
-                        Spacer()
-                        Button("Buy One at Twilio…") { openURL(Self.buyNumber) }
-                            .controlSize(.regular)
+                        Spacer(minLength: 8)
+                        Button("Buy a Number…") { openURL(Self.buyNumber) }
+                        Button("Check Again") { Task { await readPhone() } }
                     }
+                    .controlSize(.regular)
                 } else {
                     HStack(spacing: 8) {
                         Picker("Number", selection: numberSelection(steps)) {
@@ -158,7 +131,6 @@ package struct PhoneLineFrame: View {
                         .labelsHidden()
                         .fixedSize()
                         if savingNumber { ProgressView().controlSize(.small) }
-                        Spacer()
                     }
                 }
             }
@@ -175,26 +147,14 @@ package struct PhoneLineFrame: View {
         }
     }
 
-    // MARK: - 3 · Reaching this Mac
-
-    @ViewBuilder private func reaching(_ steps: PhoneSteps, facts: WizardFacts) -> some View {
-        if steps.reachDone, !changing.contains(3) {
-            FoldedSection(title: "3  Reaching This Mac",
-                          summary: [steps.tunnelKind.map(PhoneSteps.tunnelName), steps.savedHost]
-                              .compactMap { $0 }.joined(separator: ", ")) {
-                changing.insert(3)
-            }
+    @ViewBuilder private func address(_ steps: PhoneSteps) -> some View {
+        if steps.reachDone, !changingAddress {
+            FoldedSection(title: "Public Address", summary: steps.savedHost ?? "") { changingAddress = true }
         } else {
-            WizardSection(title: "3  Reaching This Mac") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(WizardWording.reachIntro)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    tunnelRow()
+            WizardSection(title: "Public Address") {
+                if steps.tunnelReady {
                     HStack(spacing: 8) {
-                        Text(WizardWording.addressLabel)
-                        TextField(WizardWording.addressLabel, text: $host, prompt: Text("lyra.yourdomain.com"))
+                        TextField("Public Address", text: $host, prompt: Text(PhoneWording.addressPrompt))
                             .textFieldStyle(.roundedBorder)
                             .labelsHidden()
                             .focused($hostFocused)
@@ -203,140 +163,17 @@ package struct PhoneLineFrame: View {
                             // otherwise be dropped by the guard in `saveHost`.
                             .disabled(savingHost)
                         if savingHost { ProgressView().controlSize(.small) }
+                        Link("Find Your Address", destination: TunnelSetup.address)
                     }
                     .onChange(of: hostFocused) { _, focused in if !focused { saveHost() } }
                     // Back (Esc), closing the window or a Fix… elsewhere tears the frame down
                     // without ending editing first: what was typed is saved all the same.
                     .onDisappear { saveHost(gone: true) }
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(WizardWording.addressCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("No Domain?") { noDomainShown = true }
-                            .buttonStyle(.link)
-                            .font(.caption)
-                            .foregroundStyle(.tint)
-                            .popover(isPresented: $noDomainShown, arrowEdge: .bottom) {
-                                Text(WizardWording.noDomain)
-                                    .font(.callout)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(width: 280)
-                                    .padding(14)
-                            }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Whether Cloudflare Tunnel is here; if not, the way to get it — installed by the app
-    /// with Homebrew, after a click, or its download page.
-    @ViewBuilder private func tunnelRow() -> some View {
-        let install = model.tunnelInstall
-        if let tunnel = model.phoneTunnel.value {
-            switch install.phase {
-            case let .running(line)?:
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        StatusLine(tone: .working, text: "Installing Cloudflare Tunnel…")
-                        Text(WizardWording.tunnelInstalling)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Cancel") { install.cancel() }
-                        .controlSize(.regular)
-                }
-                if let line { DetailsDisclosure(line) }
-            case .cancelling?:
-                StatusLine(tone: .working, text: "Stopping…")
-            case let .failed(failure)?:
-                HStack(alignment: .top) {
-                    ErrorText(failure)
-                    Spacer()
-                    Button("Try Again") { install.dismiss(); model.installTunnel() }
-                        .controlSize(.regular)
-                }
-            case .finished?, nil:
-                HStack(spacing: 8) {
-                    if let kind = tunnel.kind {
-                        StatusLine(tone: .ok, text: "\(PhoneSteps.tunnelName(kind)) is installed")
-                    } else if model.tunnelOutsideKeryxPath {
-                        StatusLine(tone: .warning, text: WizardWording.tunnelOutsidePath)
-                    } else {
-                        StatusLine(tone: .warning, text: WizardWording.tunnelMissing)
-                    }
-                    Spacer()
-                    if tunnel.kind == nil, !model.tunnelOutsideKeryxPath {
-                        if homebrew != nil {
-                            Button("Install Cloudflare Tunnel…") { model.installTunnel() }
-                                .controlSize(.regular)
-                        } else if let page = FixAction.tunnelPage(tunnel.installUrl) {
-                            Button("Get Cloudflare Tunnel…") { openURL(page) }
-                                .controlSize(.regular)
-                        }
-                        Button("Check Again") { Task { await model.refresh(.phoneTunnel) } }
-                            .controlSize(.regular)
-                    }
-                }
-            }
-        } else {
-            StatusLine(tone: .working, text: "Looking for a tunnel…")
-        }
-    }
-
-    // MARK: - 4 · Point the number here
-
-    @ViewBuilder private func pointHere(_ steps: PhoneSteps) -> some View {
-        if steps.pointedHere {
-            FoldedSection(title: "4  Point the Number Here", summary: "Points to this Mac")
-        } else {
-            WizardSection(title: "4  Point the Number Here") {
-                if !(steps.numberDone && steps.reachDone) {
-                    StatusLine(tone: .none, text: "Choose the number and the address for calls first.")
-                } else if let report = model.phoneWebhooks.value {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 4) {
-                            GridRow {
-                                Text("").gridColumnAlignment(.leading)
-                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                Text("Will become").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            }
-                            ForEach(PhoneWording.hooks(report)) { hook in
-                                GridRow {
-                                    Text(hook.title).font(.callout)
-                                    url(hook.now)
-                                    url(hook.expected)
-                                }
-                            }
-                        }
-                        HStack(alignment: .top) {
-                            Text(WizardWording.pointHereCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            Button("Point It Here…") { pointing = true }
-                                .controlSize(.regular)
-                                .disabled(!PhoneWording.canApply(report))
-                        }
-                    }
                 } else {
-                    StatusLine(tone: .working, text: "Asking Twilio where calls go…")
+                    TunnelSetup()
                 }
             }
         }
-    }
-
-    /// An address as compared: no scheme, the host whole, wrapping rather than cut.
-    private func url(_ text: String?) -> some View {
-        Text(text.map(PhoneSteps.shortURL) ?? "Not set")
-            .font(.caption.monospaced())
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 190, alignment: .leading)
-            .help(text ?? "")
     }
 
     // MARK: - Writing
@@ -379,19 +216,31 @@ package struct PhoneLineFrame: View {
         }
     }
 
-    /// Saves what is picked or typed and not yet saved, then moves on.
+    /// Saves what is picked or typed and not yet saved, then moves on — after asking to point
+    /// the number here, when it does not yet and Twilio says where it does.
     private func proceed(_ steps: PhoneSteps) {
         leaving = true
         failure = nil
-        let from = wizard.path
+        from = wizard.path
         Task {
             defer { leaving = false }
             if let error = await WizardWrite.apply(steps.writes(pickedNumber: picked, typedHost: typedHost), with: model) {
                 failure = error
                 return
             }
-            await wizard.moveOn(model, from: from)
+            await model.refresh(.phoneWebhooks)
+            if let report = model.phoneWebhooks.value, PhoneWording.canApply(report) {
+                pointing = true
+            } else {
+                await wizard.moveOn(model, from: from)
+            }
         }
+    }
+
+    /// The question is answered: on only when the number points here now.
+    private func pointed() async {
+        await model.refresh(.phoneWebhooks, .setupPlan)
+        if model.phoneWebhooks.value?.matches == true { await wizard.moveOn(model, from: from) }
     }
 
     /// Leaves the phone for later: recorded as such (`setup mark phone`), so the plan says it
@@ -411,7 +260,7 @@ package struct PhoneLineFrame: View {
     }
 }
 
-/// Where the phone's four sub-steps stand, from the settings and Twilio's answers.
+/// Where the parts of Phone Line stand, from the settings and Twilio's answers.
 package struct PhoneSteps {
     let facts: WizardFacts
     let numbers: PhoneNumbers?
@@ -426,18 +275,7 @@ package struct PhoneSteps {
     }
 
     /// What a refused account says; Twilio's own words (and its status code) are details.
-    static let refused = "Twilio refused the Account SID and Auth Token. Check them on the Twilio Console and try again."
-
-    /// The tunnel program by the name a person knows it by.
-    static func tunnelName(_ kind: String) -> String {
-        kind == "cloudflared" ? "Cloudflare Tunnel" : kind
-    }
-
-    /// "demo.twilio.com/welcome/voice/": an address without its scheme.
-    static func shortURL(_ url: String) -> String {
-        for scheme in ["https://", "http://"] where url.hasPrefix(scheme) { return String(url.dropFirst(scheme.count)) }
-        return url
-    }
+    static let refused = "Twilio didn't accept the account SID and auth token."
 
     var sidSet: Bool { facts.text("TWILIO_ACCOUNT_SID") != nil }
     var tokenSet: Bool { facts.row("TWILIO_AUTH_TOKEN")?.set == true }
@@ -455,10 +293,11 @@ package struct PhoneSteps {
         return numbers?.numbers.contains { $0.number == saved } ?? false
     }
 
-    var tunnelKind: String? { tunnel?.kind }
     var savedHost: String? { facts.text("PUBLIC_HOST") }
-    /// A tunnel program is installed and a hostname is saved.
-    package var reachDone: Bool { tunnelKind != nil && savedHost != nil }
+    /// ngrok is installed, and signed in (`nil` for a tunnel program with no sign-in to read).
+    var tunnelReady: Bool { tunnel?.kind != nil && tunnel?.signedIn != false }
+    /// Calls can reach this Mac, at an address that is saved.
+    package var reachDone: Bool { tunnelReady && savedHost != nil }
 
     /// Twilio sends the number's calls here.
     package var pointedHere: Bool { webhooks?.matches == true && webhooks?.error == nil }
@@ -481,10 +320,10 @@ package struct PhoneSteps {
         [.mark("phone")]
     }
 
-    /// The first three are done, or will be once what is picked and typed is saved.
+    /// All three are done, or will be once what is picked and typed is saved.
     package func canContinue(pickedNumber: String?, typedHost: String) -> Bool {
         let number = numberDone || (accountDone && (pickedNumber != nil || !choices.isEmpty))
         let host = savedHost != nil || !typedHost.isEmpty
-        return accountDone && number && tunnelKind != nil && host
+        return accountDone && number && tunnelReady && host
     }
 }

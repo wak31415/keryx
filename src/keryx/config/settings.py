@@ -839,7 +839,7 @@ class Settings(BaseSettings):
         None,
         "The public hostname Twilio reaches this machine on, e.g. `keryx.example.com`: "
         "the name routed to your tunnel.",
-        title="Public hostname",
+        title="Public address",
         group="phone", advanced=False,
     )
     cloudflare_tunnel: str = setting(
@@ -896,7 +896,7 @@ class Settings(BaseSettings):
         "Google sign-in connected. `keryx auth login google` turns it on; set it to false "
         "to keep the sign-in for the answers on a call only (the email, calendar and "
         "document plugins).",
-        title="Google for agents",
+        title="Let agents use Google",
         group="google", advanced=False,
     )
 
@@ -993,13 +993,13 @@ class Settings(BaseSettings):
         False,
         "Whether a bug or a feature request for Keryx, said on a call, may be filed as a "
         "GitHub issue by a subagent, with `gh`. `keryx setup` asks; only you can turn it on.",
-        title="GitHub issue reports",
+        title="Bug reports",
         group="issues", advanced=False,
     )
     issue_repo: str = setting(
         UPSTREAM_REPO,
         "The GitHub repository (`owner/name`) those issues are filed on.",
-        title="Issue repository",
+        title="Bug report repository",
         group="issues", advanced=True,
     )
 

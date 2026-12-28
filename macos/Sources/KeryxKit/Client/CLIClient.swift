@@ -291,6 +291,11 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
         try await decode(["phone", "tunnel", "--json"])
     }
 
+    public func saveTunnelToken(_ token: String) async throws -> TunnelSignIn {
+        try await decode(["phone", "tunnel", "--authtoken-stdin", "--json"],
+                         stdin: Data((try Self.oneLine(token, "ngrok token") + "\n").utf8))
+    }
+
     /// Homebrew's own folders, after the PATH Keryx runs with.
     static let homebrewFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
 
@@ -311,12 +316,12 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
 
     public func homebrew() -> String? { homebrewProgram("brew") }
 
-    public func cloudflaredInstalled() -> Bool { homebrewProgram("cloudflared") != nil }
+    public func ngrokInstalled() -> Bool { homebrewProgram("ngrok") != nil }
 
     /// Run as the owner's Homebrew, in `/`, with Keryx's own environment (no actor
     /// variables); never a shell. No timeout: a first install fetches its bottles.
-    public func installCloudflared(brew: String) -> StoppableStream<String> {
-        let request = CommandRequest(executable: brew, arguments: ["install", "cloudflared"],
+    public func installNgrok(brew: String) -> StoppableStream<String> {
+        let request = CommandRequest(executable: brew, arguments: ["install", "ngrok"],
                                      environment: Sanitise.environment(location.environment)
                                          .merging(["HOMEBREW_NO_ENV_HINTS": "1"]) { $1 },
                                      workingDirectory: "/", stdin: nil, timeout: nil, mergesStderr: true)
@@ -401,13 +406,31 @@ public struct CLIClient: KeryxClient, AgentSmokeTesting {
 
     // MARK: - Accounts
 
-    /// The child's stdin stays open for the line a sign-in asks for (`send`); the client
-    /// file is named with `=`, so a path that starts with "-" is still its value.
-    public func signIn(_ provider: SignInProvider, clientFile: String?) -> SignInStream {
+    /// Claude's stdin stays open for the code it asks for (`send`); every other sign-in is
+    /// handed what it reads at once. Each value is joined with `=`, so one that starts with
+    /// "-" is still a value.
+    public func signIn(_ provider: SignInProvider, options: SignInOptions) -> SignInStream {
         var arguments = ["auth", "login", provider.rawValue]
-        if let clientFile { arguments.append("--client-file=" + clientFile) }
+        if let file = options.clientFile { arguments.append("--client-file=" + file) }
+        if let id = options.clientID { arguments.append("--client-id=" + id) }
+        if let account = options.account { arguments.append("--account=" + account) }
+        if let allow = options.allow { arguments += ["--stdin"] + Self.allowing(allow) }
         arguments.append("--json")
-        return events(arguments, interactive: true)
+        if provider.asksForCode { return events(arguments, interactive: true) }
+        return events(arguments, stdin: Data(options.secrets.map { $0 + "\n" }.joined().utf8))
+    }
+
+    /// Slack's `--allow`, once for each thing allowed, or `none`.
+    private static func allowing(_ allow: [String]) -> [String] {
+        (allow.isEmpty ? ["none"] : allow).map { "--allow=" + $0 }
+    }
+
+    public func googleSetup() async throws -> GoogleSetup {
+        try await decode(["auth", "login", "google", "--describe", "--json"])
+    }
+
+    public func slackSetup(allow: [String]?) async throws -> SlackSetup {
+        try await decode(["auth", "login", "slack", "--describe", "--json"] + (allow.map(Self.allowing) ?? []))
     }
 
     public func signOut(_ provider: SignInProvider) async throws -> SignOutResult {

@@ -14,8 +14,7 @@ import Observation
 ///
 /// A sign-in waits on the owner part way: `Activity.link` is the page to open (with Codex's
 /// code to type there), `Activity.wantsCode` that Claude's CLI waits for the code the
-/// owner was shown, and `send(_:)` hands a line to the CLI's stdin — the code, or Google's
-/// landing address. A line sent is never kept here.
+/// owner was shown, and `send(_:)` hands it to the CLI's stdin. A line sent is never kept here.
 @Observable @MainActor
 public final class StreamRun<Done: StreamDone> {
     public enum Phase: Equatable, Sendable {
@@ -88,7 +87,7 @@ public final class StreamRun<Done: StreamDone> {
     public enum Input: Sendable {
         /// None: closed as the run starts (`models start`, Codex's sign-in).
         case none
-        /// One line, then it is closed (Claude's code, Google's landing address), so a
+        /// One line, then it is closed (Claude's code), so a
         /// second `send` is refused rather than left waiting in a pipe nobody reads.
         case oneLine
     }
@@ -186,8 +185,7 @@ public final class StreamRun<Done: StreamDone> {
         return true
     }
 
-    /// Hands one line to the CLI's stdin — a sign-in's code, or the address the browser
-    /// landed on — and, for a run that takes one line, closes it after. False when nothing
+    /// Hands one line to the CLI's stdin — a sign-in's code — and, for a run that takes one line, closes it after. False when nothing
     /// is running, the stream takes no input (or no more), or `line` holds a line break.
     /// The line is not kept.
     @discardableResult

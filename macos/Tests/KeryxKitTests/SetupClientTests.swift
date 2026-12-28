@@ -262,7 +262,7 @@ import KeryxPreview
             session.finish()
         }
         fake.sessionResponder = { _ in session }
-        let stream = CLIClient(location: .fixture, runner: fake).signIn(.claude, clientFile: nil)
+        let stream = CLIClient(location: .fixture, runner: fake).signIn(.claude, options: SignInOptions())
         #expect(stream.acceptsInput)
         var events: [SignInEvent] = []
         for try await event in stream {
@@ -278,22 +278,52 @@ import KeryxPreview
                                               stored: "CLAUDE_CODE_OAUTH_TOKEN")))
     }
 
-    @Test func googlesClientFileIsOneWordSoAPathLikeAnOptionIsStillAPath() async throws {
+    @Test func googlesClientIsAFileOrAnIDAndItsSecretGoesOnStdin() async throws {
         let fake = FakeRunner()
         fake.lineResponder = { _ in PreviewData.signInLines(.google) }
         let client = CLIClient(location: .fixture, runner: fake)
-        for try await _ in client.signIn(.google, clientFile: "-/Downloads/client.json") {}
+        // Joined with "=", so a path that starts like an option is still a path.
+        for try await _ in client.signIn(.google, options: SignInOptions(clientFile: "-/Downloads/client.json")) {}
         #expect(Self.words(fake.requests.last) == ["auth", "login", "google",
                                                    "--client-file=-/Downloads/client.json", "--json"])
-        for try await _ in client.signIn(.google, clientFile: nil) {}
+        for try await _ in client.signIn(.google, options: SignInOptions(clientID: "123.example", secrets: ["s3cret"])) {}
+        let typed = try #require(fake.requests.last)
+        #expect(Self.words(typed) == ["auth", "login", "google", "--client-id=123.example", "--json"])
+        #expect(typed.stdin == Data("s3cret\n".utf8) && Self.secretFree(typed, "s3cret"))
+        for try await _ in client.signIn(.google, options: SignInOptions()) {}
         #expect(Self.words(fake.requests.last) == ["auth", "login", "google", "--json"])
+    }
+
+    @Test func slacksTokensGoOnStdinAndWhatIsAllowedOnTheCommandLine() async throws {
+        let fake = FakeRunner()
+        fake.lineResponder = { _ in PreviewData.signInLines(.slack) }
+        let client = CLIClient(location: .fixture, runner: fake)
+        for try await _ in client.signIn(.slack, options: SignInOptions(allow: ["requests", "read"],
+                                                                       secrets: ["xapp-1", "xoxb-1"])) {}
+        let request = try #require(fake.requests.last)
+        #expect(Self.words(request) == ["auth", "login", "slack", "--stdin", "--allow=requests", "--allow=read", "--json"])
+        #expect(request.stdin == Data("xapp-1\nxoxb-1\n".utf8))
+        #expect(Self.secretFree(request, "xapp-1") && Self.secretFree(request, "xoxb-1"))
+        // Nothing allowed is said, never left out: the CLI guesses none.
+        for try await _ in client.signIn(.slack, options: SignInOptions(allow: [])) {}
+        #expect(Self.words(fake.requests.last) == ["auth", "login", "slack", "--stdin", "--allow=none", "--json"])
+    }
+
+    @Test func ngroksTokenGoesOnStdin() async throws {
+        let fake = FakeRunner()
+        fake.responder = { _ in CommandResult(exitCode: 0, stdout: Data(#"{"signed_in": true}"#.utf8), stderr: Data()) }
+        let client = CLIClient(location: .fixture, runner: fake)
+        #expect(try await client.saveTunnelToken(" tok-very-secret\n") == TunnelSignIn(signedIn: true))
+        let request = try #require(fake.requests.last)
+        #expect(Self.words(request) == ["phone", "tunnel", "--authtoken-stdin", "--json"])
+        #expect(request.stdin == Data("tok-very-secret\n".utf8) && Self.secretFree(request, "tok-very-secret"))
     }
 
     @Test func stoppingASignInStopsItsChild() async throws {
         let fake = FakeRunner()
-        let session = FakeSession(lines: [PreviewData.signInLines(.codex)[0]])
+        let session = FakeSession(lines: [PreviewData.signInLines(.claude)[0]])
         fake.sessionResponder = { _ in session }
-        let stream = CLIClient(location: .fixture, runner: fake).signIn(.codex, clientFile: nil)
+        let stream = CLIClient(location: .fixture, runner: fake).signIn(.claude, options: SignInOptions())
         stream.stop()
         #expect(session.stopRequests == 1)
         #expect(!stream.send("x"), "stopped, it takes nothing")

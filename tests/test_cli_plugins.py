@@ -17,7 +17,7 @@ from keryx.cli import app
 from keryx.config import Settings
 
 runner = CliRunner()
-ADDED = {"title", "description", "fields", "needs", "ready", "why"}
+ADDED = {"follows", "title", "description", "fields", "needs", "ready", "why"}
 KEPT = {"name", "on", "installed", "tool_file", "config_file", "refused", "settings"}
 
 

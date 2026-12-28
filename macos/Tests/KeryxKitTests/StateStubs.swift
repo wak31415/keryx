@@ -82,7 +82,7 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         var voiceDownload: @Sendable () -> VoiceDownloadStream = {
             VoiceDownloadStream(AsyncThrowingStream { $0.finish() })
         }
-        var signIn: @Sendable (SignInProvider, String?) -> SignInStream = { _, _ in
+        var signIn: @Sendable (SignInProvider, SignInOptions) -> SignInStream = { _, _ in
             SignInStream(AsyncThrowingStream { $0.finish() })
         }
         var profile: Result<ProfileQuestions, KeryxError> = .success(PreviewData.profileQuestions)
@@ -93,7 +93,10 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         }
         var projectResult: Result<ProjectContextResult, KeryxError> = .success(PreviewClient.projectsKept)
         var homebrew: String?
-        var cloudflaredInstalled = false
+        var ngrokInstalled = false
+        var googleSetup: Result<GoogleSetup, KeryxError> = .success(PreviewData.googleSetup)
+        var slackSetup: Result<SlackSetup, KeryxError> = .success(PreviewData.slackSetup)
+        var tunnelToken: Result<TunnelSignIn, KeryxError> = .success(TunnelSignIn(signedIn: true))
         var brewInstall: @Sendable () -> StoppableStream<String> = {
             StoppableStream(AsyncThrowingStream { $0.finish() })
         }
@@ -284,12 +287,19 @@ final class StubClient: KeryxClient, @unchecked Sendable {
         }
         return make()
     }
-    func signIn(_ provider: SignInProvider, clientFile: String?) -> SignInStream {
+    func signIn(_ provider: SignInProvider, options: SignInOptions) -> SignInStream {
         let make = lock.withLock {
-            recorded.append("auth login \(provider.rawValue)" + (clientFile == nil ? "" : " --client-file"))
+            recorded.append("auth login \(provider.rawValue)" + (options.clientFile == nil ? "" : " --client-file"))
             return replies.signIn
         }
-        return make(provider, clientFile)
+        return make(provider, options)
+    }
+    func googleSetup() async throws -> GoogleSetup { try answer("auth login google --describe") { $0.googleSetup } }
+    func slackSetup(allow: [String]?) async throws -> SlackSetup {
+        try answer("auth login slack --describe") { $0.slackSetup }
+    }
+    func saveTunnelToken(_ token: String) async throws -> TunnelSignIn {
+        try answer("phone tunnel --authtoken-stdin") { $0.tunnelToken }
     }
     func signOut(_ provider: SignInProvider) async throws -> SignOutResult {
         try answer("auth logout \(provider.rawValue)") { $0.signOut }
@@ -305,10 +315,10 @@ final class StubClient: KeryxClient, @unchecked Sendable {
     }
     func tools() async throws -> ToolsReport { try answer("tools") { $0.tools } }
     func homebrew() -> String? { lock.withLock { replies.homebrew } }
-    func cloudflaredInstalled() -> Bool { lock.withLock { replies.cloudflaredInstalled } }
-    func installCloudflared(brew: String) -> StoppableStream<String> {
+    func ngrokInstalled() -> Bool { lock.withLock { replies.ngrokInstalled } }
+    func installNgrok(brew: String) -> StoppableStream<String> {
         let make = lock.withLock {
-            recorded.append("brew install cloudflared")
+            recorded.append("brew install ngrok")
             return replies.brewInstall
         }
         return make()

@@ -121,7 +121,7 @@
           "fix": null
         },
         {
-          "title": "Public hostname",
+          "title": "Public address",
           "state": "missing",
           "detail": "not set \u2014 Twilio cannot reach this machine",
           "fix": "phone:tunnel"
@@ -129,7 +129,7 @@
         {
           "title": "Tunnel",
           "state": "missing",
-          "detail": "the tunnel program, cloudflared, is not installed \u2014 Twilio cannot reach this machine without one",
+          "detail": "the tunnel program, ngrok, is not installed \u2014 Twilio cannot reach this machine without one",
           "fix": "phone:tunnel"
         }
       ]
@@ -197,7 +197,7 @@
       "fix": null,
       "checks": [
         {
-          "title": "Google for agents",
+          "title": "Let agents use Google",
           "state": "ok",
           "detail": "Claude's own connectors carry Gmail and Calendar",
           "fix": null
@@ -209,18 +209,18 @@
       "title": "Plugins",
       "required": false,
       "state": "optional",
-      "why": "Slack: off.",
+      "why": "Slack reports: off.",
       "blocked_by": [],
       "walked": false,
       "deferrable": false,
       "deferred": false,
-      "fix": "plugin:send_to_slack",
+      "fix": "plugin:slack_report",
       "checks": [
         {
-          "title": "Slack",
+          "title": "Slack reports",
           "state": "missing",
           "detail": "off (optional)",
-          "fix": "plugin:send_to_slack"
+          "fix": "plugin:slack_report"
         },
         {
           "title": "Email answers",

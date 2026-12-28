@@ -50,7 +50,7 @@ import KeryxPreview
                   unknown: PluginsWording.symbol(""))
         }
         for provider in SignInProvider.allCases {
-            drawn(provider.rawValue, mark: provider.rawValue, symbol: SignInSheet.agentSymbol, unknown: nil)
+            drawn(provider.rawValue, mark: provider.rawValue, symbol: SignInSheet.symbol(provider), unknown: nil)
         }
         for id in ["github", "google", "google-drive"] { #expect(Logo.image(id) != nil, "\(id) decodes") }
     }
@@ -58,13 +58,12 @@ import KeryxPreview
     @Test func catalogHasEveryState() {
         let ids = Set(ScreenCatalog.entries().map(\.id))
         for id in ["integrations-populated", "integrations-connected", "integrations-partial", "integrations-failure",
-                   "integrations-error", "window-integrations", "signin-claude-ready", "signin-claude-browser",
-                   "signin-claude-code", "signin-claude-checking", "signin-claude-done", "signin-codex-code",
-                   "signin-google-needs-client", "signin-google-client-chosen", "signin-google-address",
-                   "signin-google-address-wrong", "signin-google-address-ready", "signin-google-not-sent",
-                   "signin-google-client-saved", "signin-refused-link", "signin-google-checking",
-                   "signin-google-done", "signin-google-no-client", "signin-failed", "signin-cancelling",
-                   "signin-busy"] {
+                   "integrations-error", "window-integrations", "signin-claude-browser", "signin-claude-code",
+                   "signin-claude-checking", "signin-codex-code", "signin-github-code", "signin-github-not-installed",
+                   "signin-google-question", "signin-google-steps", "signin-google-steps-work",
+                   "signin-google-file-chosen", "signin-google-browser", "signin-google-wrong-account",
+                   "signin-google-missing", "signin-slack-question", "signin-slack-tokens", "signin-slack-bad-token",
+                   "signin-slack-manifest", "signin-refused-link", "signin-failed", "signin-cancelling", "signin-busy"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -72,152 +71,149 @@ import KeryxPreview
     // MARK: - Connecting and disconnecting
 
     @Test func eachCardConnectsItsOwnWay() {
-        #expect(IntegrationsWording.connect(card("google")) == .signIn(.google))
-        #expect(IntegrationsWording.connect(card("github")) == .issueReports)
-        #expect(IntegrationsWording.connect(card("slack")) == .secret(card("slack").secrets[0]))
-        #expect(IntegrationsWording.connect(card("openai-admin")) == .secret(card("openai-admin").secrets[0]))
+        func connect(_ id: String, _ rows: [ConfigRow]? = PreviewData.config) -> IntegrationConnect? {
+            IntegrationsWording.connect(card(id), config: rows)
+        }
+        #expect(connect("google") == .signIn(.google))
+        #expect(connect("slack") == .signIn(.slack))
+        #expect(connect("openai-admin") == .secret(card("openai-admin").secrets[0]))
+        // Bug reports are published, so they are asked about first; GitHub's sign-in is what is left.
+        #expect(connect("github") == .issueReports)
+        #expect(connect("github", nil) == .issueReports, "asked until the settings say it was answered")
+        #expect(connect("github", config(["ISSUE_REPORTING": .bool(true)])) == .signIn(.github))
+        // Nowhere to file from: nothing the app can do.
+        var none = card("github")
+        none.signin = nil
+        #expect(IntegrationsWording.connect(none, config: PreviewData.config) == nil)
     }
 
-    @Test func disconnectUnsetsTheCardsSettingsAndSignsOutOfGoogle() {
+    @Test func disconnectUnsetsTheCardsSettingsAndSignsOut() {
         #expect(IntegrationsWording.disconnect(card("google"))
             == IntegrationDisconnect(unset: ["GOOGLE_WORKSPACE_MCP", "USER_GOOGLE_EMAIL"], signOut: .google))
-        #expect(IntegrationsWording.disconnect(card("slack"))
-            == IntegrationDisconnect(unset: ["SLACK_BOT_TOKEN"], signOut: nil))
+        #expect(IntegrationsWording.disconnect(card("slack")) == IntegrationDisconnect(unset: [], signOut: .slack))
+        #expect(IntegrationsWording.disconnect(card("openai-admin"))
+            == IntegrationDisconnect(unset: ["OPENAI_ADMIN_KEY"], signOut: nil))
         // Turning reports off keeps a repository of the owner's choosing.
         #expect(IntegrationsWording.disconnect(card("github"))
             == IntegrationDisconnect(unset: ["ISSUE_REPORTING"], signOut: nil))
     }
 
     @Test func disconnectIsOfferedWhenSomethingIsStored() {
-        #expect(IntegrationsWording.canDisconnect(card("slack"), config: nil), "its token is set")
+        #expect(IntegrationsWording.canDisconnect(card("slack"), config: nil), "it is connected")
         #expect(!IntegrationsWording.canDisconnect(card("openai-admin"), config: PreviewData.config))
         #expect(!IntegrationsWording.canDisconnect(card("google"), config: PreviewData.config))
         #expect(!IntegrationsWording.canDisconnect(card("google"), config: nil), "unknown until the settings are read")
         // Turned on, and not signed in: half there, so it can be undone.
-        let on = config(["GOOGLE_WORKSPACE_MCP": .bool(true)])
-        #expect(IntegrationsWording.canDisconnect(card("google"), config: on))
-        #expect(IntegrationsWording.tone(card("google"), config: on) == .warning)
-        #expect(IntegrationsWording.tone(card("google"), config: PreviewData.config) == .inactive)
-        #expect(IntegrationsWording.tone(card("slack"), config: nil) == .ok)
+        #expect(IntegrationsWording.canDisconnect(card("google"), config: config(["GOOGLE_WORKSPACE_MCP": .bool(true)])))
+        // A stored false is off, however set the row is.
+        let off = config(["ISSUE_REPORTING": .bool(false), "ISSUE_REPO": .string("ada/keryx")])
+        #expect(!IntegrationsWording.canDisconnect(card("github"), config: off))
+        #expect(IntegrationsWording.canDisconnect(card("github"), config: config(["ISSUE_REPORTING": .bool(true)])))
     }
 
-    @Test func issueReportsAreReadFromTheSettings() {
+    @Test func bugReportsAreReadFromTheSettings() {
         #expect(IntegrationsWording.issueReportsOn(nil) == nil)
         #expect(IntegrationsWording.issueReportsOn(PreviewData.config) == false)
         #expect(IntegrationsWording.issueReportsOn(config(["ISSUE_REPORTING": .bool(true)])) == true)
-        #expect(IntegrationsWording.issueRepo(config(["ISSUE_REPO": .string("ada/keryx")])) == "ada/keryx")
-        #expect(IntegrationsWording.issueRepo(config(["ISSUE_REPO": .string("")])) == nil)
     }
 
     // MARK: - Words
 
-    /// Every setting Integrations owns is edited on one of its cards: a card's secret or
-    /// switch, or its Advanced rows.
+    /// Every setting Integrations owns is edited there: a key, a row under its account, or
+    /// what a sign-in fills in.
     @Test func integrationsShowsEverySettingOfItsOwn() {
         let owned = PreviewData.config.filter { $0.screen == SidebarItem.integrations.rawValue }.map(\.key)
         #expect(!owned.isEmpty)
         #expect(Set(owned).subtracting(IntegrationsView.keys).sorted() == [])
         let secrets = PreviewData.integrations.integrations.flatMap(\.secrets).map(\.key)
         #expect(Set(secrets).isSubset(of: IntegrationsView.keys))
-        #expect(IntegrationsWording.advancedKeys("google").contains("GOOGLE_OAUTH_CLIENT_SECRET"))
-        #expect(IntegrationsWording.advancedKeys("github") == ["ISSUE_REPO"])
-        #expect(IntegrationsWording.advancedKeys("slack").isEmpty)
-        // Signing in does not give agents the server: its switch is a row of its own.
-        #expect(IntegrationsWording.settingKeys("google") == ["GOOGLE_WORKSPACE_MCP"])
-        #expect(!IntegrationsWording.advancedKeys("google").contains("GOOGLE_WORKSPACE_MCP"))
-        #expect(IntegrationsWording.settingKeys("slack").isEmpty)
     }
 
-    /// "Used by" is on every card a tool reads, one link per tool.
-    @Test func usedByIsEachToolThatReadsTheCard() {
-        let google = IntegrationsWording.tools(card("google"), plugins: PreviewData.plugins)
-        #expect(google.map(\.name) == ["check_email"] && google.map(\.title) == ["Email answers"])
-        #expect(IntegrationsWording.tools(card("github"), plugins: PreviewData.plugins).isEmpty)
+    @Test func anAccountShowsItsSettingOnceConnected() {
+        for (id, key) in [("google", "GOOGLE_WORKSPACE_MCP"), ("github", "ISSUE_REPO")] {
+            var integration = card(id)
+            #expect(IntegrationsWording.settingKeys(integration).isEmpty, "\(id)")
+            integration.connected = true
+            #expect(IntegrationsWording.settingKeys(integration) == [key])
+        }
+        #expect(IntegrationsWording.settingKeys(card("slack")).isEmpty)
     }
 
-    @Test func disconnectSaysWhatGoesAndWhatStops() {
-        var connected = card("google")
-        connected.connected = true
-        let google = IntegrationsWording.disconnectQuestion(connected, plugins: PreviewData.plugins)
-        #expect(google.title == "Disconnect Google?")
-        #expect(google.message.contains("stored sign-in is removed"))
-        #expect(google.message.contains("client file stays"))
-        #expect(google.message.hasSuffix("The Email answers tool stops working until you connect it again."))
-        let slack = IntegrationsWording.disconnectQuestion(card("slack"), plugins: PreviewData.plugins)
-        #expect(slack.message == "The Slack bot token is removed from this Mac. "
-            + "The Slack tool stops working until you connect it again.")
-        #expect(slack.button == "Disconnect")
-        let github = IntegrationsWording.disconnectQuestion(card("github"), plugins: PreviewData.plugins)
-        #expect(github.title == "Turn Off Issue Reports?")
-        #expect(github.button == "Turn Off")
-        // Only turned on, never connected: turned off, and asked so.
-        let half = IntegrationsWording.disconnectQuestion(card("google"), plugins: PreviewData.plugins)
-        #expect(half.title == "Turn Off Google?" && half.button == "Turn Off")
-    }
-
-    @Test func gitHubIsNotReadyOnlyWhileReportsAreOn() {
-        // Stored false is off, however set the row is: not connected, grey.
-        let storedOff = config(["ISSUE_REPORTING": .bool(false), "ISSUE_REPO": .string("ada/keryx")])
-        #expect(IntegrationsWording.status(card("github"), config: storedOff) == "Not connected")
-        #expect(IntegrationsWording.tone(card("github"), config: storedOff) == .inactive)
-        let on = config(["ISSUE_REPORTING": .bool(true)])
-        #expect(IntegrationsWording.status(card("github"), config: on) == "Not ready")
-        #expect(IntegrationsWording.tone(card("github"), config: on) == .warning)
-        #expect(IntegrationsWording.status(card("github"), config: nil) == "Not connected")
-    }
-
-    @Test func aCardsStatusAndButtonsAgree() {
-        let on = config(["GOOGLE_WORKSPACE_MCP": .bool(true)])
-        #expect(IntegrationsWording.status(card("google"), config: on) == "Not ready")
-        #expect(IntegrationsWording.removal(card("google")) == "Turn Off…")
-        #expect(IntegrationsWording.status(card("openai-admin"), config: PreviewData.config) == "Not connected")
-        #expect(IntegrationsWording.status(card("slack"), config: nil) == "Connected")
+    @Test func anAccountIsNamedByWhoItIs() {
+        #expect(IntegrationsWording.account(card("slack")) == "Acme")
+        #expect(IntegrationsWording.account(card("google")) == nil)
+        #expect(IntegrationsWording.change(card("slack")) == "Change Permissions…")
+        #expect(IntegrationsWording.change(card("google")) == "Sign In Again…")
+        #expect(IntegrationsWording.change(card("openai-admin")) == "Change Key…")
         #expect(IntegrationsWording.removal(card("slack")) == "Disconnect…")
         #expect(IntegrationsWording.removal(card("github")) == "Turn Off…")
-        var google = card("google")
-        google.clientSaved = false
-        #expect(IntegrationsWording.needsClientFile(google))
-        google.clientSaved = true
-        #expect(!IntegrationsWording.needsClientFile(google))
-        #expect(IntegrationsWording.addSecret(IntegrationSecret(key: "OPENAI_ADMIN_KEY", title: "OpenAI admin key",
-                                                                set: false)) == "Add Key…")
     }
 
-    @Test func turningOnIssueReportsSaysTheyArePublic() {
-        let question = IntegrationsWording.issueReportsQuestion(repo: "ada/keryx")
-        #expect(question.message.contains("on ada/keryx, which anyone can read"))
-        #expect(question.message.contains("never your number, your PIN"))
-        #expect(IntegrationsWording.issueReportsQuestion(repo: nil).message.contains("Keryx's own repository"))
+    @Test func disconnectSaysWhatStops() {
+        let slack = IntegrationsWording.disconnectQuestion(card("slack"), plugins: PreviewData.plugins)
+        #expect(slack.title == "Disconnect Slack?" && slack.button == "Disconnect")
+        #expect(slack.message.hasPrefix("Your app stays in Slack until you delete it there."))
+        #expect(slack.message.contains("Slack reports") && slack.message.hasSuffix("until you connect it again."))
+        let github = IntegrationsWording.disconnectQuestion(card("github"), plugins: PreviewData.plugins)
+        #expect(github.title == "Turn Off Bug Reports?" && github.button == "Turn Off")
+        // Never connected, it stops nothing.
+        #expect(IntegrationsWording.disconnectQuestion(card("google"), plugins: PreviewData.plugins).message.isEmpty)
+        #expect(IntegrationsWording.stopsWorking(["check_email"], plugins: PreviewData.plugins)
+            == "The Email answers tool stops working until you connect it again.")
     }
 
-    @Test func aGoogleClientIsAskedForWhenNoneIsSaved() {
-        #expect(PreviewData.integrations.integration("google")?.clientSaved == false)
-        #expect(PreviewData.integrations.integration("slack")?.clientSaved == nil)
-        #expect(GoogleClient.saved(PreviewData.integrations) == false)
-        #expect(GoogleClient.needsFile(PreviewData.integrations), "the sandbox has none")
-        #expect(GoogleClient.saved(nil) == nil)
-        #expect(!GoogleClient.needsFile(nil))
+    @Test func turningOnBugReportsSaysTheyArePublic() {
+        #expect(IntegrationsWording.issueReportsQuestion.message.contains("where anyone can read them"))
+    }
 
-        // `client_saved` decides, whatever `why` says.
-        var saved = PreviewData.integrations
-        for index in saved.integrations.indices where saved.integrations[index].clientSaved != nil {
-            saved.integrations[index].clientSaved = true
-        }
-        #expect(GoogleClient.saved(saved) == true)
-        #expect(!GoogleClient.needsFile(saved))
+    // MARK: - What Google and Slack ask first
 
-        // An older CLI says nothing of it: `why` is read, and silence is not knowing.
-        var older = PreviewData.integrations
-        for index in older.integrations.indices { older.integrations[index].clientSaved = nil }
-        #expect(GoogleClient.saved(older) == false)
-        for index in older.integrations.indices { older.integrations[index].why = nil }
-        #expect(GoogleClient.saved(older) == nil)
-        #expect(!GoogleClient.needsFile(older))
-        #expect(GoogleClient.isMissing("there is no Google OAuth client yet: download one … --client-file"))
-        #expect(!GoogleClient.isMissing("Signed in to Google as you@example.com."))
-        #expect(SignInWording.failure("there is no Google OAuth client yet: pass it with --client-file")
-            .hasPrefix("There's no Google OAuth client yet."))
-        #expect(SignInWording.failure("the sign-in took too long") == "The sign-in took too long.")
+    @Test func googlesClientIsAFileOrAnIDWithItsSecret() throws {
+        var form = GoogleForm(PreviewData.googleSetup)
+        #expect(form.needsClient && form.options == nil)
+        #expect(form.chosen?.recommended == true, "the recommended answer is chosen to begin with")
+        #expect(!form.steps.isEmpty && !form.warnsUnverified)
+        form.clientID = "123.apps.googleusercontent.com"
+        #expect(form.options == nil, "an ID with no secret")
+        form.secret = " s3cret\n"
+        #expect(form.options == SignInOptions(clientID: "123.apps.googleusercontent.com", secrets: ["s3cret"]))
+        form.file = "/Users/you/Downloads/client.json"
+        #expect(form.options == SignInOptions(clientFile: "/Users/you/Downloads/client.json"))
+        form.answer = try #require(PreviewData.googleSetup.client.answers.last).id
+        #expect(form.warnsUnverified, "Google has not looked at a published app of the owner's")
+
+        // One is saved: nothing is asked, until it is refused.
+        var saved = PreviewData.googleSetup
+        saved.clientSaved = true
+        var again = GoogleForm(saved)
+        #expect(!again.needsClient && again.options == SignInOptions())
+        again.replacing = true
+        #expect(again.needsClient && again.options == nil)
+    }
+
+    @Test func slackAsksOnlyForTheTokensItLacks() {
+        var form = SlackForm(PreviewData.slackSetupAll)
+        #expect(form.ticked.isEmpty && !form.adds && form.isUnchanged)
+        form.ticked = ["send", "requests", "read"]
+        #expect(form.allow == ["requests", "read", "send"], "in the order the boxes are shown")
+        #expect(form.adds && form.needsSlack)
+        #expect(form.pages.map(\.title) == ["Basic Information", "OAuth & Permissions"], "each of Slack's pages once")
+        #expect(form.pages.map { $0.tokens.map(\.id) } == [["app"], ["user", "bot"]])
+        #expect(form.options == nil)
+        form.tokens = ["app": "xapp-1", "user": "xoxp-1", "bot": " xoxb-1 "]
+        #expect(form.options == SignInOptions(allow: ["requests", "read", "send"], secrets: ["xapp-1", "xoxp-1", "xoxb-1"]))
+    }
+
+    @Test func takingAPermissionAwayNeedsNothingFromSlack() {
+        var setup = PreviewData.slackSetupAll
+        setup.connected = true
+        for index in setup.permissions.indices { setup.permissions[index].ticked = true }
+        for index in setup.tokens.indices { setup.tokens[index].saved = true }
+        var form = SlackForm(setup)
+        #expect(form.isUnchanged && !form.needsSlack)
+        form.ticked = ["requests"]
+        #expect(!form.isUnchanged && !form.adds && !form.needsSlack && form.manifest == nil)
+        #expect(form.options == SignInOptions(allow: ["requests"], secrets: []))
     }
 
     // MARK: - Sign-in stages
@@ -248,17 +244,18 @@ import KeryxPreview
 
     @Test func claudeAsksForItsCodeOnlyOnceTheCLIDoes() {
         let link = Link(url: "https://claude.com/cai/oauth/authorize?state=x")
-        #expect(stage(.claude, .running(.init(message: "Starting…"))) == .starting("Starting…"))
+        #expect(stage(.claude, .running(.init(message: "Starting…"))) == .starting)
         #expect(stage(.claude, .running(.init(link: link))) == .browser(link))
         #expect(stage(.claude, .running(.init(link: link, wantsCode: true))) == .wantsCode(link))
         #expect(stage(.claude, .running(.init(link: link)), sent: true) == .checking)
     }
 
-    @Test func googleAsksForTheAddressOnceThePageIsOpen() {
+    @Test func aBrowserSignInWaitsForItsPage() {
         let link = Link(url: "https://accounts.google.com/o/oauth2/auth")
-        #expect(stage(.google, .running(.init())) == .starting(StreamRun<SignedIn>.starting))
-        #expect(stage(.google, .running(.init(link: link))) == .wantsAddress(link))
-        #expect(stage(.google, .running(.init(link: link)), sent: true) == .checking)
+        #expect(stage(.google, .running(.init())) == .starting)
+        #expect(stage(.google, .running(.init(link: link))) == .browser(link))
+        let code = Link(url: "https://github.com/login/device", code: "7D2F-91AC")
+        #expect(stage(.github, .running(.init(link: code))) == .deviceCode(code))
     }
 
     @Test func endingsAreTheirOwnStages() {
@@ -268,8 +265,11 @@ import KeryxPreview
         #expect(stage(.codex, .cancelling) == .cancelling)
         #expect(!SignInStage.cancelling.isRunning)
         #expect(SignInStage.checking.isRunning)
-        #expect(SignInWording.finished(SignedIn(name: "claude", message: "", stored: "CLAUDE_CODE_OAUTH_TOKEN")) != nil)
-        #expect(SignInWording.finished(done) == nil)
+        #expect(SignInWording.notAllowed(done) == nil)
+        #expect(SignInWording.notAllowed(SignedIn(name: "google", message: "", missing: ["gmail"]))
+            == "Gmail wasn't allowed. Sign in again and tick it.")
+        #expect(SignInWording.notAllowed(SignedIn(name: "google", message: "", missing: ["gmail", "drive"]))
+            == "Gmail and Drive weren't allowed. Sign in again and tick them.")
     }
 
     @Test func onlyATrustedPageIsOpened() {
@@ -286,22 +286,16 @@ import KeryxPreview
         #expect(SignInWording.page(nil) == nil)
     }
 
-    @Test func onlyGooglesLandingAddressIsSent() {
-        let landed = "http://localhost:1/?state=s&code=4%2F0Ab&scope=openid%20https://www.googleapis.com/auth/calendar"
-        #expect(SignInWording.landingAddress("  \(landed)\n") == landed)
-        #expect(SignInWording.landingAddress("http://127.0.0.1:8080/?code=c") != nil)
-        #expect(SignInWording.landingAddress("http://[::1]:1/?code=c") != nil)
-        #expect(SignInWording.landingAddress("http://localhost:1/?error=access_denied") != nil, "a refusal is an answer")
-        #expect(SignInWording.landingAddress("http://localhost:1/") == nil, "no code")
-        #expect(SignInWording.landingAddress("http://localhost:1/?state=s") == nil)
-        #expect(SignInWording.landingAddress("https://localhost:1/?code=c") == nil, "Google lands on http")
-        #expect(SignInWording.landingAddress("http://example.com/?code=c") == nil)
-        #expect(SignInWording.landingAddress("http://localhost.example.com/?code=c") == nil)
-        #expect(SignInWording.landingAddress("http://user@localhost:1/?code=c") == nil)
-        #expect(SignInWording.landingAddress("https://mail.google.com/mail/u/0/#inbox") == nil)
-        #expect(SignInWording.landingAddress("4/0AbCdEf") == nil, "the code alone")
-        #expect(SignInWording.landingAddress("http://localhost:1/?code=c\nhttp://localhost:1/?code=d") == nil)
-        #expect(SignInWording.landingAddress("") == nil)
+    @Test func aStepOpensOnlyGooglesConsoleOrSlacksApps() throws {
+        for answer in PreviewData.googleSetup.client.answers {
+            for page in answer.steps.compactMap(\.url) {
+                #expect(SignInWording.setupPage(page) != nil, "\(page)")
+            }
+        }
+        #expect(SignInWording.setupPage(PreviewData.slackSetupAll.url)?.host == "api.slack.com")
+        #expect(SignInWording.setupPage("https://api.slack.com.example.net/apps") == nil)
+        #expect(SignInWording.setupPage("https://example.com/") == nil)
+        #expect(SignInWording.setupPage(nil) == nil)
     }
 
     @Test func whatIsPastedGoesAsOneLine() {
@@ -312,8 +306,8 @@ import KeryxPreview
     }
 
     @Test func theSignInsHaveTheirNames() {
-        #expect(SignInProvider.allCases.map(SignInWording.name) == ["Claude", "Codex", "Google"])
-        #expect(SignInWording.title(.google) == "Sign In to Google")
+        #expect(SignInProvider.allCases.map(SignInWording.name) == ["Claude", "Codex", "Google", "Slack", "GitHub"])
+        #expect(SignInWording.title(.google) == "Connect Google")
         #expect(SignInWording.busyElsewhere(.codex) == "A sign-in to Codex is still going. Finish or cancel it first.")
     }
 

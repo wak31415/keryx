@@ -68,9 +68,9 @@ import KeryxPreview
         let google = try #require(cards.first { $0.id == "google" })
         #expect(IntegrationsWording.answer(.connect(integration: "google"), cards: cards) == .connect(google))
         // Its own Connect: Google's is the sign-in, GitHub's the question about issue reports.
-        #expect(IntegrationsWording.connect(google) == .signIn(.google))
+        #expect(IntegrationsWording.connect(google, config: PreviewData.config) == .signIn(.google))
         let github = try #require(cards.first { $0.id == "github" })
-        #expect(IntegrationsWording.connect(github) == .issueReports)
+        #expect(IntegrationsWording.connect(github, config: PreviewData.config) == .issueReports)
         #expect(IntegrationsWording.answer(.connect(integration: "nothing"), cards: cards) == .unknown)
         #expect(IntegrationsWording.answer(.connect(integration: "google"), cards: []) == .unknown)
         let failed = Loadable<IntegrationsReport>(error: .timedOut(command: "keryx integrations"))

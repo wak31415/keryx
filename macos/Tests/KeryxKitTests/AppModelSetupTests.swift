@@ -351,16 +351,15 @@ import KeryxPreview
     }
 
     @Test func eachSignInTakesTheInputItReads() async {
-        let runs = [SignInProvider.claude: ManualRun<SignedIn>(), .codex: ManualRun<SignedIn>(),
-                    .google: ManualRun<SignedIn>()]
+        let runs = Dictionary(uniqueKeysWithValues: SignInProvider.allCases.map { ($0, ManualRun<SignedIn>()) })
         let client = StubClient { $0.signIn = { provider, _ in runs[provider]!.stream() } }
         let model = await makeModel(client: client)
         defer { model.stop() }
         for provider in SignInProvider.allCases {
             let manual = runs[provider]!
             #expect(model.signIn(provider))
-            #expect(manual.inputOpen == provider.readsALine, "\(provider)")
-            if provider.readsALine {
+            #expect(manual.inputOpen == provider.asksForCode, "\(provider)")
+            if provider.asksForCode {
                 #expect(model.signInRun.send("line"))
                 #expect(!manual.inputOpen && !model.signInRun.send("again"))
             }
@@ -375,7 +374,7 @@ import KeryxPreview
         let client = StubClient()
         let model = await makeModel(client: client)
         defer { model.stop() }
-        model.signIn(.google, clientFile: "/Users/you/Downloads/client.json")
+        model.signIn(.google, options: SignInOptions(clientFile: "/Users/you/Downloads/client.json"))
         await model.signInRun.settled()
         #expect(client.calls.contains("auth login google --client-file"))
     }

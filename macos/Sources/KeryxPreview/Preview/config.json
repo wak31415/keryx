@@ -1296,7 +1296,7 @@
   },
   {
     "key": "PUBLIC_HOST",
-    "title": "Public hostname",
+    "title": "Public address",
     "group": "phone",
     "group_title": "Phone",
     "tab": "phone",
@@ -1326,7 +1326,7 @@
     "tab_order": 3,
     "screen": null,
     "advanced": true,
-    "description": "The Cloudflare tunnel the service scripts run (`scripts/dev.sh`, `scripts/install-systemd.sh`).",
+    "description": "The Cloudflare tunnel the service runs beside Keryx on Linux (`keryx service install`, and `scripts/dev.sh` in a clone).",
     "required": false,
     "set": false,
     "source": "default",
@@ -1472,7 +1472,7 @@
   },
   {
     "key": "GOOGLE_WORKSPACE_MCP",
-    "title": "Google for agents",
+    "title": "Let agents use Google",
     "group": "google",
     "group_title": "Google",
     "tab": null,
@@ -1502,7 +1502,7 @@
     "tab_order": null,
     "screen": "integrations",
     "advanced": false,
-    "description": "The bot token the `send_to_slack` plugin posts with (and the PIN-lockout alert).",
+    "description": "The bot token (`xoxb-`) of your Slack app: what the `slack_report` plugin, each finished task's report and the PIN-lockout alert post with.",
     "required": false,
     "set": false,
     "source": "default",
@@ -1648,7 +1648,7 @@
   },
   {
     "key": "ISSUE_REPORTING",
-    "title": "GitHub issue reports",
+    "title": "Bug reports",
     "group": "issues",
     "group_title": "Issue reports",
     "tab": null,
@@ -1670,7 +1670,7 @@
   },
   {
     "key": "ISSUE_REPO",
-    "title": "Issue repository",
+    "title": "Bug report repository",
     "group": "issues",
     "group_title": "Issue reports",
     "tab": null,

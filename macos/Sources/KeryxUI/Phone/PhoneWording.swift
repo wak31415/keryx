@@ -184,34 +184,17 @@ enum PhoneWording {
 
     // MARK: - The tunnel
 
-    /// Whether a tunnel program is installed; which one, under the row's title.
-    static func tunnel(_ tunnel: PhoneTunnel) -> Line {
-        guard let kind = tunnel.kind else {
-            return Line(tone: .warning, text: "Not installed",
-                        hint: "cloudflared or ngrok lets Twilio reach this Mac")
-        }
-        return Line(tone: .ok, text: "Installed", hint: kind)
-    }
+    /// What ngrok is for, beside the button that installs it.
+    static let tunnelIntro = "Calls reach this Mac through ngrok, a free program."
+    /// Installed where Homebrew puts it, which the PATH Keryx runs with does not reach.
+    static let tunnelOutsidePath = "ngrok is installed in a folder Keryx doesn't look in yet."
+    /// The shape of the address every free ngrok account has.
+    static let addressPrompt = "yourname.ngrok-free.dev"
 
-    /// Whether the tunnel runs in the background: Keryx starts it with itself, once setup is
-    /// finished, and stops it when the app quits.
-    static func tunnelService(_ tunnel: PhoneTunnel) -> Line {
-        tunnel.unitInstalled
-            ? Line(tone: .ok, text: "Yes")
-            : Line(tone: .inactive, text: "Not yet", hint: "It starts with Keryx once setup is finished")
-    }
-
-    /// Whether Twilio can reach Keryx at `https://PUBLIC_HOST`.
-    static func reachable(_ tunnel: PhoneTunnel) -> Line {
-        switch tunnel.reachable {
-        case nil:
-            return Line(tone: .inactive, text: "No public hostname yet")
-        case true?:
-            return Line(tone: .ok, text: "Keryx answers at \(tunnel.publicHost ?? "its hostname")")
-        case false?:
-            let hint = tunnel.error.map(KeryxError.sentence)
-                ?? "Nothing answered at https://\(tunnel.publicHost ?? "")/health. Is Keryx running, and its tunnel?"
-            return Line(tone: .error, text: "Not reachable", hint: hint)
-        }
+    /// Why Twilio cannot reach Keryx at `https://PUBLIC_HOST`; `nil` when it can, or before
+    /// there is an address to try.
+    static func unreachable(_ tunnel: PhoneTunnel) -> StreamFailure? {
+        guard tunnel.reachable == false else { return nil }
+        return StreamFailure("Keryx doesn't answer at this address.", detail: tunnel.error)
     }
 }

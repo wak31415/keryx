@@ -210,48 +210,12 @@ private struct PhoneForm: View {
     // MARK: - The tunnel
 
     private func tunnel(titles: [String: String]) -> some View {
-        Section("Tunnel") {
-            if let tunnel = model.phoneTunnel.value {
-                let program = PhoneWording.tunnel(tunnel)
-                LabeledContent {
-                    HStack(spacing: 10) {
-                        DotText(line: program)
-                            .help(tunnel.binary ?? "")
-                        // cloudflared's own download page: the app installs no tunnel itself.
-                        if let page = FixAction.tunnelPage(tunnel.installUrl) {
-                            Button("How to Install…") { openURL(page) }
-                        }
-                    }
-                } label: {
-                    Text("Tunnel")
-                    if let hint = program.hint { Text(hint).textSelection(.enabled) }
-                }
-                let service = PhoneWording.tunnelService(tunnel)
-                LabeledContent {
-                    DotText(line: service)
-                } label: {
-                    Text("Runs in the background")
-                    if let hint = service.hint { Text(hint) }
-                }
-            } else if let error = model.phoneTunnel.error, !model.phoneTunnel.isLoading {
-                LabeledContent("Tunnel") {
-                    Text(error.message).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            } else {
-                LabeledContent("Tunnel") { ProgressView().controlSize(.small) }
-            }
+        Section("Public Address") {
+            TunnelSetup()
             if let host = row("PUBLIC_HOST") {
                 ConfigRowView(row: host, titles: titles)
             }
-            if let tunnel = model.phoneTunnel.value {
-                let line = PhoneWording.reachable(tunnel)
-                LabeledContent {
-                    DotText(line: line)
-                } label: {
-                    Text("Reachable")
-                    if let hint = line.hint { Text(hint).textSelection(.enabled) }
-                }
-            }
+            if let problem = model.phoneTunnel.value.flatMap(PhoneWording.unreachable) { ErrorText(problem) }
         }
     }
 }

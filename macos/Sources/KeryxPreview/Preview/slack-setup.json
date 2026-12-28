@@ -1,0 +1,52 @@
+{
+  "name": "slack",
+  "workspace": "default",
+  "connected": false,
+  "account": null,
+  "always": "Always on: Keryx sends you reports and files on Slack, as the Lyra app. That alone reads nothing.",
+  "question": "What else may Keryx do in your Slack?",
+  "permissions": [
+    {
+      "id": "requests",
+      "title": "Act on what you type to the Lyra app",
+      "description": "each message starts or resumes work, with no PIN; it sees only those messages",
+      "ticked": false
+    },
+    {
+      "id": "read",
+      "title": "Read your Slack as you, when you ask",
+      "description": "your conversations and search; with the first box, it also answers your @Lyra in a channel, where others read it",
+      "ticked": false
+    },
+    {
+      "id": "send",
+      "title": "Send messages as you, after a yes",
+      "description": "read back to you first; it sees the names of your conversations and of members, and no messages",
+      "ticked": false
+    }
+  ],
+  "allow": [],
+  "tokens": [
+    {
+      "id": "user",
+      "title": "User token",
+      "place": "OAuth & Permissions > OAuth Tokens > User OAuth Token",
+      "prefix": "xoxp-",
+      "saved": false
+    },
+    {
+      "id": "bot",
+      "title": "Bot token",
+      "place": "OAuth & Permissions > OAuth Tokens > Bot User OAuth Token",
+      "prefix": "xoxb-",
+      "saved": false
+    }
+  ],
+  "steps": [
+    "Open the link: it is Slack's page for a new app, with yours already filled in and named Lyra, after your assistant. Pick your workspace and click through to **Create**.",
+    "Install the app to your workspace and click **Allow**: the install button is at the top of **OAuth & Permissions**, and on **Install App** too.",
+    "**OAuth & Permissions > OAuth Tokens**: copy the **User OAuth Token** (`xoxp-\u2026`), then the **Bot User OAuth Token** (`xoxb-\u2026`) below it."
+  ],
+  "url": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22Lyra%22%2C%22description%22%3A%22Messages%20from%20your%20Keryx%20phone%20assistant%22%2C%22background_color%22%3A%22%237c3aed%22%7D%2C%22features%22%3A%7B%22app_home%22%3A%7B%22home_tab_enabled%22%3Afalse%2C%22messages_tab_enabled%22%3Atrue%2C%22messages_tab_read_only_enabled%22%3Atrue%7D%2C%22bot_user%22%3A%7B%22display_name%22%3A%22Lyra%22%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22chat%3Awrite%22%2C%22files%3Awrite%22%5D%2C%22user%22%3A%5B%22emoji%3Aread%22%5D%7D%7D%7D",
+  "manifest": null
+}

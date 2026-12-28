@@ -84,6 +84,8 @@ public struct PreviewClient: KeryxClient {
     let projectDraftScript: Script<ProjectDraft>
     let projectResultReply: Result<ProjectContextResult, KeryxError>
     let homebrewPath: String?
+    let googleSetupReply: Result<GoogleSetup, KeryxError>
+    let slackSetupReply: Result<SlackSetup, KeryxError>
 
     public init(
         status: Result<StatusReport, KeryxError> = .success(PreviewData.status),
@@ -122,7 +124,9 @@ public struct PreviewClient: KeryxClient {
         projectQuestion: Result<ProjectContextQuestion, KeryxError> = .success(PreviewData.projectContextQuestion),
         projectDraft: Script<ProjectDraft> = .replay,
         projectResult: Result<ProjectContextResult, KeryxError> = .success(PreviewClient.projectsKept),
-        homebrew: String? = "/opt/homebrew/bin/brew"
+        homebrew: String? = "/opt/homebrew/bin/brew",
+        googleSetup: Result<GoogleSetup, KeryxError> = .success(PreviewData.googleSetup),
+        slackSetup: Result<SlackSetup, KeryxError> = .success(PreviewData.slackSetup)
     ) {
         statusReply = status
         doctorReply = doctor
@@ -161,6 +165,8 @@ public struct PreviewClient: KeryxClient {
         projectDraftScript = projectDraft
         projectResultReply = projectResult
         homebrewPath = homebrew
+        googleSetupReply = googleSetup
+        slackSetupReply = slackSetup
     }
 
     public func status() async throws -> StatusReport { try statusReply.get() }
@@ -364,14 +370,19 @@ public struct PreviewClient: KeryxClient {
     public func phoneTunnel() async throws -> PhoneTunnel { try phoneTunnelReply.get() }
 
     public func homebrew() -> String? { homebrewPath }
-    public func cloudflaredInstalled() -> Bool { (try? phoneTunnelReply.get().kind) != nil }
+    public func ngrokInstalled() -> Bool { (try? phoneTunnelReply.get().kind) != nil }
 
     /// Homebrew's first lines, then it holds until stopped.
-    public func installCloudflared(brew: String) -> StoppableStream<String> {
+    public func installNgrok(brew: String) -> StoppableStream<String> {
         let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
-        continuation.yield("==> Fetching cloudflared")
-        continuation.yield("==> Downloading https://ghcr.io/v2/homebrew/core/cloudflared/manifests/2026.9.1")
+        continuation.yield("==> Fetching ngrok")
+        continuation.yield("==> Downloading ngrok.zip")
         return StoppableStream(stream, stop: { continuation.finish() })
+    }
+
+    public func saveTunnelToken(_ token: String) async throws -> TunnelSignIn {
+        try check()
+        return TunnelSignIn(signedIn: true)
     }
 
     public func applyPhoneWebhooks() async throws -> WebhooksApplied {
@@ -429,8 +440,19 @@ public struct PreviewClient: KeryxClient {
 
     // MARK: Accounts
 
-    public func signIn(_ provider: SignInProvider, clientFile: String?) -> SignInStream {
+    public func signIn(_ provider: SignInProvider, options: SignInOptions) -> SignInStream {
         Self.stream(signInScript, replay: PreviewData.signInLines(provider))
+    }
+
+    public func googleSetup() async throws -> GoogleSetup { try googleSetupReply.get() }
+
+    /// With `allow`, the tokens and the page for it: every box's, whatever is ticked.
+    public func slackSetup(allow: [String]?) async throws -> SlackSetup {
+        var setup = try slackSetupReply.get()
+        guard let allow, !setup.connected else { return setup }
+        setup.allow = allow
+        setup.tokens = PreviewData.slackSetupAll.tokens
+        return setup
     }
 
     public func signOut(_ provider: SignInProvider) async throws -> SignOutResult {

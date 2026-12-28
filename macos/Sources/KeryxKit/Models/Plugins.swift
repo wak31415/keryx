@@ -1,6 +1,6 @@
 import Foundation
 
-/// `keryx plugins list --json`: the four plugins, each on or off, its settings as typed
+/// `keryx plugins list --json`: the plugins, each on or off, its settings as typed
 /// fields, the accounts it needs, and whether it would work once on.
 public struct PluginsReport: Codable, Sendable, Equatable {
     /// `DATA_DIR/tools`, where the plugins and the owner's own tools live.
@@ -10,7 +10,7 @@ public struct PluginsReport: Codable, Sendable, Equatable {
     public func plugin(_ name: String) -> Plugin? { plugins.first { $0.name == name } }
 }
 
-/// One plugin: `send_to_slack`, `check_email`, `check_billing`, `cluster_stats`.
+/// One plugin, by the name of its tool (`slack_report`, `check_email`, …).
 public struct Plugin: Codable, Sendable, Equatable, Identifiable {
     public var name: String
     /// Installed and loading: offered on the next call.
@@ -28,6 +28,9 @@ public struct Plugin: Codable, Sendable, Equatable, Identifiable {
     public var fields: [PluginField]
     /// The integrations it needs connected first (`Integration.id`s).
     public var needs: [String]
+    /// The plugin whose sign-in turns this one on and off (Slack's two that act as the
+    /// owner), so it has no switch of its own.
+    public var follows: String?
     /// It would work on a call once on.
     public var ready: Bool
     /// Why it would not, in a sentence ("Connect Slack in Integrations first.").

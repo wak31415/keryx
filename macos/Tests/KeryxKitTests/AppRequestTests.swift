@@ -17,7 +17,9 @@ import Testing
         #expect(AppRequest.setPin.destination == .settings)
         #expect(AppRequest.signIn(.claude).destination == .settings)
         #expect(AppRequest.signIn(.codex).destination == .settings)
-        #expect(AppRequest.signIn(.google).destination == .integrations)
+        for provider in [SignInProvider.google, .slack, .github] {
+            #expect(AppRequest.signIn(provider).destination == .integrations)
+        }
         #expect(AppRequest.connect(integration: "google").destination == .integrations)
         #expect(AppRequest.setUpVoiceHere.destination == .settings)
         #expect(AppRequest.phoneAccount.destination == .settings)

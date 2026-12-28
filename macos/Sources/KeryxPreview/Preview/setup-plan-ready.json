@@ -118,7 +118,7 @@
           "fix": null
         },
         {
-          "title": "Public hostname",
+          "title": "Public address",
           "state": "ok",
           "detail": "keryx.example.com",
           "fix": null
@@ -126,7 +126,7 @@
         {
           "title": "Tunnel",
           "state": "ok",
-          "detail": "cloudflared",
+          "detail": "ngrok",
           "fix": null
         }
       ],
@@ -190,7 +190,7 @@
       "deferred": false,
       "checks": [
         {
-          "title": "Google for agents",
+          "title": "Let agents use Google",
           "state": "ok",
           "detail": "Claude's own connectors carry Gmail and Calendar",
           "fix": null
@@ -210,7 +210,7 @@
       "deferred": false,
       "checks": [
         {
-          "title": "Slack",
+          "title": "Slack reports",
           "state": "ok",
           "detail": "on \u2014 posts to D0PLACEHOLD",
           "fix": null

@@ -62,9 +62,6 @@ struct SetupContext: Sendable {
         self.plugins = plugins
     }
 
-    /// cloudflared's download page, while no tunnel program is installed.
-    var tunnelDownload: URL? { FixAction.tunnelPage(phoneTunnel?.installUrl) }
-
     /// The model this Mac's model server is serving when it runs one other than the model
     /// chosen (`AGENT_SERVER_MODEL`), by its title; `nil` when it isn't running, says nothing,
     /// or serves the one chosen.

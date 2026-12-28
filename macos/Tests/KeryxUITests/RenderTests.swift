@@ -34,9 +34,14 @@ import KeryxPreview
     }
 
     @Test func everyEntryRendersSomething() {
-        for entry in ScreenCatalog.entries() {
-            let rep = Snapshot.render(entry.view(), size: entry.size, dark: false)
-            #expect(Self.distinctColours(rep) > 20, "\(entry.id) rendered blank")
+        // Ten at a time: each settles for a fixed while, together.
+        let entries = ScreenCatalog.entries()
+        for start in stride(from: 0, to: entries.count, by: 10) {
+            let batch = entries[start..<min(start + 10, entries.count)]
+            let reps = Snapshot.render(batch.map { ($0.view(), $0.size) }, dark: false)
+            for (entry, rep) in zip(batch, reps) {
+                #expect(Self.distinctColours(rep) > 20, "\(entry.id) rendered blank")
+            }
         }
     }
 

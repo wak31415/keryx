@@ -24,19 +24,29 @@ import SwiftUI
     /// The view at `size` points on a window background, in light or dark, at the screen's
     /// backing scale.
     public static func render(_ view: AnyView, size: CGSize, dark: Bool) -> NSBitmapImageRep {
-        let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10_000, y: 0), size: size),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = appearance(dark: dark)
-        let host = hostingView(view, size: size, fixed: true)
-        window.contentView = host
-        window.orderFrontRegardless()
+        render([(view, size)], dark: dark)[0]
+    }
+
+    /// Several views, each in a window of its own, which settle together.
+    public static func render(_ views: [(view: AnyView, size: CGSize)], dark: Bool) -> [NSBitmapImageRep] {
+        let windows = views.map { view, size in
+            let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10_000, y: 0), size: size),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = appearance(dark: dark)
+            window.contentView = hostingView(view, size: size, fixed: true)
+            window.orderFrontRegardless()
+            return window
+        }
         settle(seconds: 0.6)
-        host.layoutSubtreeIfNeeded()
-        let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-        host.cacheDisplay(in: host.bounds, to: rep)
-        window.close()
-        return rep
+        return windows.map { window in
+            let host = window.contentView!
+            host.layoutSubtreeIfNeeded()
+            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: rep)
+            window.close()
+            return rep
+        }
     }
 
     /// The view in a real titled window, photographed by window id into `url` (a PNG).

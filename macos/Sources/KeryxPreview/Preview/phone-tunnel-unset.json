@@ -5,6 +5,7 @@
   "unit_installed": false,
   "reachable": null,
   "error": null,
-  "install_url": "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/",
+  "signed_in": null,
+  "install_url": "https://ngrok.com/download/mac-os",
   "hostname": null
 }

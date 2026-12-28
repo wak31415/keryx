@@ -3,13 +3,11 @@ import KeryxUI
 import SwiftUI
 
 extension ScreenCatalog {
-    /// The Integrations section and the sign-in sheets: the accounts as a sandbox
-    /// has them (Slack's token set, the rest not), all connected, two half done (Google for
-    /// agents on and Google not signed in, issue reports on and gh not signed in), a change
-    /// that failed, a list that failed to load, and the window; then each sign-in sheet in
-    /// each of its stages.
+    /// The Integrations section and the sign-in sheets: the accounts as a sandbox has them
+    /// (Slack connected, the rest not), all connected, two half done, a change that failed, a
+    /// list that failed to load, and the window; then each sign-in sheet in each of its stages.
     @MainActor static var integrationsEntries: [Entry] {
-        let screen = CGSize(width: 720, height: 1240)
+        let screen = CGSize(width: 720, height: 460)
         let switchedOn: [String: JSONValue] = ["ISSUE_REPORTING": .bool(true), "GOOGLE_WORKSPACE_MCP": .bool(true)]
         return [
             Entry("integrations-populated", size: screen) {
@@ -24,7 +22,7 @@ extension ScreenCatalog {
                     config: .success(storing(switchedOn)), integrations: .success(halfConnected))))
             },
             Entry("integrations-failure", size: CGSize(width: 720, height: 560)) {
-                IntegrationsView(failures: ["google": StreamFailure("Google wasn't turned off.",
+                IntegrationsView(failures: ["google": StreamFailure("Google wasn't disconnected.",
                                                                      detail: "could not write config.toml (Permission denied)")])
                     .environment(AppModel.preview())
             },
@@ -44,9 +42,6 @@ extension ScreenCatalog {
         let tall = CGSize(width: 480, height: 300)
         let codex = StreamEvent<SignedIn>.open(url: "https://auth.openai.com/codex/device", code: "K7QF-2MXRA")
         return [
-            Entry("signin-claude-ready", size: short) {
-                sheet(SignInSheet(kind: .claude), AppModel.preview())
-            },
             Entry("signin-claude-browser", size: short) {
                 sheet(SignInSheet(kind: .claude, startedHere: true), signingIn(.claude, .holding([claudeOpen])))
             },
@@ -58,61 +53,67 @@ extension ScreenCatalog {
                 sheet(SignInSheet(kind: .claude, startedHere: true, sent: true),
                       signingIn(.claude, .holding([claudeOpen])))
             },
-            Entry("signin-claude-done", size: short) {
-                sheet(SignInSheet(kind: .claude, startedHere: true),
-                      signingIn(.claude, .events([claudeOpen, .code, .done(SignedIn(
-                          name: "claude", message: "Signed in to Claude with your subscription.",
-                          stored: "CLAUDE_CODE_OAUTH_TOKEN"))])))
-            },
             Entry("signin-codex-code", size: tall) {
                 sheet(SignInSheet(kind: .codex, startedHere: true), signingIn(.codex, .holding([codex])))
             },
-            Entry("signin-google-needs-client", size: tall) {
-                sheet(SignInSheet(kind: .google), AppModel.preview())
+            Entry("signin-github-code", size: tall) {
+                sheet(SignInSheet(kind: .github, startedHere: true), signingIn(.github, .holding([
+                    .open(url: "https://github.com/login/device", code: "7D2F-91AC")])))
             },
-            Entry("signin-google-client-chosen", size: tall) {
-                sheet(SignInSheet(kind: .google, startedHere: false,
-                                  clientFile: "/Users/you/Downloads/client_secret_example.apps.googleusercontent.com.json"),
+            Entry("signin-github-not-installed", size: short) {
+                sheet(SignInSheet(kind: .github, startedHere: true), signingIn(.github, .events([
+                    .error(StreamFailure("The GitHub command-line tool is not installed.", reason: "not_installed"))])))
+            },
+            Entry("signin-google-question", size: tall) {
+                sheet(SignInSheet(kind: .google, startedHere: false, google: GoogleForm(PreviewData.googleSetup)),
                       AppModel.preview())
             },
-            Entry("signin-google-address", size: CGSize(width: 480, height: 330)) {
+            Entry("signin-google-steps", size: CGSize(width: 480, height: 520)) {
+                sheet(SignInSheet(kind: .google, startedHere: false, google: answered(nil)), AppModel.preview())
+            },
+            Entry("signin-google-steps-work", size: CGSize(width: 480, height: 620)) {
+                sheet(SignInSheet(kind: .google, startedHere: false,
+                                  google: answered(PreviewData.googleSetup.client.answers.last?.id)), AppModel.preview())
+            },
+            Entry("signin-google-file-chosen", size: CGSize(width: 480, height: 460)) {
+                sheet(SignInSheet(kind: .google, startedHere: false,
+                                  google: answered(nil, file: "/Users/you/Downloads/client_secret_example.json")),
+                      AppModel.preview())
+            },
+            Entry("signin-google-browser", size: short) {
                 sheet(SignInSheet(kind: .google, startedHere: true), signingIn(.google, .holding([googleOpen])))
             },
-            Entry("signin-google-address-wrong", size: CGSize(width: 480, height: 380)) {
-                sheet(SignInSheet(kind: .google, startedHere: true, typed: "https://mail.google.com/mail/u/0/#inbox"),
-                      signingIn(.google, .holding([googleOpen])))
+            Entry("signin-google-wrong-account", size: short) {
+                sheet(SignInSheet(kind: .google, startedHere: true), signingIn(.google, .events([
+                    googleOpen, .error(StreamFailure(
+                        "You signed in as you@example.org, but Keryx uses you@example.com. Nothing was saved.",
+                        reason: "wrong_account", account: "you@example.org"))])))
             },
-            Entry("signin-google-address-ready", size: CGSize(width: 480, height: 350)) {
-                sheet(SignInSheet(kind: .google, startedHere: true,
-                                  typed: "http://localhost:1/?state=example&code=example&scope=openid"),
-                      signingIn(.google, .holding([googleOpen])))
+            Entry("signin-google-missing", size: short) {
+                sheet(SignInSheet(kind: .google, startedHere: true), signingIn(.google, .events([
+                    googleOpen, .done(SignedIn(name: "google", message: "Signed in to Google as you@example.com.",
+                                               account: "you@example.com", missing: ["gmail"]))])))
             },
-            Entry("signin-google-not-sent", size: CGSize(width: 480, height: 380)) {
-                sheet(SignInSheet(kind: .google, startedHere: true, notSent: true),
-                      signingIn(.google, .holding([googleOpen])))
+            Entry("signin-slack-question", size: tall) {
+                sheet(SignInSheet(kind: .slack, startedHere: false, slack: SlackForm(PreviewData.slackSetup)),
+                      AppModel.preview())
             },
-            Entry("signin-google-client-saved", size: tall) {
-                sheet(SignInSheet(kind: .google), AppModel.preview(client: PreviewClient(
-                    integrations: .success(clientSaved))))
+            Entry("signin-slack-tokens", size: CGSize(width: 480, height: 560)) {
+                sheet(SignInSheet(kind: .slack, startedHere: false, slack: slackTokens), AppModel.preview())
+            },
+            Entry("signin-slack-bad-token", size: CGSize(width: 480, height: 600)) {
+                sheet(SignInSheet(kind: .slack, startedHere: true, slack: slackTokens),
+                      signingIn(.slack, .events([.error(StreamFailure(
+                          "Slack refused the bot token. Nothing was saved.", reason: "bad_token", token: "bot"))])))
+            },
+            Entry("signin-slack-manifest", size: short) {
+                sheet(SignInSheet(kind: .slack, startedHere: true), signingIn(.slack, .events([
+                    .done(SignedIn(name: "slack", message: "Slack is connected to Acme.", account: "Acme",
+                                   manifest: "{}", url: "https://api.slack.com/apps"))])))
             },
             Entry("signin-refused-link", size: tall) {
                 sheet(SignInSheet(kind: .codex, startedHere: true), signingIn(.codex, .holding([
                     .open(url: "https://auth.openai.com.example.net/codex/device", code: "K7QF-2MXRA")])))
-            },
-            Entry("signin-google-checking", size: short) {
-                sheet(SignInSheet(kind: .google, startedHere: true, sent: true),
-                      signingIn(.google, .holding([googleOpen])))
-            },
-            Entry("signin-google-done", size: short) {
-                sheet(SignInSheet(kind: .google, startedHere: true),
-                      signingIn(.google, .events([googleOpen, .done(SignedIn(
-                          name: "google", message: "Signed in to Google as you@example.com."))])))
-            },
-            Entry("signin-google-no-client", size: tall) {
-                sheet(SignInSheet(kind: .google, startedHere: true),
-                      signingIn(.google, .events([.error(StreamFailure(
-                          "there is no Google OAuth client yet: download one from the Google Cloud console "
-                              + "(Clients → Create client → Desktop app) and pass it with --client-file"))])))
             },
             Entry("signin-failed", size: short) {
                 sheet(SignInSheet(kind: .claude, startedHere: true),
@@ -173,6 +174,9 @@ extension ScreenCatalog {
             var integration = integration
             integration.connected = true
             integration.why = nil
+            if integration.id == "google" {
+                integration.accounts = [IntegrationAccount(name: "you@example.com", title: "you@example.com", grants: [])]
+            }
             integration.secrets = integration.secrets.map { secret in
                 var secret = secret
                 secret.set = true
@@ -183,24 +187,30 @@ extension ScreenCatalog {
         return report
     }
 
-    /// The Google client saved, and Google not signed in yet.
-    private static var clientSaved: IntegrationsReport {
-        var report = PreviewData.integrations
-        for index in report.integrations.indices where report.integrations[index].clientSaved != nil {
-            report.integrations[index].clientSaved = true
-            report.integrations[index].why = "Not signed in."
-        }
-        return report
+    /// Google's question answered (`answer`, else the one recommended), its steps on screen.
+    private static func answered(_ answer: String?, file: String? = nil) -> GoogleForm {
+        var form = GoogleForm(PreviewData.googleSetup)
+        if let answer { form.answer = answer }
+        form.answered = true
+        form.file = file
+        return form
     }
 
-    /// Google for agents on and Google not signed in; issue reports on, and gh not signed in.
+    /// Every box ticked, and the tokens that takes asked for.
+    private static var slackTokens: SlackForm {
+        var form = SlackForm(PreviewData.slackSetupAll)
+        form.answered = true
+        return form
+    }
+
+    /// Google signed in for email alone, by an older Keryx; bug reports on, and GitHub signed out.
     private static var halfConnected: IntegrationsReport {
         var report = PreviewData.integrations
         report.integrations = report.integrations.map { integration in
             var integration = integration
             switch integration.id {
-            case "google": integration.why = "Not signed in."
-            case "github": integration.why = "gh is not signed in to GitHub."
+            case "google": integration.why = "Only email is connected. Sign in again to add Calendar and Drive."
+            case "github": integration.why = "Not signed in to GitHub."
             default: break
             }
             return integration

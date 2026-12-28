@@ -45,7 +45,9 @@ def described(settings, name, connected=NOTHING):
 def test_every_plugin_is_described_with_its_fields_typed(settings, name):
     found = described(settings, name)
 
-    assert set(found) == {"title", "description", "fields", "needs", "ready", "why"}
+    assert set(found) == {"title", "description", "fields", "needs", "follows", "ready",
+                          "why"}
+    assert found["follows"] == (plugins.PLUGINS[name].follows or None)
     assert found["title"] == plugins.PLUGINS[name].title
     assert found["description"].endswith(".") and len(found["description"]) < 160
     assert {f["key"]: (f["type"], f["choices"]) for f in found["fields"]} == FIELDS[name]
@@ -55,7 +57,9 @@ def test_every_plugin_is_described_with_its_fields_typed(settings, name):
         # (an acronym or a name aside).
         assert field["title"] != field["key"] and "_" not in field["title"]
         assert field["title"][0].isupper()
-        assert field["important"] is (field["key"] in plugins.PLUGINS[name].important)
+        spec = plugins.PLUGINS[name]
+        # Where Slack posts is found by its sign-in, so the app does not ask it first.
+        assert field["important"] is (field["key"] in spec.important and not spec.sign_in)
         assert field["value"] == plugins.defaults(name)[field["key"]]
 
 

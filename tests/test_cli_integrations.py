@@ -59,7 +59,7 @@ def test_integrations_text_says_each_and_why(settings_stub):
     assert result.exit_code == 0, result.output
     lines = {line.split()[0]: line for line in result.output.splitlines() if line[:1] != " "}
     assert "  connected" in lines["google"] and "not connected" in lines["slack"]
-    assert "Issue reports are off." in result.output
+    assert "not connected" in lines["github"]
 
 
 def test_logout_json_says_signed_out_of_google(settings_stub):

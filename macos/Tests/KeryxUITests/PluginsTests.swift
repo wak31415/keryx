@@ -4,7 +4,7 @@ import Testing
 import KeryxPreview
 @testable import KeryxUI
 
-/// The Plugins screen: each plugin's state, the account it waits for, its fields as typed,
+/// The Tools screen: what is wrong with a plugin, what it needs first, its fields as typed,
 /// and the owner's own tools apart from the plugins'.
 @MainActor @Suite struct PluginsTests {
     func plugin(_ name: String) -> Plugin { PreviewData.plugins.plugin(name)! }
@@ -27,42 +27,57 @@ import KeryxPreview
         #expect(!PluginsWording.shouldCommit("30", stored: "30", sent: nil), "unchanged")
     }
 
-    @Test func statusSaysOnOffOrWhyNot() {
-        #expect(PluginsWording.status(plugin("send_to_slack")) == (.ok, "On"))
-        #expect(PluginsWording.status(plugin("check_email")) == (.warning, "Not ready"))
-        #expect(PluginsWording.status(plugin("check_billing")) == (.warning, "Not ready"))
-        #expect(PluginsWording.status(plugin("cluster_stats")) == (.inactive, "Off"))
-        #expect(PluginsWording.detail(plugin("send_to_slack"), assistant: "Lyra") == "Lyra can use it from the next call.")
-        #expect(PluginsWording.detail(plugin("check_email"), assistant: "Lyra") == "Connect Google in Integrations first.")
-        #expect(PluginsWording.detail(plugin("cluster_stats"), assistant: nil) == "Needs a cluster host.")
+    /// A row says something only when something is wrong.
+    @Test func onlyAProblemIsSaid() {
+        #expect(PluginsWording.problem(plugin("slack_report")) == nil)
+        #expect(PluginsWording.problem(plugin("check_email")) == "Connect Google in Integrations first.")
+        #expect(PluginsWording.problem(plugin("cluster_stats")) == "Needs a cluster host.")
     }
 
-    @Test func aMissingAccountIsNamedUntilOneIsConnected() {
+    @Test func whatAPluginNeedsIsOfferedInPlaceOfItsSwitch() {
         let integrations = PreviewData.integrations
-        let email = PluginsWording.missingAccounts(plugin("check_email"), integrations: integrations)
-        #expect(email.map(\.id) == ["google"])
-        #expect(PluginsWording.connectFirst(email) == "Connect Google…")
-        let billing = PluginsWording.missingAccounts(plugin("check_billing"), integrations: integrations)
-        #expect(billing.map(\.id) == ["openai-admin", "anthropic-admin"])
-        #expect(PluginsWording.connectFirst(billing) == "Open Integrations")
-        #expect(PluginsWording.missingAccounts(plugin("send_to_slack"), integrations: integrations).isEmpty,
-                "Slack is connected")
-        #expect(PluginsWording.missingAccounts(plugin("cluster_stats"), integrations: integrations).isEmpty)
-        #expect(PluginsWording.missingAccounts(plugin("check_email"), integrations: nil).isEmpty)
-        #expect(PluginsWording.connectFirst([]) == nil)
-
-        // Either admin key will do.
+        func first(_ name: String, _ report: IntegrationsReport?) -> (title: String, request: AppRequest)? {
+            PluginsWording.first(plugin(name), integrations: report)
+        }
+        let email = first("check_email", integrations)
+        #expect(email?.title == "Connect Google…" && email?.request == .connect(integration: "google"))
+        // Either admin key will do, so the owner chooses.
+        let billing = first("check_billing", integrations)
+        #expect(billing?.title == "Connect…" && billing?.request == .show(.integrations))
         var one = integrations
         one.integrations[one.integrations.firstIndex { $0.id == "anthropic-admin" }!].connected = true
-        #expect(PluginsWording.missingAccounts(plugin("check_billing"), integrations: one).isEmpty)
+        #expect(first("check_billing", one) == nil)
+        #expect(first("slack_report", integrations) == nil, "Slack is connected")
+        #expect(first("cluster_stats", integrations) == nil)
+        #expect(first("check_email", nil) == nil, "not before the accounts are read")
+        // Reading Slack as the owner is a box in Slack's own sign-in.
+        let read = first("slack_read", integrations)
+        #expect(read?.title == "Allow…" && read?.request == .signIn(.slack))
     }
 
-    /// An add-on's account, once connected: named with a tick, as the way to its card.
-    @Test func aConnectedAccountIsNamedWithATick() {
-        let integrations = PreviewData.integrations
-        #expect(PluginsWording.connectedAccount(plugin("send_to_slack"), integrations: integrations) == "Slack ✓")
-        #expect(PluginsWording.connectedAccount(plugin("check_email"), integrations: integrations) == nil)
-        #expect(PluginsWording.connectedAccount(plugin("cluster_stats"), integrations: integrations) == nil)
+    /// An account four tools read is offered once, over them.
+    @Test func toolsThatReadOneAccountAreOneSection() {
+        let groups = PluginsWording.groups(PreviewData.plugins, integrations: PreviewData.integrations)
+        #expect(groups.map(\.title) == ["Slack", "Google", nil, nil])
+        #expect(groups.map(\.connect) == [nil, .connect(integration: "google"), nil, nil])
+        #expect(groups.flatMap(\.plugins).map(\.name) == PreviewData.plugins.plugins.map(\.name))
+        // Alone, its own row offers the account.
+        var without = PreviewData.integrations
+        without.integrations[without.integrations.firstIndex { $0.id == "slack" }!].connected = false
+        let first = PluginsWording.groups(PreviewData.plugins, integrations: without)[0]
+        #expect(first.plugins.map(\.name) == ["slack_report"] && first.title == nil && first.connect == nil)
+    }
+
+    /// Without Slack there is one row that offers it, not three.
+    @Test func slacksOwnTwoAreListedOnceSlackIsConnected() {
+        var without = PreviewData.integrations
+        without.integrations[without.integrations.firstIndex { $0.id == "slack" }!].connected = false
+        func listed(_ report: IntegrationsReport) -> [String] {
+            PreviewData.plugins.plugins.filter { PluginsWording.isListed($0, integrations: report) }.map(\.name)
+        }
+        #expect(listed(PreviewData.integrations).contains("slack_read"))
+        #expect(!listed(without).contains("slack_read") && !listed(without).contains("slack_message"))
+        #expect(listed(without).contains("slack_report"))
     }
 
     /// The built-in web search's model is edited on Tools, its one home.
@@ -102,10 +117,14 @@ import KeryxPreview
         #expect(PluginsWording.choiceTitle("low") == "Low")
     }
 
-    @Test func importantFieldsComeFirst() {
-        let split = PluginsWording.split(plugin("check_billing").fields)
-        #expect(split.important.map(\.key) == ["provider", "monthly_budget"])
-        #expect(split.more.map(\.key) == ["openai_project_id", "openai_api_key_id", "anthropic_workspace_id"])
+    @Test func anOffPluginShowsOnlyWhatTurningItOnNeeds() {
+        let billing = PluginsWording.shown(plugin("check_billing"), first: nil)
+        #expect(billing.important.map(\.key) == ["provider", "monthly_budget"])
+        #expect(billing.more.map(\.key) == ["openai_project_id", "openai_api_key_id", "anthropic_workspace_id"])
+        let cluster = PluginsWording.shown(plugin("cluster_stats"), first: nil)
+        #expect(cluster.important.map(\.key) == ["clusters"] && cluster.more.isEmpty)
+        let calendar = PluginsWording.shown(plugin("check_calendar"), first: ("Connect Google…", .show(.integrations)))
+        #expect(calendar.important.isEmpty && calendar.more.isEmpty)
     }
 
     @Test func aDraftGoesWithTheInstall() {
@@ -136,31 +155,20 @@ import KeryxPreview
         #expect(PluginsWording.ownTools(PreviewData.tools, plugins: nil).tools.count == 4)
     }
 
-    @Test func aToolSaysWhatItDoesInOneSentence() {
-        #expect(PluginsWording.firstSentence("Opens the garage door. Say that it is opening, and nothing else.")
-            == "Opens the garage door.")
-        #expect(PluginsWording.firstSentence("No full stop here") == "No full stop here")
-        #expect(PluginsWording.firstSentence("v1.2 works. Then more.") == "v1.2 works.")
+    @Test func aRefusalSaysWhatStopsItWithoutACommand() {
         #expect(PluginsWording.refusal("not signed in to Google: `keryx auth login google`") == "Not signed in to Google.")
         #expect(PluginsWording.refusal("ModuleNotFoundError: No module named 'x'") == "Couldn't load.")
     }
 
     @Test func aFailureIsTheAppsSentenceAndKeryxsWordsAreDetails() throws {
-        let slack = try #require(PreviewData.plugins.plugin("send_to_slack"))
+        let slack = try #require(PreviewData.plugins.plugin("slack_report"))
         let refusal = KeryxError.failed(command: "keryx plugins install", exitCode: 1,
-                                        message: "send_to_slack was not turned on: channel_id is empty")
+                                        message: "slack_report was not turned on: channel_id is empty")
         #expect(PluginsWording.failure(refusal, .on, plugin: slack)
-            == StreamFailure("Slack wasn't turned on.", detail: "send_to_slack was not turned on: channel_id is empty"))
-        #expect(PluginsWording.failure(refusal, .off, plugin: slack).message == "Slack wasn't turned off.")
-        #expect(PluginsWording.failure(refusal, .settings, plugin: slack).message == "Slack's settings weren't saved.")
+            == StreamFailure("Couldn't turn on Slack reports.", detail: "slack_report was not turned on: channel_id is empty"))
+        #expect(PluginsWording.failure(refusal, .off, plugin: slack).message == "Couldn't turn off Slack reports.")
+        #expect(PluginsWording.failure(refusal, .settings, plugin: slack).message == "Couldn't save the Slack reports settings.")
         let older = KeryxError.failed(command: "keryx plugins set", exitCode: 2, message: "No such command 'set'.")
         #expect(PluginsWording.failure(older, .settings, plugin: slack).message == KeryxError.olderKeryx)
-    }
-
-    @Test func turningOffAsksFirst() {
-        let question = PluginsWording.turnOffQuestion(plugin("send_to_slack"), assistant: "Lyra")
-        #expect(question.title == "Turn Off Slack?")
-        #expect(question.message.hasPrefix("Lyra stops offering it from the next call."))
-        #expect(question.button == "Turn Off")
     }
 }

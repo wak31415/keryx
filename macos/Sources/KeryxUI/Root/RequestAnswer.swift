@@ -34,7 +34,7 @@ enum RequestAnswer: Equatable {
         case let .signIn(provider):
             switch provider {
             case .claude, .codex: .settings(tab: .agents, sheet: .signIn(provider))
-            case .google: .integrations(.signIn(provider))
+            case .google, .slack, .github: .integrations(.signIn(provider))
             }
         case let .connect(id): .integrations(.connect(id))
         case .setUpVoiceHere: .voiceHere

@@ -2,25 +2,31 @@
   "directory": "/Users/you/.local/share/keryx/tools",
   "plugins": [
     {
-      "name": "send_to_slack",
+      "name": "slack_report",
       "on": true,
       "installed": true,
-      "tool_file": "/Users/you/.local/share/keryx/tools/send_to_slack.py",
-      "config_file": "/Users/you/.local/share/keryx/tools/send_to_slack.toml",
+      "tool_file": "/Users/you/.local/share/keryx/tools/slack_report.py",
+      "config_file": "/Users/you/.local/share/keryx/tools/slack_report.toml",
       "refused": null,
       "settings": {
         "channel_id": "D0PLACEHOLD",
-        "mcp_server": ""
+        "allow": [],
+        "owner_id": "",
+        "team": "",
+        "team_id": "",
+        "bot_user_id": "",
+        "mcp_server": "",
+        "workspaces": {}
       },
-      "title": "Slack",
-      "description": "Sends you a written copy on Slack when you ask for one on a call, and posts PIN lockouts there too.",
+      "title": "Slack reports",
+      "description": "Sends you a written copy on Slack when you ask for one on a call. PIN lockouts are posted there too.",
       "fields": [
         {
           "key": "channel_id",
-          "title": "DM channel ID",
+          "title": "Posts to (member or channel ID)",
           "type": "string",
           "choices": null,
-          "important": true,
+          "important": false,
           "value": "D0PLACEHOLD"
         },
         {
@@ -35,8 +41,69 @@
       "needs": [
         "slack"
       ],
+      "follows": null,
       "ready": true,
       "why": null
+    },
+    {
+      "name": "slack_read",
+      "on": false,
+      "installed": false,
+      "tool_file": "/Users/you/.local/share/keryx/tools/slack_read.py",
+      "config_file": "/Users/you/.local/share/keryx/tools/slack_read.toml",
+      "refused": null,
+      "settings": {
+        "model": "claude-sonnet-5-5",
+        "effort": "low"
+      },
+      "title": "Slack reading",
+      "description": "Answers questions about your Slack messages. It only reads, and only when you ask.",
+      "fields": [
+        {
+          "key": "model",
+          "title": "Model",
+          "type": "string",
+          "choices": null,
+          "important": false,
+          "value": "claude-sonnet-5-5"
+        },
+        {
+          "key": "effort",
+          "title": "Effort",
+          "type": "choice",
+          "choices": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "important": false,
+          "value": "low"
+        }
+      ],
+      "needs": [
+        "slack"
+      ],
+      "follows": "slack_report",
+      "ready": false,
+      "why": "Reading Slack as you is not switched on for any workspace."
+    },
+    {
+      "name": "slack_message",
+      "on": false,
+      "installed": false,
+      "tool_file": "/Users/you/.local/share/keryx/tools/slack_message.py",
+      "config_file": "/Users/you/.local/share/keryx/tools/slack_message.toml",
+      "refused": null,
+      "settings": {},
+      "title": "Slack messages as you",
+      "description": "Sends one Slack message as you, after reading it back to you and a yes.",
+      "fields": [],
+      "needs": [
+        "slack"
+      ],
+      "follows": "slack_report",
+      "ready": false,
+      "why": "Sending messages as you is not switched on for any workspace."
     },
     {
       "name": "check_email",
@@ -46,11 +113,123 @@
       "config_file": "/Users/you/.local/share/keryx/tools/check_email.toml",
       "refused": "not signed in to Google: `keryx auth login google`",
       "settings": {
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "effort": "low"
       },
       "title": "Email answers",
-      "description": "Answers questions about your email on a call in about five seconds. It only reads Gmail.",
+      "description": "Answers questions about your email. It only reads Gmail.",
+      "fields": [
+        {
+          "key": "model",
+          "title": "Model",
+          "type": "string",
+          "choices": null,
+          "important": false,
+          "value": "claude-sonnet-5-5"
+        },
+        {
+          "key": "effort",
+          "title": "Effort",
+          "type": "choice",
+          "choices": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "important": false,
+          "value": "low"
+        }
+      ],
+      "needs": [
+        "google"
+      ],
+      "follows": null,
+      "ready": false,
+      "why": "Connect Google in Integrations first."
+    },
+    {
+      "name": "check_calendar",
+      "on": false,
+      "installed": false,
+      "tool_file": "/Users/you/.local/share/keryx/tools/check_calendar.py",
+      "config_file": "/Users/you/.local/share/keryx/tools/check_calendar.toml",
+      "refused": null,
+      "settings": {
+        "calendars": "selected",
+        "max_events": 25
+      },
+      "title": "Calendar answers",
+      "description": "Tells you what is on your calendar. It only reads Google Calendar.",
+      "fields": [
+        {
+          "key": "calendars",
+          "title": "Calendars",
+          "type": "choice",
+          "choices": [
+            "selected",
+            "primary"
+          ],
+          "important": false,
+          "value": "selected"
+        },
+        {
+          "key": "max_events",
+          "title": "Most events in one answer",
+          "type": "float",
+          "choices": null,
+          "important": false,
+          "value": 25
+        }
+      ],
+      "needs": [
+        "google"
+      ],
+      "follows": null,
+      "ready": false,
+      "why": "Connect Google in Integrations first."
+    },
+    {
+      "name": "add_calendar_event",
+      "on": false,
+      "installed": false,
+      "tool_file": "/Users/you/.local/share/keryx/tools/add_calendar_event.py",
+      "config_file": "/Users/you/.local/share/keryx/tools/add_calendar_event.toml",
+      "refused": null,
+      "settings": {
+        "default_minutes": 60
+      },
+      "title": "Add to calendar",
+      "description": "Adds an event to your calendar when you ask. Nobody is invited.",
+      "fields": [
+        {
+          "key": "default_minutes",
+          "title": "Default length (minutes)",
+          "type": "float",
+          "choices": null,
+          "important": false,
+          "value": 60
+        }
+      ],
+      "needs": [
+        "google"
+      ],
+      "follows": null,
+      "ready": false,
+      "why": "Connect Google in Integrations first."
+    },
+    {
+      "name": "find_document",
+      "on": false,
+      "installed": false,
+      "tool_file": "/Users/you/.local/share/keryx/tools/find_document.py",
+      "config_file": "/Users/you/.local/share/keryx/tools/find_document.toml",
+      "refused": null,
+      "settings": {
+        "model": "claude-opus-5-5",
+        "effort": "low"
+      },
+      "title": "Document answers",
+      "description": "Finds a file in your Google Drive and answers a question about it.",
       "fields": [
         {
           "key": "model",
@@ -76,6 +255,7 @@
       "needs": [
         "google"
       ],
+      "follows": null,
       "ready": false,
       "why": "Connect Google in Integrations first."
     },
@@ -94,7 +274,7 @@
         "anthropic_workspace_id": ""
       },
       "title": "Billing",
-      "description": "Tells you what you are spending, read from OpenAI's or Anthropic's billing API.",
+      "description": "Tells you what you are spending with OpenAI and Anthropic.",
       "fields": [
         {
           "key": "provider",
@@ -145,6 +325,7 @@
         "openai-admin",
         "anthropic-admin"
       ],
+      "follows": null,
       "ready": false,
       "why": "Connect the OpenAI admin key or the Anthropic admin key in Integrations first."
     },
@@ -161,7 +342,7 @@
         "timeout_s": 20.0
       },
       "title": "Cluster stats",
-      "description": "Tells you what is free on your Slurm cluster and whether your jobs are still running, over the ssh login you already have open.",
+      "description": "Tells you what is free on your Slurm cluster and whether your jobs are running, over the ssh login you already have open.",
       "fields": [
         {
           "key": "clusters",
@@ -189,6 +370,7 @@
         }
       ],
       "needs": [],
+      "follows": null,
       "ready": false,
       "why": "Needs a cluster host."
     }

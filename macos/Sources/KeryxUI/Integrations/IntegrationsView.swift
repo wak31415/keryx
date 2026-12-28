@@ -2,19 +2,18 @@ import KeryxKit
 import SwiftUI
 
 /// The Integrations section: the accounts Keryx connects to — Google, Slack, GitHub and
-/// the two admin keys — one card each, connected or not, with what connects it (a secret,
-/// a sign-in, a setting) and what disconnects it.
+/// the two admin keys — one row each, with one control that connects or manages it.
 ///
-/// Connecting a secret is the secret sheet; Google's sign-in is the sign-in sheet, and its
-/// card also has the switch that gives every agent Gmail and Calendar; GitHub's issue
-/// reports are a setting, turned on after a question since they publish, beside `gh`,
-/// which is signed in by hand. Disconnect asks first, then unsets the card's settings and,
-/// for Google, removes its stored token.
+/// Connecting a key is the secret sheet, Google and Slack the sign-in sheet, and GitHub a
+/// question first, since what it turns on publishes, then GitHub's sign-in when it is
+/// signed out. Disconnect asks first, then unsets the account's settings and removes its
+/// sign-in.
 public struct IntegrationsView: View {
-    /// The settings this screen edits: each card's secret or switch, and its Advanced rows.
-    static let keys: Set<String> = Set(["SLACK_BOT_TOKEN", "OPENAI_ADMIN_KEY", "ANTHROPIC_ADMIN_KEY",
-                                        IntegrationsWording.issueReportsKey]
-        + ["google", "github"].flatMap { IntegrationsWording.settingKeys($0) + IntegrationsWording.advancedKeys($0) })
+    /// The settings this screen edits: each account's key or switch, and what a sign-in
+    /// fills in by itself.
+    static let keys: Set<String> = IntegrationsWording.signInKeys.union([
+        "OPENAI_ADMIN_KEY", "ANTHROPIC_ADMIN_KEY", IntegrationsWording.issueReportsKey,
+        IntegrationsWording.issueRepoKey, IntegrationsWording.agentsUseGoogleKey])
 
     @Environment(AppModel.self) private var model
     @State private var sheet: IntegrationSheet?
@@ -37,14 +36,15 @@ public struct IntegrationsView: View {
         StateView(model.integrations, section: "Integrations",
                   retry: { Task { await model.refresh(.integrations) } }) { report in
             Form {
-                ForEach(report.integrations) { integration in
-                    IntegrationCard(
-                        integration: integration,
-                        working: working.contains(integration.id),
-                        failure: failures[integration.id],
-                        connect: { connect(integration) },
-                        change: { secret in sheet = .secret(secret) },
-                        disconnect: { ask(.disconnect(integration)) })
+                Section {
+                    ForEach(report.integrations) { integration in
+                        IntegrationCard(
+                            integration: integration,
+                            working: working.contains(integration.id),
+                            failure: failures[integration.id],
+                            connect: { connect(integration) },
+                            disconnect: { ask(.disconnect(integration)) })
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -99,7 +99,7 @@ public struct IntegrationsView: View {
     }
 
     private func connect(_ integration: Integration) {
-        switch IntegrationsWording.connect(integration) {
+        switch IntegrationsWording.connect(integration, config: model.config.value) {
         case let .secret(secret): sheet = .secret(secret)
         case let .signIn(provider): sheet = .signIn(provider)
         case .issueReports: ask(.issueReports(integration))
@@ -108,7 +108,7 @@ public struct IntegrationsView: View {
     }
 
     private func ask(_ what: Asking.What) {
-        asking = Asking(what: what, plugins: model.plugins.value, config: model.config.value)
+        asking = Asking(what: what, plugins: model.plugins.value)
     }
 
     private func answer(_ asking: Asking) {
@@ -117,8 +117,15 @@ public struct IntegrationsView: View {
             change(integration) { await disconnect(integration) }
         case let .issueReports(integration):
             change(integration) {
-                await model.set(key: IntegrationsWording.issueReportsKey, to: "true")?
-                    .said("Issue reports weren't turned on.")
+                if let error = await model.set(key: IntegrationsWording.issueReportsKey, to: "true") {
+                    return error.said("Bug reports weren't turned on.")
+                }
+                await model.refresh(.integrations)
+                // On, and GitHub signed out: the other half of connecting it.
+                if model.integrations.value?.integration(integration.id)?.connected == false {
+                    sheet = .signIn(.github)
+                }
+                return nil
             }
         }
     }
@@ -138,13 +145,14 @@ public struct IntegrationsView: View {
     /// The card's settings unset in one command, then its sign-in removed; a failure stops it.
     private func disconnect(_ integration: Integration) async -> StreamFailure? {
         let plan = IntegrationsWording.disconnect(integration)
-        let sentence = integration.connected ? "\(integration.title) wasn't disconnected."
-            : "\(integration.title) wasn't turned off."
+        let sentence = "\(integration.title) wasn't disconnected."
         if let error = await model.unset(keys: plan.unset) { return error.said(sentence) }
-        if let provider = plan.signOut, case let .failure(error) = await model.signOut(provider) {
-            return error.said(sentence)
+        guard let provider = plan.signOut else { return nil }
+        switch await model.signOut(provider) {
+        case let .failure(error): return error.said(sentence)
+        // Google did not say the access has ended, which only the owner can finish there.
+        case let .success(done): return provider == .google && done.url != nil ? StreamFailure(done.message) : nil
         }
-        return nil
     }
 
     /// A secret saved or a sign-in finished: the cards, and the plugins that read them.
@@ -177,14 +185,14 @@ private struct Asking {
     let question: IntegrationQuestion
     let destructive: Bool
 
-    init(what: What, plugins: PluginsReport?, config: [ConfigRow]?) {
+    init(what: What, plugins: PluginsReport?) {
         self.what = what
         switch what {
         case let .disconnect(integration):
             question = IntegrationsWording.disconnectQuestion(integration, plugins: plugins)
             destructive = true
         case .issueReports:
-            question = IntegrationsWording.issueReportsQuestion(repo: IntegrationsWording.issueRepo(config))
+            question = IntegrationsWording.issueReportsQuestion
             destructive = false
         }
     }

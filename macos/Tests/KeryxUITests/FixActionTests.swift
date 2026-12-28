@@ -96,25 +96,16 @@ import KeryxPreview
         #expect(FixAction("secret:OPENAI_API_KEY")?.action(SetupContext()).title == "Add OpenAI API Key…")
     }
 
-    @Test func theTunnelIsInstalledFromItsOwnPageOnly() throws {
-        let unset = SetupContext(phoneTunnel: PreviewData.phoneTunnelUnset)
-        let install = try #require(FixAction("phone:tunnel")?.action(unset))
-        #expect(install.title == "How to Install…")
-        guard case let .openURL(url) = install.effect else {
-            Issue.record("not a page: \(install.effect)")
-            return
-        }
-        #expect(url.host == "developers.cloudflare.com")
-        // Installed: the Phone section, where its hostname is set.
-        #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnel)).effect
-            == .request(.settings(.phone)))
-        // A page that is not a tunnel's own download page is never opened.
-        #expect(FixAction.tunnelPage("https://example.com/cloudflared") == nil)
-        #expect(FixAction.tunnelPage("http://developers.cloudflare.com/") == nil)
+    @Test func ngrokIsDownloadedFromItsOwnSiteOnly() {
+        #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnelUnset)).effect
+            == .request(.settings(.phone)), "set up where its address is")
+        #expect(FixAction.tunnelPage(PreviewData.phoneTunnelUnset.installUrl)?.host == "ngrok.com")
+        #expect(FixAction.tunnelPage(" https://ngrok.com/download/mac-os ") != nil)
+        #expect(FixAction.tunnelPage("https://example.com/ngrok") == nil)
+        #expect(FixAction.tunnelPage("http://ngrok.com/") == nil)
         // Checked as a sign-in's page is: no user, password or port.
-        #expect(FixAction.tunnelPage("https://user@developers.cloudflare.com/") == nil)
-        #expect(FixAction.tunnelPage("https://u:p@developers.cloudflare.com/") == nil)
-        #expect(FixAction.tunnelPage("https://developers.cloudflare.com:8443/") == nil)
-        #expect(FixAction.tunnelPage(" https://developers.cloudflare.com/x ") != nil)
+        #expect(FixAction.tunnelPage("https://user@ngrok.com/") == nil)
+        #expect(FixAction.tunnelPage("https://u:p@ngrok.com/") == nil)
+        #expect(FixAction.tunnelPage("https://ngrok.com:8443/") == nil)
     }
 }

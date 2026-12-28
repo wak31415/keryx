@@ -193,7 +193,7 @@ _SLACK_WORKSPACE = (
 PLUGINS: dict[str, Plugin] = {
     "slack_report": Plugin(
         name="slack_report",
-        title="Slack",
+        title="Slack reports",
         summary='"Send me that on Slack" posts to your DM; PIN lockouts are posted there too',
         formerly="send_to_slack",
         default=True,
@@ -968,8 +968,9 @@ def describe(
     in the file. What a sign-in settles (`by_sign_in`) is no field: the app shows it with
     the account. Settings that do not load show the defaults, and `why` says so.
 
-    `ready` is whether it would work on a call once turned on — its accounts, its settings
-    and its loader — not whether it is on (`on` says that).
+    `follows` is the plugin whose sign-in turns this one on and off, so the app offers no
+    switch of its own for it. `ready` is whether it would work on a call once turned on —
+    its accounts, its settings and its loader — not whether it is on (`on` says that).
     """
     spec = plugin(status.name)
     values = status.values if status.values is not None else defaults(status.name)
@@ -983,13 +984,15 @@ def describe(
                 "title": key.title,
                 "type": FIELD_TYPES[key.kind],
                 "choices": list(key.choices) if key.kind == "choice" else None,
-                "important": key.name in spec.important,
+                # What a sign-in finds by itself is not one of the settings asked first.
+                "important": key.name in spec.important and not spec.sign_in,
                 "value": values[key.name],
             }
             for key in spec.keys
             if not key.by_sign_in
         ],
         "needs": list(spec.needs),
+        "follows": spec.follows or None,
         "ready": why is None,
         "why": why,
     }

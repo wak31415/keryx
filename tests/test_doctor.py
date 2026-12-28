@@ -1248,7 +1248,7 @@ def test_a_check_named_by_a_setting_takes_that_settings_title(healthy):
     checks = by_name(run_doctor_checks(healthy))
 
     assert checks["OPENAI_API_KEY"].as_dict()["title"] == "OpenAI API key"
-    assert checks["PUBLIC_HOST"].as_dict()["title"] == "Public hostname"
+    assert checks["PUBLIC_HOST"].as_dict()["title"] == "Public address"
     assert checks["OPENAI_API_KEY"].as_dict()["name"] == "OPENAI_API_KEY"
 
 

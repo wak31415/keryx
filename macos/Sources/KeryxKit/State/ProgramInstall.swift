@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Installing Cloudflare Tunnel with Homebrew (`brew install cloudflared`), one install at a
+/// Installing ngrok with Homebrew (`brew install ngrok`), one install at a
 /// time, its output read line by line. Homebrew says nothing a person needs to read, so a
 /// line is only ever the detail under the run's own sentence. Whether it worked is asked of
 /// Keryx afterwards (`check`): the tunnel program found on the PATH, or not.
@@ -82,5 +82,5 @@ public final class ProgramInstall {
         await task?.value
     }
 
-    public static let didNotInstall = "Cloudflare Tunnel didn't install."
+    public static let didNotInstall = "ngrok didn't install."
 }

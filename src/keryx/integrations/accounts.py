@@ -11,7 +11,8 @@ what was granted there: Google's services, or what is ticked for a Slack workspa
 
 Connecting and disconnecting are the commands that exist already (`config set KEY --stdin`,
 `config unset`, `auth login`, `auth logout`); `secrets`, `settings` and `signin` say which a
-card uses. `why` is for a card with those buttons on it: a sentence, never a command.
+card uses. `why` is what is wrong with one that is set up in part, for a card with those
+buttons on it — a sentence, never a command — and None for one nobody has connected.
 `used_by` is read from the plugins' own `needs`, so the two sections cannot disagree.
 """
 
@@ -28,8 +29,6 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 GhProbe = Callable[[], "issues.GhStatus"]
 State = tuple[bool, str | None]
-
-NOT_SIGNED_IN = "Not signed in."
 
 
 @dataclass(frozen=True)
@@ -68,7 +67,8 @@ INTEGRATIONS: dict[str, Integration] = {
         ),
         Integration(
             "github", "GitHub", "GitHub",
-            "Files the bugs and feature requests you report on a call as GitHub issues, with gh.",
+            "Files the bugs and ideas you mention on a call as GitHub issues, where anyone can "
+            "read them.",
             settings=("ISSUE_REPORTING", "ISSUE_REPO"), signin="gh",
         ),
         Integration(
@@ -103,7 +103,7 @@ def _google(settings: Settings, gh: GhProbe, spec: Integration) -> State:
         return False, "Only email is connected. Sign in again to add Calendar and Drive."
     if google.mcp_server(settings) is not None:
         return False, "Only agents are connected. Sign in again to use it on a call."
-    return False, NOT_SIGNED_IN
+    return False, None
 
 
 def _slack_workspaces(settings: Settings) -> "list[SlackWorkspace]":
@@ -122,33 +122,33 @@ def _slack(settings: Settings, gh: GhProbe, spec: Integration) -> State:
     except plugins.PluginConfigError:
         return False, "Its settings file does not load; see Diagnostics."
     if not found:
-        return False, NOT_SIGNED_IN
+        return False, None
     lacking = next((each for each in found if each.missing), None)
     if lacking is None:
         return True, None
     return True, f"{lacking.label} still needs {' and '.join(lacking.missing)}. Sign in again."
 
 
-def _secrets(missing: str) -> Callable[[Settings, GhProbe, Integration], State]:
-    def state(settings: Settings, gh: GhProbe, spec: Integration) -> State:
-        if all(_is_set(settings, key) for key in spec.secrets):
-            return True, None
-        return False, missing
+def _secrets(settings: Settings, gh: GhProbe, spec: Integration) -> State:
+    return all(_is_set(settings, key) for key in spec.secrets), None
 
-    return state
+
+def _can_report(settings: Settings) -> bool:
+    """Whether there is a source tree to look in, and the skill that files a report."""
+    checkout = settings.checkout
+    return checkout is not None and (checkout / issues.SKILL).is_file()
 
 
 def _github(settings: Settings, gh: GhProbe, spec: Integration) -> State:
+    if not _can_report(settings):
+        return False, "Bug reports need a copy of Keryx's source code on this machine."
     if not settings.issue_reporting:
-        return False, "Issue reports are off."
-    checkout = settings.checkout
-    if checkout is None or not (checkout / issues.SKILL).is_file():
-        return False, "There is no Keryx checkout with the report skill in it."
+        return False, None
     status = gh()
     if not status.installed:
-        return False, "The GitHub command-line tool, gh, is not installed."
+        return False, "The GitHub command-line tool is not installed."
     if not status.signed_in:
-        return False, "gh is not signed in to GitHub."
+        return False, "Not signed in to GitHub."
     return True, None
 
 
@@ -156,8 +156,8 @@ _STATES: dict[str, Callable[[Settings, GhProbe, Integration], State]] = {
     "google": _google,
     "slack": _slack,
     "github": _github,
-    "openai-admin": _secrets("No admin key yet."),
-    "anthropic-admin": _secrets("No admin key yet."),
+    "openai-admin": _secrets,
+    "anthropic-admin": _secrets,
 }
 
 
@@ -220,7 +220,8 @@ def integrations(
                 for key in spec.secrets
             ],
             "settings": list(spec.settings),
-            "signin": spec.signin,
+            # No sign-in would connect GitHub with no source to look in.
+            "signin": spec.signin if name != "github" or _can_report(settings) else None,
             "accounts": _signed_in_as(settings, name),
             "used_by": used_by(name),
             # So the app knows to ask for the client without reading `why`.

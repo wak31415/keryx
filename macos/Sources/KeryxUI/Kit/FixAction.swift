@@ -133,11 +133,7 @@ enum FixAction: Equatable, Sendable {
         case .phoneWebhooks:
             return open("Point Number Here…", .pointHere)
         case .phoneTunnel:
-            if let page = context.tunnelDownload {
-                // A page, not an installer: the app installs no tunnel itself.
-                return SetupAction(title: "How to Install…", effect: .openURL(page))
-            }
-            return open("Fix…", .settings(.phone))
+            return open("Set Up Address…", .settings(.phone))
         }
     }
 
@@ -170,9 +166,9 @@ enum FixAction: Equatable, Sendable {
         "keryx": "Keryx", "google": "Google", "gmail": "Gmail",
     ]
 
-    /// The pages a tunnel may be downloaded from: the CLI's `install_url` is opened only when
-    /// it is one of these, never whatever a CLI printed.
-    static let tunnelHosts: Set<String> = ["developers.cloudflare.com", "ngrok.com", "dashboard.ngrok.com"]
+    /// Where ngrok may be downloaded from: the CLI's `install_url` is opened only when it is
+    /// here, never whatever a CLI printed.
+    static let tunnelHosts: Set<String> = ["ngrok.com"]
 
     /// Checked as a sign-in's page is (`TrustedLink`): https, one of these hosts, and no
     /// user, password or port.

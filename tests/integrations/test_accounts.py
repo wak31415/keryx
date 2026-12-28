@@ -50,9 +50,7 @@ def test_a_fresh_machine_has_all_five_and_none_is_connected(settings):
     for row in found:
         assert set(row) == KEYS
         assert row["connected"] is False
-        assert row["why"], row["id"]
-        # The app has a button for each: a command in a card is one it cannot run.
-        assert "`" not in row["why"] and "keryx " not in row["why"], row["why"]
+        assert row["why"] is None, "nothing is wrong with one nobody has connected"
         assert all(secret["set"] is False for secret in row["secrets"])
 
 
@@ -106,7 +104,6 @@ def test_the_google_cards_say_whether_the_shared_client_is_saved(settings):
 
 
 def test_google_says_who_is_signed_in_and_what_was_granted(settings):
-    assert rows(settings)["google"]["why"] == "Not signed in."
     assert rows(settings)["google"]["accounts"] == []
 
     signed_in(settings, "ada@example.com", ("gmail", "calendar"))
@@ -191,13 +188,13 @@ def test_the_old_gmail_sign_in_alone_asks_for_the_new_one(settings):
 def test_issue_reports_off_never_asks_gh(settings, checkout):
     found = rows(settings.model_copy(update={"keryx_checkout": checkout}))["github"]
 
-    assert found["connected"] is False and found["why"] == "Issue reports are off."
+    assert found["connected"] is False and found["why"] is None and found["signin"] == "gh"
 
 
 @pytest.mark.parametrize(
     ("gh", "connected", "why"),
     [(GhStatus(installed=True, signed_in=True, account="ada"), True, None),
-     (GhStatus(installed=False), False, "gh"),
+     (GhStatus(installed=False), False, "not installed"),
      (GhStatus(installed=True, signed_in=False), False, "signed in")],
 )
 def test_issue_reports_on_are_as_ready_as_gh(settings, checkout, gh, connected, why):
@@ -210,10 +207,12 @@ def test_issue_reports_on_are_as_ready_as_gh(settings, checkout, gh, connected, 
 
 
 def test_issue_reports_on_without_the_skill_say_so_before_gh(settings, tmp_path):
-    settings = settings.model_copy(update={"issue_reporting": True,
-                                           "keryx_checkout": tmp_path / "nothing"})
+    for on in (True, False):
+        settings = settings.model_copy(update={"issue_reporting": on,
+                                               "keryx_checkout": tmp_path / "nothing"})
+        found = rows(settings)["github"]
 
-    assert "checkout" in rows(settings)["github"]["why"]
+        assert "source code" in found["why"] and found["signin"] is None
 
 
 def test_only_the_ids_asked_for_are_looked_at(settings):

@@ -103,17 +103,17 @@
       "hint": null,
       "fix": "phone:tunnel",
       "state": "missing",
-      "title": "Public hostname"
+      "title": "Public address"
     },
     {
       "name": "tunnel",
       "ok": false,
-      "detail": "the tunnel program, cloudflared, is not installed \u2014 Twilio cannot reach this machine without one",
+      "detail": "the tunnel program, ngrok, is not installed \u2014 Twilio cannot reach this machine without one",
       "severity": "hard",
       "section": "phone",
       "unset": true,
       "unknown": false,
-      "hint": "none of cloudflared, ngrok on PATH; `brew install cloudflared`",
+      "hint": "none of ngrok on PATH; `brew install ngrok`",
       "fix": "phone:tunnel",
       "state": "missing",
       "title": "Tunnel"
@@ -262,7 +262,7 @@
       "title": "Old .env file"
     },
     {
-      "name": "Google for agents",
+      "name": "Let agents use Google",
       "ok": true,
       "detail": "Claude's own connectors carry Gmail and Calendar",
       "severity": "soft",
@@ -272,7 +272,7 @@
       "hint": null,
       "fix": null,
       "state": "ok",
-      "title": "Google for agents"
+      "title": "Let agents use Google"
     },
     {
       "name": "memory",
@@ -301,7 +301,7 @@
       "title": "Projects root"
     },
     {
-      "name": "send_to_slack",
+      "name": "slack_report",
       "ok": true,
       "detail": "on \u2014 posts to D0PLACEHOLD",
       "severity": "soft",
@@ -311,7 +311,7 @@
       "hint": null,
       "fix": null,
       "state": "ok",
-      "title": "Slack"
+      "title": "Slack reports"
     },
     {
       "name": "check_email",

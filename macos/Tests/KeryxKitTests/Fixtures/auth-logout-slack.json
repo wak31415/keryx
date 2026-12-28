@@ -1,0 +1,6 @@
+{
+  "name": "slack",
+  "signed_in": false,
+  "message": "Slack is disconnected. The app stays in Slack until you remove it there.",
+  "url": "https://api.slack.com/apps"
+}

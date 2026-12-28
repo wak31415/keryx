@@ -32,28 +32,31 @@ public enum CommandLog {
     static let modes: [String: Set<String>] = [
         "voice use": ["openai", "server", "here"],
         "voice llm": ["shared", "here", "remote"],
-        "auth login": ["claude", "codex", "google"],
-        "auth logout": ["google"],
+        "auth login": ["claude", "codex", "google", "slack", "github"],
+        "auth logout": ["google", "slack"],
         "auth smoke": ["claude", "codex", "local"],
         "plugins install": plugins,
         "plugins remove": plugins,
         "plugins set": plugins,
     ]
 
-    /// The plugins, by name: Keryx's own four.
-    static let plugins: Set<String> = ["send_to_slack", "check_email", "check_billing", "cluster_stats"]
+    /// The plugins, by name: Keryx's own.
+    static let plugins: Set<String> = [
+        "slack_report", "slack_read", "slack_message", "check_email", "check_calendar", "add_calendar_event",
+        "find_document", "check_billing", "cluster_stats",
+    ]
 
     static let flags: Set<String> = [
         "--json", "--stdin", "--force", "--internal", "--limit", "--days", "--status",
         "--default-agent", "--disable", "--enable", "--llm", "--key-stdin", "--clear-key", "--keep-anyway",
         "--voice", "--pair", "--replace", "--apply", "--yes", "--preview", "--describe", "--explore", "--all",
-        "--voice-llm",
+        "--voice-llm", "--authtoken-stdin",
     ]
 
     /// The flags that take a value: the flag is logged, the value never — `--set=…` when
     /// written as one word, `--set …` as two.
     static let valueFlags: Set<String> = [
-        "--set", "--cluster", "--guard", "--client-file", "--runtime", "--folder", "--model",
+        "--set", "--cluster", "--guard", "--client-file", "--client-id", "--account", "--allow", "--runtime", "--folder", "--model",
     ]
 
     static let elided = "…"

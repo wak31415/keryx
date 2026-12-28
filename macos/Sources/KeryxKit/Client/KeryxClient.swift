@@ -100,13 +100,13 @@ public protocol KeryxClient: Sendable {
     /// Homebrew's `brew` on this Mac, from the PATH Keryx runs with or Homebrew's own
     /// places; `nil` when there is none.
     func homebrew() -> String?
-    /// `brew install cloudflared`, its output line by line: the one program the app installs
+    /// `brew install ngrok`, its output line by line: the one program the app installs
     /// that is not Keryx's, and only after the owner has clicked for it. Whether it worked is
     /// read afterwards (`phone tunnel`): Homebrew's exit is not a line. `stop()` stops it.
-    func installCloudflared(brew: String) -> StoppableStream<String>
-    /// `cloudflared` is in one of the folders `brew` is looked for in: what an install
+    func installNgrok(brew: String) -> StoppableStream<String>
+    /// `ngrok` is in one of the folders `brew` is looked for in: what an install
     /// is checked by, besides `phone tunnel`, which looks only on Keryx's own PATH.
-    func cloudflaredInstalled() -> Bool
+    func ngrokInstalled() -> Bool
 
     /// The Twilio account's numbers. Twilio refusing is the report's `error`.
     func phoneNumbers() async throws -> PhoneNumbers
@@ -117,6 +117,8 @@ public protocol KeryxClient: Sendable {
     func applyPhoneWebhooks() async throws -> WebhooksApplied
     /// The tunnel, its unit, and whether Keryx answers at `PUBLIC_HOST`.
     func phoneTunnel() async throws -> PhoneTunnel
+    /// Saves ngrok's account token in ngrok's own config; on stdin, never argv.
+    func saveTunnelToken(_ token: String) async throws -> TunnelSignIn
 
     // MARK: Service
 
@@ -155,12 +157,15 @@ public protocol KeryxClient: Sendable {
 
     // MARK: Accounts
 
-    /// Signs in to `provider`, as a stream that takes input: `open` (open its link),
-    /// Claude's `code` (send the code the owner was shown), Google's address (send the
-    /// address the browser landed on, after `open`). `clientFile`: Google's OAuth client
-    /// JSON, the first time (`google`). Stops as `pull` does.
-    func signIn(_ provider: SignInProvider, clientFile: String?) -> SignInStream
-    /// Signs out of `google`: its stored token goes.
+    /// Signs in to `provider`: `open` is the page to open, and Claude's `code` asks for the
+    /// code the owner was shown (`send`). Stops as `pull` does.
+    func signIn(_ provider: SignInProvider, options: SignInOptions) -> SignInStream
+    /// What Google's sign-in shows first: whether there is a client, and how one is made.
+    func googleSetup() async throws -> GoogleSetup
+    /// What Slack's shows: its permissions, and the tokens that `allow` takes (what is
+    /// allowed now, with nil).
+    func slackSetup(allow: [String]?) async throws -> SlackSetup
+    /// Signs out of Google or Slack: what is stored of it goes.
     func signOut(_ provider: SignInProvider) async throws -> SignOutResult
     /// The accounts Keryx connects to, and whether each is.
     func integrations() async throws -> IntegrationsReport

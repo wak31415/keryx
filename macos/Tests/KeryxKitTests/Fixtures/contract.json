@@ -515,6 +515,7 @@
     "description": "string",
     "fields": "array",
     "needs": "array",
+    "follows": "string|null",
     "ready": "boolean",
     "why": "string|null"
    },

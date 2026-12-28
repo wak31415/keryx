@@ -13,6 +13,9 @@ public enum TrustedLink {
         "accounts.google.com", "github.com",
     ]
 
+    /// The pages a sign-in's own steps are on: Google's console and Slack's apps.
+    public static let setupHosts: Set<String> = ["console.cloud.google.com", "api.slack.com"]
+
     /// What a refused address says.
     public static let refusal = "Keryx won't open that address."
 

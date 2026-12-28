@@ -14,10 +14,10 @@
       "description": "Opens the garage door. Say that it is opening, and nothing else."
     },
     {
-      "name": "send_to_slack",
+      "name": "slack_report",
       "needs_pin": true,
-      "file": "send_to_slack.py",
-      "description": "Send Ada a written message on Slack, in the direct-message channel they already use for this. Needs the PIN \u2014 call it anyway and let it ask. Only call it when they have explicitly asked for something in writing \u2014 \"send me that\", \"Slack me that\", \"put it on Slack\", \"text me the link\", \"I want that in writing\". Never call it unasked, however awkward the content is to say out loud, and never volunteer a written copy of something you have already said; but when they ask for what you just said in writing, that is exactly what to send, with this tool. If something truly will not survive being spoken \u2014 a long link, a list of ten things \u2014 offer it in half a sentence (\"want that on Slack?\") and call this only once they say yes. When it comes back sent, say so in a few words, once. For anything a subagent produced (a file, a plot, a report), dispatch the sending to Claude instead: it can attach the file itself."
+      "file": "slack_report.py",
+      "description": "Send the owner a written message on Slack, in the direct-message channel they already use for this. Needs the PIN \u2014 call it anyway and let it ask. Only call it when they have explicitly asked for something in writing \u2014 \"send me that\", \"Slack me that\", \"put it on Slack\", \"text me the link\", \"I want that in writing\". Never call it unasked, however awkward the content is to say out loud, and never volunteer a written copy of something you have already said; but when they ask for what you just said in writing, that is exactly what to send, with this tool. If something truly will not survive being spoken \u2014 a long link, a list of ten things \u2014 offer it in half a sentence (\"want that on Slack?\") and call this only once they say yes. When it comes back sent, say so in a few words, once. A finished task's whole report is posted to Slack by itself when the task lands: when they ask for one, say it is there already \u2014 never send it again, and never dispatch work to send it. For a file or a plot a subagent made, dispatch the sending to Claude: it can attach the file itself."
     },
     {
       "name": "tides",

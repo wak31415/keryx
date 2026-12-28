@@ -105,7 +105,10 @@ extension ScreenCatalog {
             Entry("wizard-phone-partway", size: size) {
                 wizard(.phone, model: fresh(values: twilioAccount, phone: .connected))
             },
-            Entry("wizard-phone-point-here", size: size) {
+            Entry("wizard-phone-authtoken", size: size) {
+                wizard(.phone, model: fresh(values: twilioAccount, phone: .signedOut))
+            },
+            Entry("wizard-phone-all-set", size: size) {
                 wizard(.phone, model: fresh(values: twilioAccount.merging([
                     "TWILIO_NUMBER": .string("+15550001111"),
                 ]) { $1 }, phone: .reachable))
@@ -218,7 +221,7 @@ extension ScreenCatalog {
 
     // MARK: - Models
 
-    enum PhoneState { case none, connected, reachable, pointed, refused }
+    enum PhoneState { case none, connected, signedOut, reachable, pointed, refused }
 
     /// A new Mac (or `plan`), with `values` saved, Claude signed in or not, the PIN, the local
     /// models, the phone as far as `phone`, and scripts for the runs.
@@ -244,6 +247,12 @@ extension ScreenCatalog {
         case .connected:
             (numbers, tunnel, webhooks) = (PreviewData.phoneNumbers, PreviewData.phoneTunnelUnset,
                                            PreviewData.phoneWebhooksUnset)
+        case .signedOut:
+            var signedOut = PreviewData.phoneTunnel
+            signedOut.signedIn = false
+            signedOut.publicHost = nil
+            signedOut.reachable = nil
+            (numbers, tunnel, webhooks) = (PreviewData.phoneNumbers, signedOut, PreviewData.phoneWebhooksUnset)
         case .reachable:
             set(&config, "PUBLIC_HOST", .string("keryx.example.com"))
             (numbers, tunnel, webhooks) = (PreviewData.phoneNumbers, PreviewData.phoneTunnel, PreviewData.phoneWebhooks)

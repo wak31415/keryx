@@ -169,7 +169,7 @@ In the Mac app: the Phone tab.
 | `TWILIO_AUTH_TOKEN` | Twilio auth token | key | (secret) | never | Your Twilio auth token. |
 | `TWILIO_NUMBER` | Twilio number | key |  | no | The Twilio number Keryx answers and calls from, in E.164. |
 | `SMS_ENABLED` | Text messages (SMS) | key | `false` | never | Whether Keryx may text at all. Off: many Twilio accounts cannot send SMS in their region, and Slack is the written channel. Outbound calls are unaffected. |
-| `PUBLIC_HOST` | Public hostname | key |  | never | The public hostname Twilio reaches this machine on, e.g. `keryx.example.com`: the name routed to your tunnel. |
+| `PUBLIC_HOST` | Public address | key |  | never | The public hostname Twilio reaches this machine on, e.g. `keryx.example.com`: the name routed to your tunnel. |
 | `CLOUDFLARE_TUNNEL` | Cloudflare tunnel | advanced | `keryx` | never | The Cloudflare tunnel the service runs beside Keryx on Linux (`keryx service install`, and `scripts/dev.sh` in a clone). |
 | `HOST` | Phone server address | advanced | `127.0.0.1` | never | The address the phone server binds. |
 | `PORT` | Phone server port | advanced | `8080` | never | The port the phone server binds. |
@@ -206,7 +206,7 @@ In the Mac app: the Integrations screen.
 | `GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret | key | (secret) | never | The Google OAuth client secret, with the id above. |
 | `GOOGLE_CLIENT_SECRETS_FILE` | OAuth client file | advanced |  | no | The OAuth client JSON the Google Cloud console downloads, for a client of your own (desktop or web shape). Blank: `KERYX_HOME/google_client_secret.json`, where `keryx setup` and `keryx auth login google --client-file` put it. |
 | `USER_GOOGLE_EMAIL` | Google account | key |  | no | The Google account signed in; `keryx auth login google` fills it in. |
-| `GOOGLE_WORKSPACE_MCP` | Google for agents | key | `false` | no | Give every subagent Google tools (the workspace-mcp server) for the services your Google sign-in connected. `keryx auth login google` turns it on; set it to false to keep the sign-in for the answers on a call only (the email, calendar and document plugins). |
+| `GOOGLE_WORKSPACE_MCP` | Let agents use Google | key | `false` | no | Give every subagent Google tools (the workspace-mcp server) for the services your Google sign-in connected. `keryx auth login google` turns it on; set it to false to keep the sign-in for the answers on a call only (the email, calendar and document plugins). |
 
 ## Accounts for the add-ons
 
@@ -227,8 +227,8 @@ In the Mac app: the Integrations screen.
 
 | Setting | Title | In the app | Default | Service may change | What it is |
 |---|---|---|---|---|---|
-| `ISSUE_REPORTING` | GitHub issue reports | key | `false` | never | Whether a bug or a feature request for Keryx, said on a call, may be filed as a GitHub issue by a subagent, with `gh`. `keryx setup` asks; only you can turn it on. |
-| `ISSUE_REPO` | Issue repository | advanced | `wak31415/keryx` | never | The GitHub repository (`owner/name`) those issues are filed on. |
+| `ISSUE_REPORTING` | Bug reports | key | `false` | never | Whether a bug or a feature request for Keryx, said on a call, may be filed as a GitHub issue by a subagent, with `gh`. `keryx setup` asks; only you can turn it on. |
+| `ISSUE_REPO` | Bug report repository | advanced | `wak31415/keryx` | never | The GitHub repository (`owner/name`) those issues are filed on. |
 
 ## Limits and retention
 

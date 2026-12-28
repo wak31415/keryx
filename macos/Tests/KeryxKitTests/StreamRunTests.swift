@@ -204,7 +204,7 @@ import KeryxPreview
 
         for provider in SignInProvider.allCases {
             let signIn = makeRun()
-            signIn.start(reason: "x", { client.signIn(provider, clientFile: nil) })
+            signIn.start(reason: "x", { client.signIn(provider, options: SignInOptions()) })
             await signIn.settled()
             #expect(signIn.result?.name == provider.rawValue)
         }
@@ -214,7 +214,7 @@ import KeryxPreview
         let client = PreviewClient(signIn: .answering([.open(url: "https://x.example", code: nil), .code],
                                                       then: [.done(SignedIn(name: "claude", message: "In."))]))
         let run = makeRun()
-        run.start(reason: "x", takes: .oneLine, { client.signIn(.claude, clientFile: nil) })
+        run.start(reason: "x", takes: .oneLine, { client.signIn(.claude, options: SignInOptions()) })
         #expect(await eventually { run.activity?.wantsCode == true })
         #expect(run.send("c#s"))
         await run.settled()

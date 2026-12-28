@@ -60,7 +60,7 @@ public struct WebhooksApplied: Codable, Sendable, Equatable {
 
 /// `keryx phone tunnel --json`: the tunnel that puts this machine in front of Twilio.
 public struct PhoneTunnel: Codable, Sendable, Equatable {
-    /// `cloudflared` or `ngrok`, whichever is on PATH.
+    /// The tunnel program on PATH: `ngrok`, the one Keryx runs on a Mac.
     public var kind: String?
     public var binary: String?
     public var publicHost: String?
@@ -69,12 +69,20 @@ public struct PhoneTunnel: Codable, Sendable, Equatable {
     /// `error` set for one that is not a bare hostname.
     public var reachable: Bool?
     public var error: String?
-    /// Where to get cloudflared while no tunnel program is on PATH, else `nil`. A page the
-    /// CLI names: opened only through `FixAction.tunnelDownload`'s check. Optional for an
+    /// ngrok has its account's token; `nil` with no ngrok, or from a CLI older than this.
+    public var signedIn: Bool?
+    /// Where to get ngrok while it is not on PATH, else `nil`. A page the
+    /// CLI names: opened only through `FixAction.tunnelPage`'s check. Optional for an
     /// older CLI.
     public var installUrl: String?
-    /// The public hostname the tunnel's own configuration already routes here
-    /// (cloudflared's ingress, ngrok's reserved domain), to offer for `PUBLIC_HOST`. `nil`
+    /// The public hostname ngrok's own configuration already routes here, to offer for `PUBLIC_HOST`. `nil`
     /// from a CLI without it, or when it names none.
     public var hostname: String?
+}
+
+/// `keryx phone tunnel --authtoken-stdin --json`: ngrok's token saved in its own config.
+public struct TunnelSignIn: Codable, Sendable, Equatable {
+    public var signedIn: Bool
+
+    public init(signedIn: Bool) { self.signedIn = signedIn }
 }

@@ -1,0 +1,1 @@
+{"event": "done", "name": "slack", "message": "Slack is connected to Acme.", "account": "Acme", "allow": ["requests"], "manifest": null, "url": null}

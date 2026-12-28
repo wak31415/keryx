@@ -50,7 +50,9 @@ import KeryxPreview
 
     @Test func pluginsSayTheirFieldsByType() throws {
         let plugins = PreviewData.plugins
-        #expect(plugins.plugins.map(\.name) == ["send_to_slack", "check_email", "check_billing", "cluster_stats"])
+        #expect(plugins.plugins.map(\.name) == [
+            "slack_report", "slack_read", "slack_message", "check_email", "check_calendar", "add_calendar_event",
+            "find_document", "check_billing", "cluster_stats"])
         let billing = try #require(plugins.plugin("check_billing"))
         #expect(billing.on && !billing.ready && billing.needs == ["openai-admin", "anthropic-admin"])
         let budget = try #require(billing.fields.first { $0.key == "monthly_budget" })
@@ -66,10 +68,11 @@ import KeryxPreview
         let report = PreviewData.integrations
         #expect(report.integrations.map(\.id) == ["google", "slack", "github", "openai-admin",
                                                    "anthropic-admin"])
-        #expect(report.integration("slack")?.secrets.first == IntegrationSecret(key: "SLACK_BOT_TOKEN",
-                                                                              title: "Slack bot token", set: true))
+        #expect(report.integration("openai-admin")?.secrets.first == IntegrationSecret(
+            key: "OPENAI_ADMIN_KEY", title: "OpenAI admin key", set: false))
+        #expect(report.integration("slack")?.accounts.first?.title == "Acme")
         #expect(report.integration("google")?.signInProvider == .google)
-        #expect(SignInProvider.allCases.filter(\.canSignOut) == [.google])
+        #expect(SignInProvider.allCases.filter(\.canSignOut) == [.google, .slack])
     }
 
     @Test func tasksFixtureDecodes() throws {

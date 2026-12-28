@@ -1,0 +1,110 @@
+{
+  "name": "google",
+  "client_saved": false,
+  "account": null,
+  "services": [
+    {
+      "id": "gmail",
+      "title": "Gmail",
+      "description": "agents read, label, draft and send mail, and email answers on a call",
+      "connected": false
+    },
+    {
+      "id": "calendar",
+      "title": "Calendar",
+      "description": "agents see your calendars and create or change events, and calendar answers on a call",
+      "connected": false
+    },
+    {
+      "id": "drive",
+      "title": "Drive",
+      "description": "agents find and read your files, and create or change the ones Keryx made, and document answers on a call",
+      "connected": false
+    },
+    {
+      "id": "docs",
+      "title": "Docs",
+      "description": "agents read and edit documents",
+      "connected": false
+    },
+    {
+      "id": "sheets",
+      "title": "Sheets",
+      "description": "agents read and edit spreadsheets",
+      "connected": false
+    },
+    {
+      "id": "slides",
+      "title": "Slides",
+      "description": "agents read and edit presentations",
+      "connected": false
+    }
+  ],
+  "client": {
+    "why": "Google's terms do not let open-source apps like Keryx ship a shared sign-in key, so you make your own, once.",
+    "question": "Which Google account will you sign in to Keryx with?",
+    "answers": [
+      {
+        "id": "personal",
+        "title": "A personal Google account (Gmail or your own domain)",
+        "recommended": true,
+        "intro": "Google's Personal mode makes it in about a minute, with no \"unverified app\" warning and no expiry. Open the link signed in as the account Keryx will use: Google lets only that account sign in with it.",
+        "steps": [
+          {
+            "title": "Create a project as the account Keryx will use",
+            "text": "Sign in as the account Keryx should act as, and create a new project when it offers one, not one already used for something else.",
+            "url": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+          },
+          {
+            "title": "Name the client, agree, and choose Continue",
+            "text": "Give the client any name, tick the box to agree, then choose Continue.",
+            "url": null
+          },
+          {
+            "title": "Download the JSON file, or copy the Client ID and Client Secret",
+            "text": "Choose Download JSON if it is offered, or copy the Client ID and the Client Secret: Google shows the secret only once.",
+            "url": null
+          }
+        ]
+      },
+      {
+        "id": "published",
+        "title": "A work or school account, such as a university's",
+        "recommended": false,
+        "intro": "Make the app with a personal Google account, then sign in to it with your work or school account.",
+        "steps": [
+          {
+            "title": "Create a project with a personal Google account",
+            "text": "In a browser signed in to a personal Google account, create a new project here: not one Google's Personal mode page made or offered, since those can't be published.",
+            "url": "https://console.cloud.google.com/projectcreate"
+          },
+          {
+            "title": "Turn on Google's APIs",
+            "text": "With that project selected at the top of the page, turn on the six APIs Keryx uses, in one click.",
+            "url": "https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com,docs.googleapis.com,sheets.googleapis.com,slides.googleapis.com"
+          },
+          {
+            "title": "Set up the app, with the audience External",
+            "text": "Set up the app: choose Get started. Any name, your email for support, Audience External, not Personal, a contact email, then agree and Create.",
+            "url": "https://console.cloud.google.com/auth/overview"
+          },
+          {
+            "title": "Publish the app",
+            "text": "Publish it, still as the personal account: under Audience, choose Publish app and confirm, so it is In production. Nothing is sent to Google for review, the \"unverified app\" warning stays, and no test users are needed. Without this, every sign-in ends after 7 days.",
+            "url": "https://console.cloud.google.com/auth/audience"
+          },
+          {
+            "title": "Create a Desktop client and download its JSON file",
+            "text": "Make the client: Desktop app, any name, Create, then Download JSON, or copy the Client ID and the Client Secret.",
+            "url": "https://console.cloud.google.com/auth/clients/create"
+          },
+          {
+            "title": null,
+            "text": "Give the file or the Client ID at the question below, then sign in with your work or school account. Google says it hasn't verified the app: choose Advanced, then Go to the app's name.",
+            "url": null
+          }
+        ]
+      }
+    ]
+  }
+}

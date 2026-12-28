@@ -94,7 +94,7 @@ enum AgentSignInWording {
         switch provider {
         case .claude: "Claude Code agent"
         case .codex: "Codex agent"
-        case .google: nil
+        case .google, .slack, .github: nil
         }
     }
 

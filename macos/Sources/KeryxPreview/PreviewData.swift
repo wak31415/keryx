@@ -86,15 +86,21 @@ public enum PreviewData {
     public static var phoneWebhooks: PhoneWebhooks { decode("phone-webhooks.json") }
     public static var phoneWebhooksUnset: PhoneWebhooks { decode("phone-webhooks-unset.json") }
     public static var phoneWebhooksMatching: PhoneWebhooks { decode("phone-webhooks-matching.json") }
-    /// `phone tunnel --json`: cloudflared answering at its host (faked run; `reachable` by
+    /// `phone tunnel --json`: ngrok signed in and answering at its host (faked run; `reachable` by
     /// hand), and no host and no tunnel (sandbox).
     public static var phoneTunnel: PhoneTunnel { decode("phone-tunnel.json") }
     public static var phoneTunnelUnset: PhoneTunnel { decode("phone-tunnel-unset.json") }
 
+    /// `auth login google|slack --describe --json` from the sandbox, neither connected;
+    /// Slack's again with every box ticked.
+    public static var googleSetup: GoogleSetup { decode("google-setup.json") }
+    public static var slackSetup: SlackSetup { decode("slack-setup.json") }
+    public static var slackSetupAll: SlackSetup { decode("slack-setup-all.json") }
+
     /// `integrations --json` from the sandbox: Slack connected, the rest not.
     public static var integrations: IntegrationsReport { decode("integrations.json") }
-    /// `plugins list --json` from the sandbox: Slack on, Email answers installed and
-    /// refused, Billing on and not ready, Cluster stats off.
+    /// `plugins list --json` from the sandbox: Slack reports on, Email answers installed and
+    /// refused, Billing on and not ready, the rest off.
     public static var plugins: PluginsReport { decode("plugins.json") }
     /// `tools --json` from the sandbox: the plugins' tools and two of the owner's, one file
     /// that will not import and one plugin refused.

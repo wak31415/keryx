@@ -624,6 +624,16 @@ import KeryxTestSupport
         let unset = PhoneSteps(facts: WizardFacts(plan: fresh, config: PreviewData.config), numbers: PreviewData.phoneNumbersUnset,
                                tunnel: PreviewData.phoneTunnelUnset, webhooks: nil)
         #expect(!unset.canContinue(pickedNumber: nil, typedHost: "keryx.example.com"), "no account, no Continue")
+        // ngrok is installed and has no account yet: nothing would reach this Mac.
+        var signedOut = PreviewData.phoneTunnel
+        signedOut.signedIn = false
+        let waiting = PhoneSteps(facts: facts, numbers: PreviewData.phoneNumbers, tunnel: signedOut,
+                                 webhooks: PreviewData.phoneWebhooks)
+        #expect(!waiting.tunnelReady && !waiting.reachDone)
+        #expect(!waiting.canContinue(pickedNumber: nil, typedHost: "keryx.example.com"))
+        signedOut.signedIn = nil
+        #expect(PhoneSteps(facts: facts, numbers: nil, tunnel: signedOut, webhooks: nil).tunnelReady,
+                "an older Keryx cannot say, and it is not held back for it")
     }
 
     @Test func setUpLaterIsRecordedThroughTheCLI() {
@@ -845,7 +855,8 @@ import KeryxTestSupport
         let tunnel = try #require(doctor.checks.first { $0.name == "tunnel" })
         #expect(ChecklistWording.title(tunnel) == "Cloudflare Tunnel" && ChecklistWording.detail(tunnel) == "Not installed")
         #expect(doctor.checks.allSatisfy { !ChecklistWording.detail($0).contains("this machine") })
-        #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnel)).title == "Fix…")
+        #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnel)).title
+            == "Set Up Address…")
     }
 
     /// The owner's rule is absolute: no unit label (`dev.keryx.*`) and no "service"
@@ -885,8 +896,6 @@ import KeryxTestSupport
         #expect(ProjectContextSheet.progress("[tool] Grep TODO") == "Grep TODO")
         #expect(WizardWording.signedIn("stored subscription login", agent: "Claude") == "Signed in on your Claude plan")
         #expect(WizardWording.signedIn("ANTHROPIC_API_KEY (API key)", agent: "Claude") == "Signed in with an API key")
-        #expect(PhoneSteps.tunnelName("cloudflared") == "Cloudflare Tunnel")
-        #expect(PhoneSteps.shortURL("https://demo.twilio.com/welcome/voice/") == "demo.twilio.com/welcome/voice/")
     }
 
     @Test func phoneNumbersInThePickerAreGroupedToo() {

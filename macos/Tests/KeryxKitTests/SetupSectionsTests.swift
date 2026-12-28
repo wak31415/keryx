@@ -153,7 +153,7 @@ import KeryxPreview
             == "keryx auth smoke local --json")
     }
 
-    // MARK: - Cloudflare Tunnel, with Homebrew
+    // MARK: - ngrok, with Homebrew
 
     @Test func homebrewIsFoundOnThePathOrInItsOwnPlaces() {
         let none = CLIClient(location: .fixture, runner: FakeRunner(), files: FakeFileSystem())
@@ -173,18 +173,18 @@ import KeryxPreview
     }
 
     @Test func whatBrewInstalledIsFoundWhereBrewWasFound() {
-        // brew from Homebrew's own folder, not on Keryx's PATH: cloudflared is found beside it.
+        // brew from Homebrew's own folder, not on Keryx's PATH: ngrok is found beside it.
         let client = CLIClient(location: .fixture, runner: FakeRunner(),
-                               files: FakeFileSystem(executables: ["/opt/homebrew/bin/brew", "/opt/homebrew/bin/cloudflared"]))
+                               files: FakeFileSystem(executables: ["/opt/homebrew/bin/brew", "/opt/homebrew/bin/ngrok"]))
         #expect(client.homebrew() == "/opt/homebrew/bin/brew")
-        #expect(client.cloudflaredInstalled())
-        #expect(!CLIClient(location: .fixture, runner: FakeRunner(), files: FakeFileSystem()).cloudflaredInstalled())
+        #expect(client.ngrokInstalled())
+        #expect(!CLIClient(location: .fixture, runner: FakeRunner(), files: FakeFileSystem()).ngrokInstalled())
     }
 
     @Test func anInstallThatWorkedOutsideKeryxsPathReadsAsWorked() async {
         let client = StubClient {
             $0.homebrew = "/opt/homebrew/bin/brew"
-            $0.cloudflaredInstalled = true
+            $0.ngrokInstalled = true
             $0.phoneTunnel = .success(PreviewData.phoneTunnelUnset)
         }
         let model = AppModel.stubbed(client)
@@ -194,18 +194,18 @@ import KeryxPreview
         #expect(model.tunnelOutsideKeryxPath, "and the frame says why Keryx doesn't see it")
     }
 
-    @Test func installingTheTunnelIsBrewInstallCloudflaredAndNothingElse() async throws {
+    @Test func installingTheTunnelIsBrewInstallNgrokAndNothingElse() async throws {
         let fake = FakeRunner()
-        fake.lineResponder = { _ in ["==> Fetching cloudflared", "", "🍺  cloudflared was installed"] }
+        fake.lineResponder = { _ in ["==> Fetching ngrok", "", "🍺  ngrok was installed"] }
         let client = CLIClient(location: .fixture, runner: fake)
         var lines: [String] = []
-        for try await line in client.installCloudflared(brew: "/opt/homebrew/bin/brew") { lines.append(line) }
+        for try await line in client.installNgrok(brew: "/opt/homebrew/bin/brew") { lines.append(line) }
         let request = try #require(fake.requests.last)
         #expect(request.executable == "/opt/homebrew/bin/brew")
-        #expect(request.arguments == ["install", "cloudflared"])
+        #expect(request.arguments == ["install", "ngrok"])
         #expect(request.environment["KERYX_ACTOR"] == nil && request.timeout == nil)
         #expect(request.mergesStderr, "Homebrew says its errors on stderr")
-        #expect(lines == ["==> Fetching cloudflared", "🍺  cloudflared was installed"], "blank lines dropped")
+        #expect(lines == ["==> Fetching ngrok", "🍺  ngrok was installed"], "blank lines dropped")
         #expect(CommandLog.describe(executable: request.executable, arguments: request.arguments) == "brew …")
     }
 
@@ -217,13 +217,13 @@ import KeryxPreview
         let failed = ProgramInstall()
         // As the runner hands it over with stderr merged: Homebrew's error after its progress.
         failed.start(StoppableStream(AsyncThrowingStream {
-            $0.yield("==> Fetching cloudflared")
+            $0.yield("==> Fetching ngrok")
             $0.yield("Error: no bottle available")
             $0.finish()
         })) { false }
         await failed.settled()
         #expect(failed.phase == .failed(StreamFailure(ProgramInstall.didNotInstall,
-                                                      detail: "==> Fetching cloudflared\nError: no bottle available")))
+                                                      detail: "==> Fetching ngrok\nError: no bottle available")))
     }
 
     @Test func aCancelledInstallLeavesNothingAndQuittingStopsIt() async throws {

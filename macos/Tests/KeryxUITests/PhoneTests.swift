@@ -130,16 +130,13 @@ import KeryxPreview
         #expect(PhoneWording.applyTitle(PreviewData.phoneWebhooks) == "Point +15550001111 at This Mac?")
     }
 
-    @Test func theTunnelSaysWhatIsMissing() {
-        #expect(PhoneWording.tunnel(PreviewData.phoneTunnel) == PhoneWording.Line(tone: .ok, text: "Installed", hint: "cloudflared"))
-        #expect(PhoneWording.tunnel(PreviewData.phoneTunnelUnset).hint.map(AppFacing.isFit) == true, "no command")
-        #expect(PhoneWording.reachable(PreviewData.phoneTunnel).text == "Keryx answers at keryx.example.com")
-        #expect(PhoneWording.reachable(PreviewData.phoneTunnelUnset).text == "No public hostname yet")
+    @Test func anAddressThatDoesNotAnswerIsTheOnlyThingSaidOfIt() {
+        #expect(PhoneWording.unreachable(PreviewData.phoneTunnel) == nil)
+        #expect(PhoneWording.unreachable(PreviewData.phoneTunnelUnset) == nil, "no address to try yet")
         var bad = PreviewData.phoneTunnel
         bad.reachable = false
         bad.error = "PUBLIC_HOST must be a bare hostname"
-        #expect(PhoneWording.reachable(bad).hint == "PUBLIC_HOST must be a bare hostname.")
-        #expect(PhoneWording.tunnelService(PreviewData.phoneTunnelUnset).text == "Not yet")
+        #expect(PhoneWording.unreachable(bad)?.detail == "PUBLIC_HOST must be a bare hostname")
     }
 }
 

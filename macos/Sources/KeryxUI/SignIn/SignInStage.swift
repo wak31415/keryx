@@ -4,28 +4,26 @@ import KeryxKit
 /// Where a sign-in sheet is: what it shows and which buttons it offers, read from the one
 /// `signInRun` every sign-in shares.
 enum SignInStage: Equatable {
-    /// Not started: what will happen, and Sign In.
+    /// Not started: Google's and Slack's questions, or a moment before the browser opens.
     case ready
     /// Another sign-in holds `signInRun`: this one waits for it.
     case busyElsewhere(SignInProvider?)
     /// Started, with nothing to open yet.
-    case starting(String)
-    /// The page is open, and the sign-in waits for the browser (Claude before its code).
+    case starting
+    /// The page is open, and the sign-in waits for the browser.
     case browser(StreamRun<SignedIn>.Link)
-    /// Codex's page is open, with its code to type there.
+    /// The page is open, with a code to type there (Codex, GitHub).
     case deviceCode(StreamRun<SignedIn>.Link)
     /// Claude showed a code, and the CLI waits for it.
     case wantsCode(StreamRun<SignedIn>.Link)
-    /// Google landed the browser on an address, which the CLI waits for.
-    case wantsAddress(StreamRun<SignedIn>.Link)
-    /// The code or the address went in; the CLI is checking it.
+    /// The code went in; the CLI is checking it.
     case checking
     case cancelling
     case failed(StreamFailure)
     case finished(SignedIn)
 
     /// `kind`'s stage. `startedHere`: this sheet started the run `signInRun` holds;
-    /// `signingIn`: whose run that is. `sent`: this sheet has handed the CLI its line.
+    /// `signingIn`: whose run that is. `sent`: this sheet has handed the CLI its code.
     static func of(_ kind: SignInProvider, phase: StreamRun<SignedIn>.Phase?, signingIn: SignInProvider?,
                    startedHere: Bool, sent: Bool) -> SignInStage {
         let busy = phase == .cancelling || { if case .running = phase { true } else { false } }()
@@ -41,23 +39,17 @@ enum SignInStage: Equatable {
         case let .finished(done):
             return .finished(done)
         case let .running(activity):
-            guard let link = activity.link else { return .starting(activity.message) }
-            switch kind {
-            case .claude:
-                if activity.wantsCode { return .wantsCode(link) }
-                return sent ? .checking : .browser(link)
-            case .google:
-                return sent ? .checking : .wantsAddress(link)
-            case .codex:
-                return .deviceCode(link)
-            }
+            guard let link = activity.link else { return .starting }
+            if activity.wantsCode { return .wantsCode(link) }
+            if sent { return .checking }
+            return link.code == nil ? .browser(link) : .deviceCode(link)
         }
     }
 
     /// The page the browser should show now; `nil` when there is none.
     var link: StreamRun<SignedIn>.Link? {
         switch self {
-        case let .browser(link), let .deviceCode(link), let .wantsCode(link), let .wantsAddress(link): link
+        case let .browser(link), let .deviceCode(link), let .wantsCode(link): link
         default: nil
         }
     }
@@ -65,9 +57,88 @@ enum SignInStage: Equatable {
     /// A run is going in it (Cancel stops the run rather than closing the sheet).
     var isRunning: Bool {
         switch self {
-        case .starting, .browser, .deviceCode, .wantsCode, .wantsAddress, .checking: true
+        case .starting, .browser, .deviceCode, .wantsCode, .checking: true
         default: false
         }
+    }
+}
+
+/// Google's sign-in before it starts: which account it is for, and the client the owner
+/// makes once. Nothing of it is asked while a client is saved.
+package struct GoogleForm: Equatable {
+    var setup: GoogleSetup
+    /// `GoogleSetup.Answer.id`.
+    package var answer: String
+    /// The question is answered, and its steps are shown.
+    package var answered = false
+    package var file: String?
+    var clientID = ""
+    var secret = ""
+    /// The saved client did not work, so another is asked for.
+    var replacing = false
+
+    package init(_ setup: GoogleSetup) {
+        self.setup = setup
+        answer = (setup.client.answers.first(where: \.recommended) ?? setup.client.answers.first)?.id ?? ""
+    }
+
+    var needsClient: Bool { !setup.clientSaved || replacing }
+    var chosen: GoogleSetup.Answer? { setup.client.answers.first { $0.id == answer } }
+    /// Those with a title: one without is what the app's own fields are for.
+    var steps: [GoogleSetup.Step] { chosen?.steps.filter { $0.title != nil } ?? [] }
+    /// Google warns about an app it has not looked at, which the recommended way never is.
+    var warnsUnverified: Bool { chosen?.recommended == false }
+
+    /// What Sign In starts with; `nil` until there is a client to give.
+    var options: SignInOptions? {
+        guard needsClient else { return SignInOptions() }
+        if let file { return SignInOptions(clientFile: file) }
+        let id = SignInWording.line(clientID), secret = SignInWording.line(secret)
+        guard !id.isEmpty, !secret.isEmpty else { return nil }
+        return SignInOptions(clientID: id, secrets: [secret])
+    }
+}
+
+/// Slack's sign-in before it starts: what Keryx may do there, then the tokens that takes.
+package struct SlackForm: Equatable {
+    /// For what is ticked once `answered`, for what is allowed now before.
+    var setup: SlackSetup
+    package var ticked: Set<String>
+    package var answered = false
+    /// The tokens typed, by `SlackSetup.Token.id`.
+    var tokens: [String: String] = [:]
+
+    package init(_ setup: SlackSetup) {
+        self.setup = setup
+        ticked = Set(setup.permissions.filter(\.ticked).map(\.id))
+    }
+
+    /// `--allow`, in the order the boxes are shown.
+    var allow: [String] { setup.permissions.map(\.id).filter(ticked.contains) }
+    var missing: [SlackSetup.Token] { setup.tokens.filter { !$0.saved } }
+
+    /// Something is ticked that Slack does not allow yet.
+    var adds: Bool { setup.permissions.contains { ticked.contains($0.id) && !$0.ticked } }
+    /// What is ticked is what is allowed already.
+    var isUnchanged: Bool { ticked == Set(setup.permissions.filter(\.ticked).map(\.id)) }
+    /// There is something to do in Slack before connecting: an app to make or change, or a
+    /// token to copy. Taking a permission away needs neither.
+    var needsSlack: Bool { !missing.isEmpty || adds }
+    /// What the app in Slack becomes, while there is one to change.
+    var manifest: String? { adds ? setup.manifest : nil }
+
+    /// The missing tokens by the page of Slack's that shows them, in Slack's order.
+    var pages: [(title: String, tokens: [SlackSetup.Token])] {
+        missing.reduce(into: []) { pages, token in
+            let page = String(token.place.prefix { $0 != ">" }).trimmingCharacters(in: .whitespaces)
+            if pages.last?.title == page { pages[pages.count - 1].tokens.append(token) } else { pages.append((page, [token])) }
+        }
+    }
+
+    /// What Connect starts with; `nil` until each missing token is typed.
+    var options: SignInOptions? {
+        let given = missing.map { SignInWording.line(tokens[$0.id] ?? "") }
+        return given.contains("") ? nil : SignInOptions(allow: allow, secrets: given)
     }
 }
 
@@ -79,61 +150,55 @@ public enum SignInWording {
         case .claude: "Claude"
         case .codex: "Codex"
         case .google: "Google"
+        case .slack: "Slack"
+        case .github: "GitHub"
         }
     }
 
     /// The sheet's title.
     static func title(_ provider: SignInProvider) -> String {
-        "Sign In to \(name(provider))"
+        provider.canSignOut ? "Connect \(name(provider))" : "Sign In to \(name(provider))"
     }
 
-    /// What signing in does, and what the owner will be asked to do.
-    static func intro(_ provider: SignInProvider) -> String {
-        switch provider {
-        case .claude:
-            "Claude's tasks run on your Claude subscription. Your browser opens Claude's sign-in page; once you "
-                + "approve, it shows a code to paste here."
-        case .codex:
-            "Codex's tasks run on your ChatGPT plan. Your browser opens OpenAI's sign-in page, where you type the "
-                + "code shown here."
-        case .google:
-            "Gmail and Calendar, for Email answers and agents' tasks. Your browser opens Google's consent page; "
-                + "allow everything it asks. It then lands on a page that doesn't load. Copy that page's address "
-                + "and paste it here."
-        }
-    }
-
-    /// The line under the spinner while the run waits.
-    static func waiting(_ stage: SignInStage, provider: SignInProvider) -> String? {
+    /// The line beside the spinner while the run waits.
+    static func waiting(_ stage: SignInStage) -> String {
         switch stage {
-        case let .starting(message): message
-        case .browser:
-            provider == .claude
-                ? "Approve the sign-in in your browser. Claude then shows a code."
-                : "Waiting for you to approve the sign-in in your browser…"
-        case .deviceCode: "Waiting for you to finish in your browser…"
-        case .checking: provider == .claude ? "Checking the code…" : "Finishing the sign-in…"
+        case .browser, .deviceCode: "Waiting for your browser…"
+        case .checking: "Checking…"
         case .cancelling: "Stopping…"
-        default: nil
+        default: "Connecting…"
         }
     }
 
     static let codePrompt = "Paste the code Claude showed"
-    static let addressPrompt = "Paste the address your browser landed on"
-    static let deviceCodeLead = "Type this code on the page that opened:"
+    static let deviceCodeLead = "Enter this code in your browser"
+    /// Google's page about an app it has not looked at, said while it is on screen.
+    static let unverified = "If Google says the app isn't verified, choose Advanced, then continue."
+    static let pasteManifest = "Paste this into your app's App Manifest page in Slack, then reinstall the app."
+    static let copyTokens = "Install the app, then copy its tokens."
+    /// The one scope Slack asks the owner to pick by hand, for the token that has to have it.
+    static let appTokenScope = "With the connections:write scope"
+    /// Said when the code could not be handed to the CLI (it had stopped reading).
+    static let notSent = "The code didn't go through. Cancel and try again."
 
-    /// Why it failed, as the sheet says it: a missing Google client in the app's words,
-    /// anything else as the CLI said it.
-    static func failure(_ message: String) -> String {
-        if GoogleClient.isMissing(message) {
-            return "There's no Google OAuth client yet. Choose the client file you downloaded, then try again."
-        }
-        return Wording.sentence(Wording.capitalised(message))
+    /// The page to get `gh`, GitHub's own program, from.
+    static let getGitHub = URL(string: "https://cli.github.com")!
+
+    /// Why it failed: as the CLI said it.
+    static func failure(_ failure: StreamFailure) -> StreamFailure {
+        var said = failure
+        said.message = Wording.sentence(Wording.capitalised(failure.message))
+        return said
     }
 
-    /// Said under a finished sign-in: a token kept as a setting is loaded by a restart.
-    static func finished(_ done: SignedIn) -> String? {
-        done.stored == nil ? nil : "Keryx starts using it after its next restart."
+    /// What Google was asked for and did not allow: "Gmail wasn't allowed. Sign in again and
+    /// tick it." `nil` when it allowed everything.
+    static func notAllowed(_ done: SignedIn) -> String? {
+        let names = done.missing.map(Wording.capitalised)
+        guard !names.isEmpty else { return nil }
+        return names.count == 1 ? "\(names[0]) wasn't allowed. Sign in again and tick it."
+            : "\(names.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) weren't allowed. "
+                + "Sign in again and tick them."
     }
 
     static func busyElsewhere(_ other: SignInProvider?) -> String {
@@ -147,26 +212,10 @@ public enum SignInWording {
         link.flatMap { try? TrustedLink.url($0.url) }
     }
 
-    /// The address Google's consent page sends the browser to, as the one line Google's
-    /// sign-in reads: http on this Mac (localhost, 127.0.0.1 or [::1]) with a `code` or an
-    /// `error` in its query. `nil` for anything else — stdin closes after one line, so a
-    /// wrong paste would end the sign-in.
-    public static func landingAddress(_ typed: String) -> String? {
-        let text = line(typed)
-        guard !text.isEmpty, let parts = URLComponents(string: text), parts.scheme?.lowercased() == "http",
-              let host = parts.host?.lowercased(), ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host),
-              parts.user == nil, parts.password == nil,
-              parts.queryItems?.contains(where: { ($0.name == "code" || $0.name == "error") && $0.value != nil }) == true
-        else { return nil }
-        return text
+    /// A step's own page: Google's console or Slack's apps, checked the same way.
+    static func setupPage(_ url: String?) -> URL? {
+        url.flatMap { TrustedLink.url($0, on: TrustedLink.setupHosts) }
     }
-
-    /// Said under the address field while what is in it is not that address.
-    static let notLandingAddress =
-        "That isn't the address Google sent your browser to. It begins http://localhost and has code= in it."
-
-    /// Said when the line could not be handed to the CLI (it had stopped reading).
-    static let notSent = "The sign-in had stopped listening, so that didn't reach it. Cancel, and start it again."
 
     /// What quitting during the sign-in to `provider` loses.
     public static func quitDetail(_ provider: SignInProvider) -> String {

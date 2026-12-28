@@ -1,10 +1,11 @@
 {
-  "kind": "cloudflared",
-  "binary": "/opt/homebrew/bin/cloudflared",
+  "kind": "ngrok",
+  "binary": "/opt/homebrew/bin/ngrok",
   "public_host": "keryx.example.com",
   "unit_installed": true,
   "reachable": true,
   "error": null,
+  "signed_in": true,
   "install_url": null,
   "hostname": "keryx.example.com"
 }

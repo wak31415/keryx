@@ -2,10 +2,10 @@ import AppKit
 import KeryxKit
 import SwiftUI
 
-/// Tools: what the assistant can do on a call. The built-in web search and its model; the
-/// four add-ons, each on or off with its settings and the account it reads; and the owner's
-/// own tools in the tools folder, with any the next call would refuse and why. Nothing here
-/// needs a restart: tools load with each call.
+/// Tools: what the assistant can do on a call. The plugins, each on or off with its
+/// settings or the account it needs first; the web search's model; and the owner's own tools
+/// in the tools folder, with any the next call would refuse and why. Nothing here needs a
+/// restart: tools load with each call.
 public struct ToolsView: View {
     /// The settings this screen owns (`config list`'s `screen`): the web search's model.
     nonisolated static let keys: Set<String> = [WebSearchSection.key]
@@ -17,7 +17,6 @@ public struct ToolsView: View {
     @State private var failures: [String: StreamFailure]
     /// The settings of plugins that are off, until they are turned on.
     @State private var drafts: [String: PluginDraft] = [:]
-    @State private var turningOff: Plugin?
     /// The plugin asked for by another window (`AppRequest.plugin`), marked a moment.
     @State private var marked: String?
 
@@ -34,20 +33,23 @@ public struct ToolsView: View {
         StateView(model.plugins, section: "Tools", retry: { Task { await model.refresh(.plugins) } }) { report in
             ScrollViewReader { proxy in
             Form {
-                WebSearchSection()
-                ForEach(report.plugins) { plugin in
-                    PluginCard(
-                        plugin: plugin,
-                        working: working.contains(plugin.name),
-                        failure: failures[plugin.name],
-                        draft: Binding(get: { drafts[plugin.name] ?? PluginDraft() },
-                                       set: { drafts[plugin.name] = $0 }),
-                        turnOn: { turnOn(plugin) },
-                        askOff: { turningOff = plugin },
-                        save: { values, title in save(plugin, values, title: title) },
-                        marked: marked == plugin.name)
-                    .id(plugin.name)
+                ForEach(PluginsWording.groups(report, integrations: model.integrations.value)) { group in
+                    Section {
+                        ForEach(group.plugins) { card($0, connectsAbove: group.connect != nil) }
+                    } header: {
+                        if let title = group.title {
+                            HStack {
+                                Text(title)
+                                Spacer()
+                                if let connect = group.connect {
+                                    Button("Connect…") { model.request(connect) }
+                                        .controlSize(.small)
+                                }
+                            }
+                        }
+                    }
                 }
+                WebSearchSection()
                 OwnToolsSection(directory: report.directory)
             }
             .formStyle(.grouped)
@@ -71,24 +73,26 @@ public struct ToolsView: View {
         .task {
             await model.refresh(.plugins, .tools, .integrations)
             if model.sshHosts.value == nil { await model.refresh(.sshHosts) }
+            if model.config.value == nil { await model.refresh(.config) }
         }
-        .confirmationDialog(question?.title ?? "", isPresented: Binding(
-            get: { turningOff != nil }, set: { if !$0 { turningOff = nil } }
-        ), presenting: turningOff) { plugin in
-            Button(question?.button ?? "Turn Off", role: .destructive) { turnOff(plugin) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text(question?.message ?? "")
-        }
+    }
+
+    private func card(_ plugin: Plugin, connectsAbove: Bool) -> some View {
+        PluginCard(
+            plugin: plugin,
+            connectsAbove: connectsAbove,
+            working: working.contains(plugin.name),
+            failure: failures[plugin.name],
+            draft: Binding(get: { drafts[plugin.name] ?? PluginDraft() }, set: { drafts[plugin.name] = $0 }),
+            turnOn: { turnOn(plugin) },
+            turnOff: { turnOff(plugin) },
+            save: { values, title in save(plugin, values, title: title) },
+            marked: marked == plugin.name)
     }
 
     /// The plugin `request` asks this screen to show (`RequestAnswer`); `nil` for another.
     static func answers(_ request: AppRequest) -> String? {
         if case let .plugin(name) = RequestAnswer.of(request) { name } else { nil }
-    }
-
-    private var question: IntegrationQuestion? {
-        turningOff.map { PluginsWording.turnOffQuestion($0, assistant: Wording.assistant(model.status.value)) }
     }
 
     // MARK: - Actions
@@ -134,35 +138,22 @@ public struct ToolsView: View {
     }
 }
 
-/// The owner's own voice tools: what each does and whether it needs the PIN, any file the
-/// next call would refuse and why, and the folder they are in.
-/// The built-in web search: its model, and the key it uses, which is the voice's.
+/// The web search's model: it is built in, and there only with an OpenAI key.
 struct WebSearchSection: View {
     nonisolated static let key = "OPENAI_WEB_SEARCH_MODEL"
 
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Section {
-            if let row = model.config.value?.first(where: { $0.key == Self.key }) {
-                ConfigRowView(row: row, titles: Wording.titles(model.config.value))
-            }
-        } header: {
-            Text("Web Search")
-        } footer: {
-            HStack(spacing: 4) {
-                Text("Built in. It uses the OpenAI key from")
-                    .foregroundStyle(.secondary)
-                Button("Settings › Voice") { model.request(.settings(.voice)) }
-                    .buttonStyle(.link)
-            }
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let config = model.config.value ?? []
+        if config.first(where: { $0.key == "OPENAI_API_KEY" })?.set == true {
+            Section { ConfigRows(rows: AgentsView.rows(config, [Self.key]), titles: Wording.titles(config), focus: nil) }
         }
-        .task { if model.config.value == nil { await model.refresh(.config) } }
     }
 }
 
+/// The owner's own voice tools: each by name, any file the next call would refuse and why,
+/// and the folder they are in.
 package struct OwnToolsSection: View {
     let directory: String
 
@@ -173,38 +164,26 @@ package struct OwnToolsSection: View {
     }
 
     package var body: some View {
-        let assistant = Wording.assistant(model.status.value) ?? "the assistant"
         Section {
             switch (model.tools.value, model.tools.error) {
             case let (report?, _):
                 let own = PluginsWording.ownTools(report, plugins: model.plugins.value)
                 if own.tools.isEmpty, own.refused.isEmpty {
-                    Text("You don't have any tools yet. To create your first one, just go ahead and call me!")
+                    Text("Ask \(Wording.assistant(model.status.value) ?? "the assistant") on a call to make a tool.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(own.tools) { tool in
-                    LabeledContent {
-                        Text(tool.needsPin ? "Needs PIN" : "No PIN")
-                            .foregroundStyle(.secondary)
-                    } label: {
-                        Text(tool.name)
-                        Text(PluginsWording.firstSentence(tool.description))
-                            .lineLimit(2)
+                    LabeledContent(tool.name) {
+                        if tool.needsPin { Text("Needs PIN") }
                     }
                     .help(tool.description)
                 }
                 ForEach(own.refused) { refused in
-                    LabeledContent {
-                        HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                                .accessibilityHidden(true)
-                            Text("Not loading")
-                                .foregroundStyle(.secondary)
-                        }
-                    } label: {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(refused.file)
                         Text(PluginsWording.refusal(refused.reason))
+                            .font(.callout)
+                            .problemStyle(.warning)
                             .textSelection(.enabled)
                         if PluginsWording.refusal(refused.reason) == PluginsWording.couldNotLoad {
                             DetailsDisclosure(refused.reason)
@@ -212,32 +191,17 @@ package struct OwnToolsSection: View {
                     }
                 }
             case let (nil, error?):
-                Text(error.message)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                ErrorText(error: error)
             case (nil, nil):
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text("Reading the tools folder…").foregroundStyle(.secondary)
-                }
-            }
-            LabeledContent {
-                Button("Reveal Tools Folder") { Reveal.inFinder(directory) }
-            } label: {
-                Text("Tools folder")
-                Text((directory as NSString).abbreviatingWithTildeInPath)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(directory)
+                ProgressView().controlSize(.small)
             }
         } header: {
-            Text("Your Own Tools")
-        } footer: {
-            Text("A tool of your own is a Python file in the tools folder, loaded with each call: no restart. "
-                + "To make one, ask \(assistant) on a call or any coding agent; it follows Keryx's custom tools skill.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Text("Your Own Tools")
+                Spacer()
+                Button("Show in Finder") { Reveal.inFinder(directory) }
+                    .controlSize(.small)
+            }
         }
     }
 }

@@ -3,8 +3,8 @@ import KeryxUI
 import SwiftUI
 
 extension ScreenCatalog {
-    /// The Plugins section and the owner's own tools: the plugins as a sandbox has
-    /// them (Slack on, Email answers on and not loading, Billing on and not ready, Cluster
+    /// The Tools section and the owner's own tools: the plugins as a sandbox has
+    /// them (Slack reports on, Email answers on and not loading, Billing on and not ready, Cluster
     /// stats off), every account connected with Cluster stats on and a host in its table, a
     /// plugin that would not turn on, the owner's own tools (and none), a list that failed
     /// to load, and the window.
@@ -19,8 +19,8 @@ extension ScreenCatalog {
                     integrations: .success(everyAccount), plugins: .success(allOn))))
             },
             Entry("tools-failure", size: CGSize(width: 720, height: 520)) {
-                ToolsView(failures: ["send_to_slack": StreamFailure(
-                    "Slack wasn't turned on.", detail: "send_to_slack was not turned on: channel_id is empty (or name "
+                ToolsView(failures: ["slack_report": StreamFailure(
+                    "Couldn't turn on Slack reports.", detail: "slack_report was not turned on: channel_id is empty (or name "
                         + "an mcp_server whose config has one)")])
                     .environment(AppModel.preview(client: PreviewClient(plugins: .success(slackOff))))
             },
@@ -79,12 +79,12 @@ extension ScreenCatalog {
     private static var slackOff: PluginsReport {
         var report = PreviewData.plugins
         report.plugins = report.plugins.map { plugin in
-            guard plugin.name == "send_to_slack" else { return plugin }
+            guard plugin.name == "slack_report" else { return plugin }
             var plugin = plugin
             plugin.on = false
             plugin.installed = false
             plugin.ready = false
-            plugin.why = "Needs the ID of your Slack DM channel."
+            plugin.why = "Needs the ID of a Slack channel to post to."
             for field in plugin.fields.indices { plugin.fields[field].value = .string("") }
             return plugin
         }
@@ -94,7 +94,7 @@ extension ScreenCatalog {
     /// Only the plugins' own tools, and nothing refused.
     private static var onlyPlugins: ToolsReport {
         var report = PreviewData.tools
-        report.tools = report.tools.filter { ["check_billing", "send_to_slack"].contains($0.name) }
+        report.tools = report.tools.filter { ["check_billing", "slack_report"].contains($0.name) }
         report.refused = []
         return report
     }

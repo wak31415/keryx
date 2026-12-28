@@ -68,7 +68,7 @@ enum ConfigDescriptions {
         "APPROVAL_BASH_ALLOW":
             "The only shell commands a keypad digit may ever run, matched word for word; only git push and git "
             + "commit may carry arguments. Widening this list widens exactly what a phone keypad can run.",
-        "CLOUDFLARE_TUNNEL": "The Cloudflare tunnel that runs beside Keryx in the background.",
+        "CLOUDFLARE_TUNNEL": "The Cloudflare tunnel Keryx runs beside itself on Linux.",
         "SERVICE_MANAGER":
             "What restarts Keryx when it asks to be restarted: auto is launchd or systemd, but only while Keryx "
             + "runs under it; none refuses.",

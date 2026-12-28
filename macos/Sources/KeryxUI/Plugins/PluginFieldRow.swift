@@ -125,12 +125,6 @@ struct ClusterTableRows: View {
     var body: some View {
         let available = PluginsWording.clusterHosts(hosts, taken: Set(table.keys))
         Group {
-            if table.isEmpty {
-                LabeledContent(field.title) {
-                    Text("None yet")
-                        .foregroundStyle(.secondary)
-                }
-            }
             ForEach(table.keys.sorted(), id: \.self) { alias in
                 LabeledContent {
                     HStack(spacing: 8) {
@@ -151,19 +145,17 @@ struct ClusterTableRows: View {
                     }
                 } label: {
                     Text(alias)
-                    Text(sshDetail(alias))
+                    if let problem = sshProblem(alias) { Text(problem) }
                 }
             }
-            if available.isEmpty {
-                Text(hosts == nil ? "Reading the hosts in your SSH config…"
-                    : "No other host in your SSH config has a ControlMaster. Cluster stats only asks over an ssh "
-                        + "login you already have open, never one of its own.")
-                    .font(.callout)
+            if hosts == nil {
+                ProgressView().controlSize(.small)
+            } else if available.isEmpty {
+                Text(table.isEmpty ? "No cluster found" : "No other cluster found")
                     .foregroundStyle(.secondary)
-                    .help(PluginFieldRow.sshConfigPath)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .help("A cluster is found by its host in \(PluginFieldRow.sshConfigPath), with ControlMaster set.")
             } else {
-                LabeledContent {
+                LabeledContent("Add a Cluster") {
                     HStack(spacing: 8) {
                         Picker("Host", selection: $host) {
                             Text("Choose…").tag("")
@@ -181,10 +173,6 @@ struct ClusterTableRows: View {
                         Button("Add", action: add)
                             .disabled(!canAdd)
                     }
-                } label: {
-                    Text("Add a host")
-                    Text("One with a ControlMaster in your SSH config, and its GPU partition")
-                        .help(PluginFieldRow.sshConfigPath)
                 }
             }
         }
@@ -204,12 +192,12 @@ struct ClusterTableRows: View {
         commit(next)
     }
 
-    /// "ada@login.cluster.example.edu, connected": whether its master is up now.
-    private func sshDetail(_ alias: String) -> String {
-        guard let found = hosts?.hosts.first(where: { $0.alias.lowercased() == alias }) else {
+    /// Why it would not answer now: gone from the ssh config, or nobody is logged in to it.
+    private func sshProblem(_ alias: String) -> String? {
+        guard let hosts else { return nil }
+        guard let found = hosts.hosts.first(where: { $0.alias.lowercased() == alias }) else {
             return "Not in your SSH config"
         }
-        let login = found.user.isEmpty ? found.hostname : "\(found.user)@\(found.hostname)"
-        return "\(login), \(found.masterAlive ? "connected" : "not connected")"
+        return found.masterAlive ? nil : "Not logged in"
     }
 }

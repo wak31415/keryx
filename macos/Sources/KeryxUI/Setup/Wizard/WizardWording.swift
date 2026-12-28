@@ -162,28 +162,8 @@ package enum WizardWording {
     // MARK: - Phone Line
 
     package static let phoneTitle = "Phone Line"
-    package static func phoneSentence(_ assistant: String) -> String {
-        "A number to call \(assistant) on, and a way for Twilio to reach this Mac."
-    }
+    package static func phoneSentence(_ assistant: String) -> String { "A number to call \(assistant) on." }
     package static let setUpLater = "Set Up Later"
-    /// Beside Point It Here….
-    package static let pointHereCaption = "Twilio still sends calls to the old address. This is the one change "
-        + "Keryx makes outside this Mac."
-    /// Sub-step 1, before an account is connected.
-    package static let twilioIntro = "Your Account SID and Auth Token are on the front page of the Twilio "
-        + "Console. No account yet? A trial one is free and comes with a number."
-    /// Sub-step 3: why, before anything is asked.
-    package static let reachIntro = "Twilio has to be able to reach this Mac from the internet. Keryx uses "
-        + "Cloudflare Tunnel, a small free program, to let calls in."
-    package static let addressLabel = "Address for calls"
-    package static let addressCaption = "A hostname on a domain you own, routed to this tunnel in Cloudflare."
-    package static let noDomain = "No domain? Cloudflare Tunnel needs one that you own. Choose Set Up Later, "
-        + "and come back to Settings › Phone when you have one."
-    package static let tunnelMissing = "Not installed yet"
-    /// Under "Installing Cloudflare Tunnel…": Homebrew's own lines are for Show Details.
-    package static let tunnelInstalling = "Homebrew is downloading it. This takes a minute."
-    /// Installed where Homebrew puts it, which the PATH Keryx runs with does not reach.
-    package static let tunnelOutsidePath = "Installed, in a folder Keryx doesn't look in yet"
 
     // MARK: - Checking and Ready
 
