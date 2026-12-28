@@ -29,24 +29,23 @@ public struct SessionsView: View {
             }
         }
         .toolbar {
-            ToolbarItemGroup {
-                Picker("Show", selection: $model.statusFilter) {
-                    ForEach(SessionWording.filters, id: \.self) { filter in
-                        Text(SessionWording.filterTitle(filter)).tag(filter)
+            ToolbarItem {
+                Menu(SessionWording.filterTitle(model.statusFilter)) {
+                    Picker("Show", selection: $model.statusFilter) {
+                        ForEach(SessionWording.filters, id: \.self) { filter in
+                            Text(SessionWording.filterTitle(filter)).tag(filter)
+                        }
                     }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    Toggle("Show Keryx's Own Sessions", isOn: $model.includeHousekeeping)
                 }
-                .pickerStyle(.menu)
-                .help("Show sessions by status")
-
-                Toggle(isOn: $model.includeHousekeeping) {
-                    Label("Show Housekeeping", systemImage: "wrench.and.screwdriver")
-                }
-                .help("Show Housekeeping: the sessions Keryx starts for itself, such as updating the memory")
+                .help("Filter")
+                .accessibilityLabel("Filter")
             }
         }
         .task {
             await model.refresh(.tasks)
-            await model.refresh(.usage)
         }
         .onChange(of: model.includeHousekeeping) {
             Task { await model.refresh(.tasks) }
@@ -81,12 +80,12 @@ public struct SessionsView: View {
         if let id = model.selectedTaskID {
             let detail = model.taskDetail[id]
             if let task = current(id) {
-                SessionTimeline(task: task, detail: detail, assistant: assistant)
+                SessionTimeline(task: task, detail: detail)
                     .id(id)
             } else {
                 StateView(detail ?? Loadable(isLoading: true), section: "Session",
                           retry: { Task { await model.loadTask(id) } }) { value in
-                    SessionTimeline(task: value.task, detail: detail, assistant: assistant)
+                    SessionTimeline(task: value.task, detail: detail)
                 }
                 .id(id)
             }
@@ -111,10 +110,6 @@ public struct SessionsView: View {
         return id
     }
 
-    private var assistant: String {
-        Wording.assistant(model.status.value) ?? "your assistant"
-    }
-
     // MARK: - Empty
 
     @ViewBuilder private func empty(anyAtAll: Bool) -> some View {
@@ -122,15 +117,13 @@ public struct SessionsView: View {
             ContentUnavailableView {
                 Label("No \(SessionWording.filterTitle(filter)) Sessions",
                       systemImage: "bubble.left.and.text.bubble.right")
-            } description: {
-                Text(SessionWording.noneMatching(filter))
             } actions: {
                 Button("Show All") { model.statusFilter = nil }
             }
         } else {
             ContentUnavailableView(
                 "No Sessions", systemImage: "bubble.left.and.text.bubble.right",
-                description: Text("Sessions started from your calls to \(assistant) appear here."))
+                description: Text("Sessions you start on a call appear here."))
         }
     }
 
@@ -149,7 +142,7 @@ public struct SessionsView: View {
     }
 }
 
-/// The source list, in days, with the 30 days' totals under it.
+/// The source list, in days.
 private struct SessionList: View {
     let sessions: [TaskItem]
 
@@ -173,22 +166,6 @@ private struct SessionList: View {
                 guard let id else { return }
                 // After the list has laid out, so a session opened from the menu is in view.
                 Task { @MainActor in proxy.scrollTo(id) }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let usage = model.usage.value {
-                VStack(spacing: 0) {
-                    Divider()
-                    Text(SessionWording.footer(usage, housekeeping: model.includeHousekeeping))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 12)
-                }
-                .background(.bar)
             }
         }
     }

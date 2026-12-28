@@ -10,16 +10,15 @@ import SwiftUI
 ///
 /// A key Keryx can check (`SecretCheck.keys`) is checked before it is saved, with
 /// `config verify KEY --stdin`: Save checks first and saves once the key works; a key that
-/// does not is said why, and Save becomes Save Anyway. Verify checks without saving.
+/// does not is said why, and Save becomes Save Anyway.
 package struct SecretSheet: View {
     let key: String
     /// The setting's name for a person ("OpenAI API key"), which labels the field.
     let title: String
     /// The secret is already set, so saving replaces it.
     let replacing: Bool
-    /// Where the secret goes instead of `config set --stdin`, and what the footer says of it.
+    /// Where the secret goes instead of `config set --stdin`.
     private let keep: ((String) -> Void)?
-    private let footnote: String
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -34,18 +33,14 @@ package struct SecretSheet: View {
         self.init(key: key, title: title, replacing: replacing, typed: "")
     }
 
-    static let stored = "Stored privately on this Mac; never shown again."
-
     /// `typed`: what the field starts holding — the catalog's dots, never a real secret.
     /// `check`: where the check starts — the catalog's states; otherwise not yet checked.
     package init(key: String, title: String, replacing: Bool, typed: String,
-                 footnote: String = SecretSheet.stored, check: SecretCheck = .unchecked,
-                 keep: ((String) -> Void)? = nil) {
+                 check: SecretCheck = .unchecked, keep: ((String) -> Void)? = nil) {
         self.key = key
         self.title = title
         self.replacing = replacing
         self.keep = keep
-        self.footnote = footnote
         _value = State(initialValue: typed)
         _check = State(initialValue: check)
     }
@@ -78,8 +73,6 @@ package struct SecretSheet: View {
                         if let error {
                             ErrorText(error.said(ConfigWording.notSaved(title)))
                         }
-                        Text(footnote)
-                            .foregroundStyle(.secondary)
                     }
                     .font(.callout)
                 }
@@ -101,11 +94,6 @@ package struct SecretSheet: View {
                     .keyboardShortcut(.cancelAction)
                     // The save would still land after the sheet had gone.
                     .disabled(saving)
-                if checks {
-                    Button("Verify") { verify(thenSave: false) }
-                        .disabled(value.isEmpty || busy)
-                        .help("Checks the key with its provider, without saving it")
-                }
                 Button(checks ? check.saveTitle : "Save", action: save)
                     .keyboardShortcut(savesAnyway ? nil : .defaultAction)
                     .disabled(value.isEmpty || busy)
@@ -127,9 +115,8 @@ package struct SecretSheet: View {
     /// Save would save a key that did not work.
     private var savesAnyway: Bool { checks && check.savesAnyway }
 
-    /// Asks Keryx whether what is typed works, saving nothing; `thenSave`: and saves it
-    /// when it does.
-    private func verify(thenSave: Bool) {
+    /// Asks Keryx whether what is typed works, and saves it when it does.
+    private func verifyThenSave() {
         guard !value.isEmpty, !busy else { return }
         let typed = value
         check = .checking
@@ -145,14 +132,14 @@ package struct SecretSheet: View {
                 return
             }
             check = SecretCheck(answer)
-            if thenSave, case .works = check { save() }
+            if case .works = check { save() }
         }
     }
 
     private func save() {
         guard !value.isEmpty, !busy else { return }
         if checks, check.mustCheckFirst {
-            verify(thenSave: true)
+            verifyThenSave()
             return
         }
         if let keep {

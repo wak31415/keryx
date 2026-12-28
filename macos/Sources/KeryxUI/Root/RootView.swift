@@ -5,6 +5,7 @@ import SwiftUI
 /// found, or has files to move first, that takes the detail's place whatever is selected.
 public struct RootView: View {
     @Environment(AppModel.self) private var model
+    @State private var footerApplies = false
 
     public init() {}
 
@@ -36,9 +37,10 @@ public struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
             } detail: {
                 detail
+                    .onPreferenceChange(FooterApplies.self) { footerApplies = $0 }
             }
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { ApplyChangesButton() }
+                ToolbarItem(placement: .primaryAction) { ApplyChangesButton(filled: !footerApplies) }
             }
             // A request that only shows its section is answered by showing it.
             .onChange(of: model.requested, initial: true) { _, requested in
@@ -46,7 +48,6 @@ public struct RootView: View {
                 model.didHandle(requested)
             }
             .navigationTitle(onboarding ? "Keryx" : model.selection.title)
-            .navigationSubtitle(onboarding ? "" : subtitle)
         }
         .frame(minWidth: 860, minHeight: 560)
     }
@@ -94,15 +95,10 @@ public struct RootView: View {
     private var onboarding: Bool {
         model.menuState == .notFound
     }
-
-    /// "Running", "2 results not yet reported": the state, in a few words.
-    private var subtitle: String {
-        Wording.shortStatus(model.menuState).map(Wording.capitalised) ?? ""
-    }
 }
 
 /// The mark and the name at the top of the sidebar, on every screen; the mark moves while a
-/// session runs, as the Overview's does.
+/// session runs.
 struct SidebarBrand: View {
     @Environment(AppModel.self) private var model
 

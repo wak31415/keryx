@@ -11,7 +11,7 @@
   "issues": {"steps": ["issues"], "cli": ["issues.run_section", "issues._check_gh"], "app": ["IntegrationCard", "SignInSheet"]},
   "profile": {"steps": ["profile"], "cli": ["profile.run_section"], "app": ["ProfileSheet"]},
   "projects": {"steps": ["projects"], "cli": ["project_context.run_section", "project_context._ask_folders", "project_context._review_projects", "project_context._review_facts"], "app": ["ProjectContextSheet"]},
-  "service": {"steps": ["service"], "cli": ["sections.run_service"], "app": ["FinishFrame", "WelcomeFrame"], "why": "The app starts Keryx itself and keeps it running while it is open; it asks only whether to open at login."}
+  "service": {"steps": ["service"], "cli": ["sections.run_service"], "app": ["FinishFrame"], "why": "The app starts Keryx itself and keeps it running while it is open, so its setup has nothing to ask."}
  },
  "cli": {
   "agents._choose_agents": ["checkbox"],
@@ -65,11 +65,10 @@
   "ProfileSheet": ["TextField", "Toggle", "Toggle"],
   "ProjectContextSheet": ["Picker", "Toggle", "Toggle"],
   "AboutYouFrame": ["OptionMenu", "Picker", "SecureField", "SecureField", "TextField", "TextField"],
-  "ModelsFrame": ["OptionMenu", "OptionMenu", "OptionMenu", "Picker", "Picker", "Picker"],
+  "ModelsFrame": ["OptionMenu", "Picker", "Picker", "Picker", "RadioRows", "RadioRows"],
   "ModelServerBranch": ["OptionMenu", "Picker", "TextField"],
   "VoiceServerBranch": ["TextField"],
   "PhoneLineFrame": ["Picker", "TextField"],
-  "WelcomeFrame": ["Toggle"],
   "SignInSheet": ["TextField"],
   "GoogleQuestions": ["Picker", "SecureField", "TextField"],
   "SlackQuestions": ["SecureField", "Toggle"],

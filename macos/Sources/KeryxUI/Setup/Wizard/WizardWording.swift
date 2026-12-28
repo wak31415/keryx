@@ -2,7 +2,7 @@ import Foundation
 import KeryxKit
 
 /// What the wizard says. The assistant is named as `ASSISTANT_NAME` names it ("Lyra"), the
-/// service is Keryx, and this Mac is "this Mac". One sentence under every title.
+/// service is Keryx, and this Mac is "this Mac".
 package enum WizardWording {
     package static func stepOf(_ index: Int, _ count: Int) -> String { "Step \(index) of \(count)" }
 
@@ -15,65 +15,50 @@ package enum WizardWording {
 
     package static let welcomeTitle = "Welcome to Keryx"
 
-    /// Fresh, resuming, or reviewing; `frames` is how many questions this run asks (its
-    /// frames but Welcome and the last).
-    package static func welcome(mode: SetupWizardMode, resuming: Bool, left: Int, frames: Int,
-                                assistant: String) -> String {
-        if mode == .review { return "Go through every setting again. What's set already is filled in." }
-        if resuming {
-            return left == 1 ? "Pick up where you left off. One thing is still to set."
-                : "Pick up where you left off. \(WizardNumbers.word(left)) things are still to set."
-        }
-        let steps = WizardNumbers.word(max(frames, 1))
-        let short = frames == 1 ? "short step" : "short steps"
-        return "\(assistant) answers your phone calls and hands tasks to a coding agent on this Mac. "
-            + "Setup takes \(steps.lowercased()) \(short)."
+    /// Under the title: what Keryx does, or that setup goes on; nothing for a review.
+    package static func welcome(mode: SetupWizardMode, resuming: Bool, assistant: String) -> String? {
+        if mode == .review { return nil }
+        return resuming ? "Pick up where you left off."
+            : "\(assistant) answers your phone calls and runs coding sessions on this Mac."
     }
 
     package static func welcomeButton(resuming: Bool) -> String { resuming ? "Continue Setup" : "Get Started" }
 
     /// What a new owner will need, said before they start.
     package static let welcomeNeeds = "You need an OpenAI API key, a Claude or ChatGPT plan, and a Twilio account "
-        + "with a phone number. You can set up the phone later."
+        + "with a phone number."
 
     package static let needsUpdatingTitle = "Keryx Needs Updating"
-    package static let needsUpdating = "The Keryx on this Mac is older than this app and has no setup wizard. "
-        + "Update Keryx, then open setup again."
+    package static let needsUpdating = "Update Keryx, then open setup again."
     package static let notFoundTitle = "Keryx Wasn't Found"
-    package static let notFound = "Keryx for Mac needs Keryx installed on this Mac, and couldn't find it. "
-        + "Locate the keryx command, or install Keryx first."
+    package static let notFound = "Install Keryx, or choose the folder it's in."
     package static let checkingThisMac = "Checking this Mac…"
 
     // MARK: - About You
 
     package static let aboutTitle = "About You"
-    package static let aboutSentence = "Your name, your phone numbers and your PIN."
-    /// Under Your Phone.
-    package static func callersCaption(_ assistant: String) -> String { "\(assistant) answers calls from these numbers only." }
+    /// The number fields' tooltip; the first of several says it is called first.
+    package static func callersCaption(_ assistant: String) -> String { "\(assistant) answers calls from these numbers only" }
     package static let ownerPlaceholder = "the owner"
     package static func ringsThisOne(_ assistant: String) -> String { "\(assistant) calls this number first" }
 
     // MARK: - Models
 
     package static let modelsTitle = "Voice and Agent"
-    package static func modelsSentence(_ assistant: String) -> String {
-        "Where \(assistant)'s voice and the coding agent run: in the cloud or on this Mac."
-    }
-
     package static func voicePlace(_ place: VoicePlace) -> String {
         switch place {
         case .openai: "OpenAI"
         case .thisMac: "This Mac"
-        case .elsewhere: "Elsewhere"
+        case .elsewhere: "Your Own Server"
         }
     }
 
-    package static func voiceCaption(_ place: VoicePlace, tight: Bool) -> String {
+    /// What the voice costs there, beside its name.
+    package static func voiceCaption(_ place: VoicePlace) -> String? {
         switch place {
-        case .openai: "Most natural and fastest. About 6 to 11 cents a minute."
-        case .thisMac: tight ? "Three open models. Slower, and memory is tight on this Mac."
-            : "Three open models. Free and private, but slower."
-        case .elsewhere: "A voice server of your own"
+        case .openai: "About $0.06 to $0.11 a minute"
+        case .thisMac: "Free, slower"
+        case .elsewhere: nil
         }
     }
 
@@ -82,37 +67,23 @@ package enum WizardWording {
         case .claude: "Claude"
         case .codex: "Codex"
         case .thisMac: "This Mac"
-        case .elsewhere: "Elsewhere"
+        case .elsewhere: "Your Own Server"
         }
     }
 
-    package static func workCaption(_ place: WorkPlace) -> String {
-        switch place {
-        case .claude: "On your Claude plan, or an API key"
-        case .codex: "On your ChatGPT plan, or an API key"
-        case .thisMac: "A model on this Mac. Free; needs 32 GB of memory or more."
-        case .elsewhere: "Ollama, llama.cpp, vLLM or LM Studio"
-        }
+    package static func workCaption(_ place: WorkPlace) -> String? {
+        place == .thisMac ? "Free, needs 32 GB of memory" : nil
     }
 
-    package static let speechToSpeech = "One speech-to-speech model."
-    package static let threeModels = "Speech to text, a language model and text to speech. A small language model keeps replies fast."
+    /// The Language Model pop-up's tooltip while the voice uses the agent's.
     package static func sharedWords(tight: Bool, assistant: String) -> String {
-        tight ? "Not enough memory for a second model, so \(assistant) replies more slowly."
-            : "Uses the agent's model, so \(assistant) replies a little more slowly."
+        tight ? "Not enough memory for a second model, so \(assistant) replies more slowly"
+            : "\(assistant) replies a little more slowly than with a model of its own"
     }
-    package static let sameAsWork = "The agent's model"
-    /// "Thinks" while the voice's words come from elsewhere, chosen in Voice.
+    /// The Language Model while the voice's words come from elsewhere, chosen in Voice.
     package static let asSetNow = "As Set in Settings"
     package static let loading = "Loading…"
     package static let chooseModel = "Choose a Model"
-    package static let keptWords = "Keeps the language model set in Settings › Voice."
-
-    /// "Apple silicon, 36 GB": this Mac, as the models see it.
-    package static func machine(_ hardware: Hardware) -> String {
-        let chip = hardware.gpu.flatMap { $0.isEmpty ? nil : $0 } ?? "This Mac"
-        return "\(chip), \(Int(hardware.ramGb.rounded())) GB"
-    }
 
     /// Where an API key is made, by the setting it goes in.
     package static func keyPage(_ key: String) -> URL? {
@@ -133,66 +104,33 @@ package enum WizardWording {
         return "Signed in to \(agent)"
     }
 
-    /// The download a choice starts, by its size from the catalog.
-    package static func download(_ model: CatalogModel) -> String {
-        model.downloaded ? "\(model.title) is downloaded."
-            : "\(model.title) is \(Formatting.gigabytes(model.sizeGb)) to download."
-    }
-
     // MARK: - PIN
 
     package static func pinCaption(_ assistant: String) -> String {
-        "6 to 8 digits, entered on a call before \(assistant) acts on a request. Until a PIN is set, "
-            + "\(assistant) doesn't read out any of your information."
+        "You enter it on a call before \(assistant) acts on a request"
     }
-    package static let pinNow = "Choose It Now"
-    package static let pinLater = "Set It on My First Call"
-    package static func pinLaterCaption(_ assistant: String) -> String {
-        "\(assistant) asks you to choose one on your first call."
-    }
-    /// A PIN Keryx was started with (`KERYX_PIN`): what the wizard says of it, with no word
-    /// of an environment or a terminal.
-    package static let pinStartedWithTitle = "Set Before Keryx Started"
-    package static let pinStartedWith = "Keryx was started with a PIN, which takes precedence. "
-        + "To choose a different PIN here, start Keryx without it."
-    package static let pinStartedWithBadTitle = "Keryx's PIN Doesn't Work"
-    package static let pinStartedWithBad = "Keryx was started with a PIN that isn't 6 to 8 digits, so the phone "
-        + "can't use it. Ask whoever set Keryx up to remove it; then a PIN can be chosen here."
+    package static let pinNow = "Choose Now"
+    package static let pinLater = "On First Call"
 
     // MARK: - Phone Line
 
     package static let phoneTitle = "Phone Line"
-    package static func phoneSentence(_ assistant: String) -> String { "A number to call \(assistant) on." }
     package static let setUpLater = "Set Up Later"
 
     // MARK: - Checking and Ready
 
     package static let checkingTitle = "Checking"
-    package static let checkingSentence = "Checking each part of the setup."
     package static let readyTitle = "You're Ready"
     package static let nearlyTitle = "Nearly Ready"
 
-    package static func ready(_ assistant: String, number: String?, pinSet: Bool) -> String {
-        let ring = number.map { "Call \(PhoneDisplay.format($0)) from your phone." }
-            ?? "Call your Twilio number from your phone."
-        let then = pinSet ? "On the first call, \(assistant) asks a few questions about you."
-            : "On the first call, \(assistant) asks a few questions about you and asks you to choose a PIN."
-        return "\(assistant) is ready for your first call. \(ring) \(then)"
+    package static func ready(number: String?) -> String {
+        "Call \(number.map(PhoneDisplay.format) ?? "your Twilio number") from your phone."
     }
 
-    package static func nearlyReady(serviceWaits: Bool) -> String {
-        serviceWaits
-            ? "Everything but the phone is set up. Connect Twilio in Settings › Phone when you have an account, "
-                + "and Keryx starts answering calls."
-            : "Everything but the phone is set up. Connect Twilio in Settings › Phone when you have an account."
-    }
+    package static let nearlyReady = "Connect Twilio in Settings › Phone to take calls."
 
     /// Everything set up, but the number still rings its old address.
-    package static func notPointed(number: String?) -> String {
-        let then = number.map { ", then call \(PhoneDisplay.format($0))" } ?? ""
-        return "Everything is set up, but your number still points to its old address. Point it to this Mac "
-            + "in Settings › Phone\(then)."
-    }
+    package static let notPointed = "Point your number to this Mac in Settings › Phone."
 
     /// A row's title: the four by name, any other step by the plan's title.
     package static func checkRow(_ row: CheckRow, plan: SetupPlan?) -> String {
@@ -234,7 +172,7 @@ package enum WizardWording {
     package static func serviceSentence(_ assistant: String) -> String {
         "While Keryx is open, \(assistant) answers your calls."
     }
-    package static let whenever = "Whenever You Like"
+    package static let whenever = "Optional"
 }
 
 /// A phone number as a person reads it: E.164 grouped where the grouping is certain (+1, +44),

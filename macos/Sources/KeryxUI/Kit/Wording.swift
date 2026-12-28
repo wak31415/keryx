@@ -20,20 +20,6 @@ public enum Wording {
         return name
     }
 
-    /// The menu state in a few lower-case words, for the window's subtitle ("running").
-    /// `nil` while Keryx is still being looked for.
-    public static func shortStatus(_ state: MenuState) -> String? {
-        switch state {
-        case .locating: nil
-        case .notFound: "not found"
-        case .stopped: "stopped"
-        case .notInstalled: "not installed"
-        case .idle: "running"
-        case let .working(count): count == 1 ? "1 session running" : "\(count) sessions running"
-        case let .attention(reason): reason.prefix(1).lowercased() + reason.dropFirst()
-        }
-    }
-
     /// The first letter of a sentence the CLI wrote in lower case, raised — unless the
     /// sentence opens on a program's name, which is spelt as it is typed: a word with `-`,
     /// `_` or `.` in it (`llama-server`, `install-launchd.sh`), or one of `programs`.

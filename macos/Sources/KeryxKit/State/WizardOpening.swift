@@ -2,7 +2,7 @@ import Foundation
 
 /// How the setup wizard walks its frames.
 public enum SetupWizardMode: Sendable, Equatable {
-    /// At launch, and from the Overview's checklist: what is set already is folded or skipped.
+    /// At launch, and from the Overview: what is set already is folded or skipped.
     case firstRun
     /// From "Run Setup Wizard…": every frame, prefilled, Continue meaning keep.
     case review

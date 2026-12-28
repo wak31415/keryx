@@ -46,12 +46,11 @@ enum ConfigWording {
         }
     }
 
-    /// Where a value comes from, said only when it matters: the environment, which wins
-    /// over anything set here. A value from the store is simply the value.
+    /// Where a value comes from, said only when it is not this app's to change: the
+    /// environment, which wins over anything set here.
     static func source(_ source: String) -> String? {
         switch source {
-        case "environment": "Overridden by the environment"
-        case "command line": "Set on the command line"
+        case "environment", "command line": "Set outside the app"
         default: nil
         }
     }
@@ -62,10 +61,8 @@ enum ConfigWording {
         row.source == "environment"
     }
 
-    /// Why a row is read-only, naming the setting and the variable to unset.
-    static func environmentHelp(_ row: ConfigRow) -> String {
-        "\(row.shownTitle) is set in the environment as \(row.key), which wins over the store"
-    }
+    /// Why a row is read-only: its tooltip.
+    static let readOnlyHelp = "Keryx was started with this value, so it can't be changed here."
 
     /// What to show for a refused write: the two validation failures Keryx words for a
     /// programmer ("Input should be a valid integer…") said as what to do; anything else the
@@ -192,22 +189,6 @@ enum ConfigWording {
         !readOnly(row) && !isPIN(row)
     }
 
-    /// Under the PIN's button: where the PIN is (`keryx pin`), else the row's own word.
-    static func pinCaption(_ row: ConfigRow, status: PinStatus?) -> String {
-        PinWording.caption(status, fallbackSet: row.set)
-    }
-
-    /// Under a secret's buttons: whether it is set — and, only when it is, that the
-    /// environment overrides it. Never where it is kept.
-    static func secretCaption(_ row: ConfigRow) -> String {
-        guard row.set else { return "Not set" }
-        switch row.source {
-        case "environment": return "Set in the environment"
-        case "command line": return "Set on the command line"
-        default: return "Set"
-        }
-    }
-
     /// Whether a field's text should be sent: it differs from what is stored, no write is
     /// under way, and it is not the text the CLI last refused (unchanged since).
     static func shouldCommit(_ text: String, stored: String, writing: Bool, refused: String?) -> Bool {
@@ -247,22 +228,13 @@ enum ConfigWording {
         }
     }
 
-    /// A row's tooltip: its whole description, then the key `keryx config set` takes — the
-    /// app's own words instead (`ConfigDescriptions`) for a description that speaks of a
-    /// "service", a word the owner never reads.
-    static func tooltip(_ row: ConfigRow) -> String {
-        let written = row.description.contains(#/(?i)\bservices?\b/#) ? ConfigDescriptions.text(row) : row.description
-        let description = plain(written)
-        return description.isEmpty ? row.key : description + "\n\n" + row.key
+    /// A row's tooltip: what the setting does, in the app's words when it has them
+    /// (`ConfigDescriptions`), any setting it names said by its title and never by its key.
+    static func tooltip(_ row: ConfigRow, titles: [String: String]) -> String {
+        isPIN(row) ? PinWording.rowDescription : Wording.named(plain(ConfigDescriptions.text(row)), titles: titles)
     }
 
-    /// A description as it reads under its title: plain, with the settings it names said by
-    /// their titles (“Voice server URL”). The tooltip keeps the description as written.
-    static func described(_ text: String, titles: [String: String]) -> String {
-        Wording.named(plain(text), titles: titles)
-    }
-
-    /// A description as plain text, under the title and whole in its tooltip: no code
+    /// A description as plain text, for its tooltip: no code
     /// quoting, a value's underscores as spaces (`near_field` → "near field") — a setting's
     /// key stays, for `Wording.named` to say by its title — and no emphasis (`*admin*`).
     static func plain(_ text: String) -> String {

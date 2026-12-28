@@ -1,10 +1,10 @@
 import KeryxKit
 import SwiftUI
 
-/// Models: where Lyra's voice runs (OpenAI, this Mac, a server elsewhere), and who does the
-/// work (Claude, Codex, a model on this Mac, a model server elsewhere). The choices are radio
-/// cards, defaulted to what is set up now (OpenAI, Claude); only the chosen branch's controls
-/// show. Continue needs each section answered — a key saved, a sign-in done, a model chosen —
+/// Models: where Lyra's voice runs (OpenAI, this Mac, a server of the owner's own), and what
+/// runs the sessions (Claude, Codex, a model on this Mac, a server of the owner's own). Each is
+/// a line to choose, defaulted to what is set up now (OpenAI, Claude); only the chosen one's
+/// controls show. Continue needs each section answered — a key saved, a sign-in done, a model chosen —
 /// not finished: a download started here is waited for on Checking.
 package struct ModelsFrame: View {
     @Environment(AppModel.self) private var model
@@ -14,9 +14,7 @@ package struct ModelsFrame: View {
     /// The work's model on this Mac, and the voice's words model, as picked.
     @State private var workModel: String?
     @State private var wordsModel: String?
-    /// This Mac's speech models, as picked; `nil` keeps what is set.
-    @State private var hears: String?
-    @State private var speaks: String?
+    /// This Mac's voice, as picked; `nil` keeps what is set.
     @State private var speaksIn: String?
     /// A model server elsewhere's model and harness, as picked.
     @State private var serverModel: String?
@@ -44,8 +42,7 @@ package struct ModelsFrame: View {
         let facts = WizardFacts(model)
         let who = WizardWording.assistant(facts, status: model.status.value)
         let state = state(facts)
-        WizardPage(symbol: .system("cpu"), title: WizardWording.modelsTitle,
-                   sentence: WizardWording.modelsSentence(who), position: wizard.position(facts)) {
+        WizardPage(title: WizardWording.modelsTitle, position: wizard.position(facts)) {
             VStack(spacing: 10) {
                 voiceSection(state, facts: facts, assistant: who)
                 workSection(state, facts: facts)
@@ -54,21 +51,12 @@ package struct ModelsFrame: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-        } leading: {
-            if !uncheckedAddresses.isEmpty {
-                WaitingCaption(text: Self.checkTheAddress)
-            } else if !state.voiceAnswered || !state.workAnswered {
-                WaitingCaption(text: Self.waiting(state))
-            }
         } trailing: {
-            if saving { ProgressView().controlSize(.small) }
             Button("Back") { wizard.back() }
                 .keyboardShortcut(.cancelAction)
                 .disabled(saving)
-            Button("Continue") { save(state, facts: facts) }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!state.voiceAnswered || !state.workAnswered || !uncheckedAddresses.isEmpty || saving)
+            ContinueButton(waiting: uncheckedAddresses.isEmpty ? Self.waiting(state) : Self.checkTheAddress,
+                           saving: saving) { save(state, facts: facts) }
         }
         .sheet(item: $secret) { request in
             SecretSheet(key: request.key, title: request.title, replacing: request.replacing)
@@ -82,8 +70,8 @@ package struct ModelsFrame: View {
     /// Why Continue is off while a server's new address has not been checked.
     static let checkTheAddress = "Check the new address to continue"
 
-    /// Why Continue is not on yet, for the button row's leading edge.
-    static func waiting(_ state: FrameState) -> String {
+    /// Why Continue is not on yet; `nil` once both are answered.
+    static func waiting(_ state: FrameState) -> String? {
         var wanted: [String] = []
         if !state.voiceAnswered {
             let voice: String = switch state.voice {
@@ -101,6 +89,7 @@ package struct ModelsFrame: View {
             }
             wanted.append(work)
         }
+        guard !wanted.isEmpty else { return nil }
         var seen: Set<String> = []
         let said = wanted.filter { seen.insert($0).inserted }
         return Wording.capitalised(Wording.list(said)) + " to continue"
@@ -170,14 +159,12 @@ package struct ModelsFrame: View {
         if state.voiceFolded {
             FoldedSection(title: title, summary: voiceSummary(state.voice)) { changing.insert("voice") }
         } else {
-            let tight = ModelsRules.tight(model.models.value)
             WizardSection(title: title, state: state.voiceAnswered ? .done : .open) {
-                VStack(alignment: .leading, spacing: 10) {
-                    RadioCards(choices: VoicePlace.allCases,
-                               selection: Binding { state.voice } set: { voicePlace = $0 },
-                               title: WizardWording.voicePlace,
-                               caption: { WizardWording.voiceCaption($0, tight: tight) })
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    RadioRows(choices: VoicePlace.allCases,
+                              selection: Binding { state.voice } set: { voicePlace = $0 },
+                              title: WizardWording.voicePlace, caption: WizardWording.voiceCaption)
+                    Divider()
                     switch state.voice {
                     case .openai: openAIBranch(facts)
                     case .thisMac: thisMacVoice(state, facts: facts, assistant: assistant)
@@ -190,96 +177,53 @@ package struct ModelsFrame: View {
 
     private func voiceSummary(_ place: VoicePlace) -> String {
         switch place {
-        case .openai: "OpenAI, key saved"
-        case .thisMac: "On this Mac"
-        case .elsewhere: "A voice server at \(model.voice.value?.baseUrl.map(VoiceWording.address) ?? "its address")"
+        case .openai, .thisMac: WizardWording.voicePlace(place)
+        case .elsewhere: model.voice.value?.baseUrl.map(VoiceWording.address) ?? WizardWording.voicePlace(place)
         }
     }
 
     private func openAIBranch(_ facts: WizardFacts) -> some View {
         let row = facts.row("OPENAI_API_KEY")
         let saved = row?.set == true || model.voice.value?.openaiKeySet == true
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                StatusLine(tone: saved ? .ok : .none, text: saved ? "OpenAI API key saved" : "No OpenAI API key yet")
-                Spacer()
-                if !saved, let page = WizardWording.keyPage("OPENAI_API_KEY") {
-                    Link("Get a Key", destination: page)
-                        .font(.callout)
-                        .foregroundStyle(.tint)
-                }
-                Button(saved ? "Change Key…" : "Add Key…") {
-                    secret = SecretRequest(key: "OPENAI_API_KEY", title: row?.shownTitle ?? "OpenAI API key",
-                                           replacing: saved)
-                }
-                .controlSize(.regular)
+        return HStack {
+            Text("API key")
+            Spacer()
+            if !saved, let page = WizardWording.keyPage("OPENAI_API_KEY") {
+                Link("Get a Key", destination: page)
+                    .foregroundStyle(.tint)
             }
-            Text(pipelineCaption(.openai, fallback: WizardWording.speechToSpeech))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Button(saved ? "Change Key…" : "Add Key…") {
+                secret = SecretRequest(key: "OPENAI_API_KEY", title: row?.shownTitle ?? "OpenAI API key",
+                                       replacing: saved)
+            }
+            .controlSize(.regular)
         }
     }
 
-    /// The way a mode speaks, as the CLI lists it (`pipelines`), else — until the voice is
-    /// read — `fallback`.
-    private func pipelineCaption(_ mode: VoiceMode, fallback: String) -> String {
-        switch model.voice.value?.pipelines(for: mode)?.first {
-        case "three-model"?: WizardWording.threeModels
-        case "speech-to-speech"?: WizardWording.speechToSpeech
-        default: fallback
+    private func row<Control: View>(_ title: String, @ViewBuilder _ control: () -> Control) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            control()
         }
     }
 
+    /// The voice's language model and — while Kokoro, which has several, speaks it — its voice.
     @ViewBuilder private func thisMacVoice(_ state: FrameState, facts: WizardFacts, assistant: String) -> some View {
         let here = model.voice.value?.here
         let report = model.models.value
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                column("Speech to Text") {
-                    OptionMenu(key: "VOICE_SERVER_STT", title: "Speech to Text", current: hears ?? here?.stt ?? "") { hears = $0 }
+        let shared = state.work == .thisMac
+            && (!ModelsRules.voiceWordsIsAControl(facts: facts) || state.wordsModel == ModelsRules.sameAsWork)
+        row("Language model") { thinks(state, facts: facts) }
+            .help(shared ? WizardWording.sharedWords(tight: ModelsRules.tight(report) || report?.voiceLlmSeparate == false,
+                                                     assistant: assistant) : "")
+        if here?.tts == "kokoro" {
+            row("Voice") {
+                OptionMenu(key: "VOICE_SERVER_VOICE", title: "Voice", current: speaksIn ?? here?.voice ?? "") {
+                    speaksIn = $0
                 }
-                .fixedSize()
-                // The widest: a model's title is the longest of the three.
-                column("Language Model") { thinks(state, facts: facts) }
-                    .layoutPriority(1)
-                // The voice under the model that speaks it, so Thinks has the room for a
-                // model's whole title.
-                column("Text to Speech") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        OptionMenu(key: "VOICE_SERVER_TTS", title: "Text to Speech", current: speaks ?? here?.tts ?? "") {
-                            speaks = $0
-                        }
-                        OptionMenu(key: "VOICE_SERVER_VOICE", title: "Voice", current: speaksIn ?? here?.voice ?? "") {
-                            speaksIn = $0
-                        }
-                    }
-                }
-                .fixedSize()
             }
-            Text(voiceCaption(state, facts: facts, report: report, assistant: assistant))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    /// Under the voice's three models: this Mac, what the words model downloads (said here
-    /// only when the work's section does not say it), and how the words are shared.
-    private func voiceCaption(_ state: FrameState, facts: WizardFacts, report: ModelsReport?, assistant: String) -> String {
-        var parts: [String] = []
-        if let hardware = report?.hardware { parts.append(WizardWording.machine(hardware) + ".") }
-        let ownModel = ModelsRules.voiceWordsIsAControl(facts: facts)
-        if state.work != .thisMac || ownModel,
-           let words = state.wordsModel.flatMap({ name in report?.models.first { $0.name == name } }) {
-            parts.append(WizardWording.download(words))
-        }
-        if state.work == .thisMac, !ownModel || state.wordsModel == ModelsRules.sameAsWork {
-            parts.append(WizardWording.sharedWords(tight: ModelsRules.tight(report) || report?.voiceLlmSeparate == false,
-                                                   assistant: assistant))
-        } else if state.wordsModel == ModelsRules.keep {
-            parts.append(WizardWording.keptWords)
-        }
-        return parts.joined(separator: " ")
     }
 
     /// The voice's "Thinks" model: its own pop-up once the CLI has a voice LLM of its own
@@ -296,49 +240,44 @@ package struct ModelsFrame: View {
             Picker("Language Model", selection: Binding { state.wordsModel ?? ModelsRules.unpicked } set: { wordsModel = $0 }) {
                 if state.wordsModel == nil { Text(none).tag(ModelsRules.unpicked) }
                 if state.wordsModel == ModelsRules.keep { Text(WizardWording.asSetNow).tag(ModelsRules.keep) }
-                if state.work == .thisMac { Text(WizardWording.sameAsWork).tag(ModelsRules.sameAsWork) }
+                if state.work == .thisMac { Text(VoiceLLMWording.shared).tag(ModelsRules.sameAsWork) }
                 ForEach(ModelsRules.voiceChoices(report)) { entry in
                     Text(VoiceLLMWording.menuTitle(entry, recommended: report?.voiceLlmRecommended)).tag(entry.name)
                 }
             }
             .labelsHidden()
+            .fixedSize()
             .disabled(model.voice.value == nil)
         } else if state.work == .thisMac {
             // Today's shared behaviour: the work's model, said as a menu that cannot change.
             Picker("Language Model", selection: .constant("")) {
-                Text(WizardWording.sameAsWork).tag("")
+                Text(VoiceLLMWording.shared).tag("")
             }
             .labelsHidden()
+            .fixedSize()
             .disabled(true)
         } else {
             Picker("Language Model", selection: Binding { state.wordsModel ?? "" } set: { wordsModel = $0 }) {
-                ForEach(fitting) { Text($0.title).tag($0.name) }
+                ForEach(fitting) { Text(VoiceLLMWording.menuTitle($0, recommended: nil)).tag($0.name) }
             }
             .labelsHidden()
+            .fixedSize()
         }
-    }
-
-    private func column<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - The work
 
     @ViewBuilder private func workSection(_ state: FrameState, facts: WizardFacts) -> some View {
         if state.workFolded {
-            FoldedSection(title: "Coding Agent", summary: workSummary(state.work)) { changing.insert("work") }
+            FoldedSection(title: "Agent", summary: workSummary(state.work)) { changing.insert("work") }
         } else {
-            WizardSection(title: "Coding Agent", state: state.workAnswered ? .done : .open) {
-                VStack(alignment: .leading, spacing: 10) {
-                    RadioCards(choices: WorkPlace.allCases,
-                               selection: Binding { state.work } set: { workPlace = $0 },
-                               title: WizardWording.workPlace, caption: WizardWording.workCaption,
-                               unavailable: unavailable)
-                        .fixedSize(horizontal: false, vertical: true)
+            WizardSection(title: "Agent", state: state.workAnswered ? .done : .open) {
+                VStack(alignment: .leading, spacing: 8) {
+                    RadioRows(choices: WorkPlace.allCases,
+                              selection: Binding { state.work } set: { workPlace = $0 },
+                              title: WizardWording.workPlace, caption: WizardWording.workCaption,
+                              unavailable: unavailable)
+                    Divider()
                     switch state.work {
                     case .claude, .codex: cloudAgent(state.work, facts: facts)
                     case .thisMac: localModel(state)
@@ -351,9 +290,10 @@ package struct ModelsFrame: View {
 
     private func workSummary(_ place: WorkPlace) -> String {
         switch place {
-        case .claude, .codex: "\(WizardWording.workPlace(place)), signed in"
-        case .thisMac: "\(model.models.value?.servers.llm.model.map(modelTitle) ?? "A model") on this Mac"
-        case .elsewhere: "A model server at \(model.models.value?.servers.localAgent.baseUrl ?? "its address")"
+        case .claude, .codex: WizardWording.workPlace(place)
+        case .thisMac: model.models.value?.servers.llm.model.map(modelTitle) ?? WizardWording.workPlace(place)
+        case .elsewhere: model.models.value?.servers.localAgent.baseUrl.map(VoiceWording.address)
+            ?? WizardWording.workPlace(place)
         }
     }
 
@@ -378,14 +318,15 @@ package struct ModelsFrame: View {
                 how
             } else { nil }
             HStack {
-                StatusLine(tone: .ok, text: WizardWording.signedIn(how, agent: name))
+                Text(WizardWording.signedIn(how, agent: name))
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("Sign In Again…") { signingIn = provider }
                     .controlSize(.regular)
             }
         } else if keyRow?.set == true {
             HStack {
-                StatusLine(tone: .ok, text: "\(keyRow?.shownTitle ?? "API key") saved")
+                Text("API key")
                 Spacer()
                 Button("Change Key…") { askKey(place, row: keyRow) }
                     .controlSize(.regular)
@@ -401,8 +342,6 @@ package struct ModelsFrame: View {
                 .fixedSize()
                 if model.signInRun.isRunning, model.signingIn == provider {
                     StatusLine(tone: .working, text: "Waiting for your browser…")
-                } else {
-                    StatusLine(tone: .none, text: "Not signed in")
                 }
                 Spacer()
                 if plan {
@@ -433,25 +372,19 @@ package struct ModelsFrame: View {
         let ownVoice = state.voice == .thisMac && VoiceLLMPick.of(state.wordsModel).map { $0 != .shared } == true
         let fitting = ModelsRules.fitting(report, ownVoice: ownVoice)
         let chosen = state.workModel.flatMap { name in report?.models.first { $0.name == name } }
+        // The model chosen is in the menu whether or not it fits, or the menu would be blank.
+        let offered = fitting + [chosen].compactMap { $0 }.filter { entry in !fitting.contains { $0.name == entry.name } }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Picker("Model", selection: Binding { state.workModel ?? "" } set: { workModel = $0 }) {
-                    ForEach(fitting) { entry in
-                        Text(entry.title).tag(entry.name)
+                    ForEach(offered) { entry in
+                        Text(VoiceLLMWording.menuTitle(entry, recommended: entry.recommended ? entry.name : nil,
+                                                       tooBig: false))
+                            .tag(entry.name)
                     }
                 }
                 .labelsHidden()
                 .fixedSize()
-                if let chosen {
-                    ForEach(Self.badges(chosen), id: \.self) { badge in
-                        Text(badge)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
-                    }
-                }
                 Spacer(minLength: 0)
                 if let chosen, !chosen.downloaded, !downloading(chosen.name) {
                     Button("Download") {
@@ -467,11 +400,6 @@ package struct ModelsFrame: View {
         }
     }
 
-    /// The catalog's badges for a model: Recommended, Tested.
-    static func badges(_ entry: CatalogModel) -> [String] {
-        [entry.recommended ? "Recommended" : nil, entry.tested ? "Tested" : nil].compactMap { $0 }
-    }
-
     private func downloading(_ name: String) -> Bool {
         if case .running? = model.downloads.active[name] { return true }
         return model.downloads.active[name] == .cancelling
@@ -482,7 +410,7 @@ package struct ModelsFrame: View {
         case let .running(done, total)?:
             HStack(spacing: 10) {
                 StatusLine(tone: .working,
-                           text: "Downloading — \(RunSteps.sizes(done: done, total: total) ?? "")",
+                           text: "Downloading \(RunSteps.sizes(done: done, total: total) ?? "")",
                            fraction: total > 0 ? Double(done) / Double(total) : nil)
                 Button("Cancel") {
                     wizard.stopped.insert(.download(entry.name))
@@ -495,8 +423,7 @@ package struct ModelsFrame: View {
         case let .failed(failure)?:
             ErrorText(failure)
         default:
-            StatusLine(tone: entry.downloaded ? .ok : .none,
-                       text: entry.downloaded ? "Downloaded" : "\(Formatting.gigabytes(entry.sizeGb)) to download")
+            EmptyView()
         }
     }
 
@@ -524,9 +451,8 @@ package struct ModelsFrame: View {
         let from = wizard.path
         Task {
             defer { saving = false }
-            let choice = ModelsChoice(voice: state.voice, work: state.work, hears: hears, speaks: speaks,
-                                      speaksIn: speaksIn, wordsModel: state.wordsModel, serverModel: serverModel,
-                                      harness: harness)
+            let choice = ModelsChoice(voice: state.voice, work: state.work, speaksIn: speaksIn,
+                                      wordsModel: state.wordsModel, serverModel: serverModel, harness: harness)
             let writes = ModelsRules.writes(choice, facts: facts, voice: model.voice.value, models: model.models.value)
             if let error = await WizardWrite.apply(writes, with: model) {
                 failure = error
@@ -596,7 +522,7 @@ private struct ModelServerBranch: View {
                     .disabled(trimmed.isEmpty || saving)
             }
             if saved != nil {
-                HStack(spacing: 12) {
+                HStack(spacing: 16) {
                     LabeledContent("Model") {
                         OptionMenu(key: "LOCAL_AGENT_MODEL", title: "Model", current: model) { model = $0 }
                     }
@@ -615,16 +541,13 @@ private struct ModelServerBranch: View {
                     .fixedSize()
                     Spacer(minLength: 0)
                 }
-                .font(.callout)
             }
             if saving {
-                StatusLine(tone: .working, text: "Asking \(VoiceWording.address(trimmed)) for its models…")
+                StatusLine(tone: .working, text: "Checking…")
             } else if let failure {
                 ErrorText(failure.said("The address wasn't saved."))
             } else if let note = OptionWording.note(list) {
                 StatusLine(tone: .warning, text: note)
-            } else if let saved, list?.value?.live == true {
-                StatusLine(tone: .ok, text: "\(VoiceWording.address(saved)) answered")
             }
         }
         .onAppear { if address.isEmpty { address = saved ?? "" } }
@@ -699,7 +622,7 @@ private struct VoiceServerBranch: View {
             }
             .disabled(checking)
             if checking {
-                StatusLine(tone: .working, text: "Opening a Realtime session…")
+                StatusLine(tone: .working, text: "Checking…")
             } else if let answer {
                 ForEach(answer.warnings, id: \.self) { StatusLine(tone: .warning, text: VoiceWording.sentence($0)) }
                 if answer.saved != nil {
@@ -714,8 +637,6 @@ private struct VoiceServerBranch: View {
                 }
             } else if let failure {
                 ErrorText(failure.said("The voice server wasn't checked."))
-            } else if voice?.kind == .server {
-                StatusLine(tone: .ok, text: "In use at \(voice?.baseUrl.map(VoiceWording.address) ?? "")")
             }
         }
         .onAppear { if address.isEmpty, voice?.kind == .server { address = voice?.baseUrl ?? "" } }
@@ -726,7 +647,7 @@ private struct VoiceServerBranch: View {
         .onDisappear { unchecked = false }
         .sheet(isPresented: $editingKey) {
             SecretSheet(key: "VOICE_API_KEY", title: "Voice server API key", replacing: false, typed: "",
-                        footnote: VoiceWording.keyFootnote, keep: { typed in
+                        keep: { typed in
                             let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
                             key = trimmed.isEmpty ? nil : trimmed
                         })

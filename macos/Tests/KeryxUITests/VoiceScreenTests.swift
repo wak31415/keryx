@@ -15,14 +15,6 @@ import KeryxPreview
                       freeForm: freeForm, error: error)
     }
 
-    @Test func aServerWithNoAddressSaysSoRatherThanNotAnswering() {
-        #expect(VoiceWording.serverState(nil, address: nil)?.text == "No address set")
-        #expect(VoiceWording.serverState(nil, address: " ")?.text == "No address set")
-        #expect(VoiceWording.serverState(true, address: "http://studio.local:8000/v1")?.text == "Answering")
-        #expect(VoiceWording.serverState(false, address: "http://studio.local:8000/v1")?.text == "Not answering")
-        #expect(VoiceWording.serverState(nil, address: "http://studio.local:8000/v1") == nil, "not asked")
-    }
-
     @Test func theMenuShowsLabelsAndTheValueChosenEvenWhenTheListLacksIt() {
         let options = [ConfigOption(value: "a", label: "Alpha"), ConfigOption(value: "b", label: "Beta")]
         #expect(OptionWording.items(Self.list(options), current: "a").map(\.label) == ["Alpha", "Beta"])
@@ -50,21 +42,15 @@ import KeryxPreview
         })
     }
 
-    @Test func aFallbackListSaysSoAndALiveOneSaysNothing() {
+    @Test func onlyAMenuWithNoListSaysSo() {
         #expect(OptionWording.note(Loadable(value: Self.list([]))) == nil)
         #expect(OptionWording.note(Loadable(value: Self.list([], live: false))) == nil, "a built-in list by design")
         #expect(OptionWording.note(Loadable(value: Self.list([], live: false, error: "OpenAI didn't answer")))
-            == "Showing the built-in list — OpenAI didn't answer")
+            == nil, "Keryx's own list needs no word")
         let failure = KeryxError.failed(command: "keryx config options", exitCode: 2, message: "No such command 'options'.")
         #expect(OptionWording.note(Loadable(error: failure)) == "Couldn't list the choices.")
         #expect(OptionWording.noteHelp(Loadable(error: failure)) == "No such command 'options'.", "why, in its tooltip")
         #expect(OptionWording.note(nil) == nil)
-        #expect(OptionWording.note(Loadable(value: PreviewData.realtimeFallback), titles: Wording.titles(PreviewData.config))
-            == "Showing the built-in list — there's no OpenAI API key, so Keryx can't ask which models exist.")
-        let naming = Self.list([], live: false, error: "LOCAL_AGENT_BASE_URL isn't set.")
-        #expect(OptionWording.note(Loadable(value: naming), titles: Wording.titles(PreviewData.config))
-            == "Showing the built-in list — “Local agent server URL” isn't set.")
-        #expect(OptionWording.continuing("OpenAI didn't answer.") == "OpenAI didn't answer.")
     }
 
     @Test func aDetailIsShownWhenItSaysSomethingTheLabelDoesNot() {
@@ -90,90 +76,50 @@ import KeryxPreview
     // MARK: - Voice
 
     @Test func theModesHaveTheirNames() {
-        #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI Realtime", "This Mac", "Another Computer"])
-        #expect(VoiceWording.sectionTitle == "Voice")
+        #expect(VoiceMode.allCases.map(VoiceWording.title) == ["OpenAI", "This Mac", "Your Own Server"])
     }
 
     // MARK: - Apply
 
-    /// This Mac's Apply as the bar says it, from the cloud voice in use: the voice server
-    /// started on the speech models, the local agent's model and Kokoro's voice, by name.
-    @Test func thisMacsApplyNamesWhatStartsAndWhatDownloads() {
-        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: PreviewData.models, stt: "parakeet-tdt",
-                                         tts: "kokoro", kokoro: "af_heart", llm: nil, options: PreviewData.options)
-        #expect(plan == .init(starts: true, stt: "Parakeet TDT", words: "Qwen3-Coder 30B-A3B", tts: "Kokoro",
-                              voice: "Heart", downloads: ["the speech models"]))
-        #expect(VoiceWording.applyHere(plan) == "Starts the voice server on this Mac with Parakeet TDT, "
-            + "Qwen3-Coder 30B-A3B and Kokoro (Heart). Downloads the speech models first.")
-    }
-
-    @Test func thisMacsApplyStartsTheModelServerFirstWhenTheWordsNeedIt() {
-        var report = PreviewData.models
-        report.servers.llm.reachable = false
-        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: report, stt: "parakeet-tdt",
-                                         tts: "kokoro", kokoro: "af_heart", llm: nil, options: PreviewData.options)
-        #expect(VoiceWording.applyHere(plan) == "Starts a language model server on this Mac with Qwen3-Coder 30B-A3B, "
-            + "then starts the voice server with Parakeet TDT, Qwen3-Coder 30B-A3B and Kokoro (Heart). "
-            + "Downloads the speech models first.")
+    /// This Mac's Apply says only what the owner waits for: what downloads, and that the voice
+    /// starts.
+    @Test func thisMacsApplySaysWhatDownloadsAndStarts() {
+        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: PreviewData.models, llm: nil)
+        #expect(plan == .init(starts: true, downloads: ["the speech models"]))
+        #expect(VoiceWording.applyHere(plan) == "Downloads the speech models, then starts the voice on this Mac.")
     }
 
     /// A change to the voice in use restarts it; the speech models on disk download nothing.
     @Test func aChangeToTheVoiceInUseRestartsIt() {
-        let plan = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, stt: "whisper",
-                                         tts: "kokoro", kokoro: "af_bella", llm: nil, options: PreviewData.options)
-        #expect(VoiceWording.applyHere(plan)
-            == "Restarts the voice server on this Mac with Distil-Whisper, Qwen3-Coder 30B-A3B and Kokoro (Bella).")
-        let qwen = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, stt: "parakeet-tdt",
-                                         tts: "qwen3", kokoro: "af_heart", llm: nil, options: PreviewData.options)
-        #expect(VoiceWording.applyHere(qwen).hasSuffix("Qwen3-Coder 30B-A3B and Qwen3 TTS."), "Kokoro's voice only with Kokoro")
+        let plan = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, llm: nil)
+        #expect(VoiceWording.applyHere(plan) == "Restarts the voice.")
     }
 
-    @Test func aVoiceLLMOfItsOwnStartsItsServerAndDownloadsItsModel() {
-        let own = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models, stt: "parakeet-tdt",
-                                        tts: "kokoro", kokoro: "af_heart", llm: .here(model: "qwen3.5-4b"),
-                                        options: PreviewData.options)
-        #expect(VoiceWording.applyHere(own) == "Starts a language model server on this Mac with Qwen3.5 4B, then "
-            + "restarts the voice server with Parakeet TDT, Qwen3.5 4B and Kokoro (Heart). "
-            + "Downloads Qwen3.5 4B (\(Formatting.gigabytes(2.7))) first.")
+    @Test func aModelOfItsOwnIsDownloadedAndOneElsewhereIsCheckedFirst() {
+        let own = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models,
+                                        llm: .here(model: "qwen3.5-4b"))
+        #expect(VoiceWording.applyHere(own)
+            == "Downloads Qwen3.5 4B (\(Formatting.gigabytes(2.7))), then restarts the voice.")
         let remote = VoiceWording.herePlan(voice: PreviewData.voiceHere, report: PreviewData.models,
-                                           stt: "parakeet-tdt", tts: "kokoro", kokoro: "af_heart",
-                                           llm: .remote(url: "https://api.openai.com/v1", model: "gpt-5-mini", key: .stored),
-                                           options: PreviewData.options)
-        #expect(VoiceWording.applyHere(remote) == "Checks that the language model at https://api.openai.com/v1 answers, "
-            + "then restarts the voice server on this Mac with Parakeet TDT, gpt-5-mini and Kokoro (Heart).")
+                                           llm: .remote(url: "https://api.openai.com/v1", model: "gpt-5-mini", key: .stored))
+        #expect(VoiceWording.applyHere(remote)
+            == "Checks that https://api.openai.com/v1 answers, then restarts the voice.")
     }
 
-    /// A first set-up the owner's rule gives a model of its own says so: it is what starts.
+    /// A first set-up the owner's rule gives a model of its own says so: it downloads too.
     @Test func aFirstSetUpNamesTheVoicesOwnModelWhenTheRuleGivesIt() {
         var report = PreviewData.models
         report.voiceLlmRecommended = "qwen3.5-4b"
-        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: report, stt: "parakeet-tdt",
-                                         tts: "kokoro", kokoro: "af_heart", llm: nil, options: PreviewData.options)
-        #expect(plan.serverFirst == "Qwen3.5 4B" && plan.words == "Qwen3.5 4B")
-        #expect(plan.downloads == ["Qwen3.5 4B (\(Formatting.gigabytes(2.7)))", "the speech models"])
-        #expect(VoiceWording.applyHere(plan).hasSuffix("Downloads Qwen3.5 4B (\(Formatting.gigabytes(2.7))) "
-            + "and the speech models first."))
+        let plan = VoiceWording.herePlan(voice: PreviewData.voice, report: report, llm: nil)
+        #expect(VoiceWording.applyHere(plan) == "Downloads Qwen3.5 4B (\(Formatting.gigabytes(2.7))) "
+            + "and the speech models, then starts the voice on this Mac.")
     }
 
-    @Test func anotherComputersApplyChecksTheAddressAndCloudsNeedsAKey() {
-        let url = "http://studio.local:8000/v1"
-        #expect(VoiceWording.applyServer(address: url, key: .stored)
-            == "Checks that the voice server at http://studio.local:8000/v1 answers, then uses it.")
-        #expect(VoiceWording.applyServer(address: url, key: .typed("k")).hasSuffix("then uses it. Sends the key you set."))
-        #expect(VoiceWording.applyServer(address: url, key: .clear).hasSuffix("then uses it. Removes the stored key."))
-        #expect(VoiceWording.applyCloud(keySet: true) == "Uses OpenAI Realtime for calls.")
-        #expect(VoiceWording.applyCloud(keySet: false) == "Set an OpenAI API key first.")
-    }
-
-    /// Cloud is OpenAI; Local is This Mac or another computer, each by its name alone.
-    @Test func cloudOrLocalIsReadFromTheMode() {
-        #expect(!VoiceMode.openai.isLocal && VoiceMode.here.isLocal && VoiceMode.server.isLocal)
-        #expect(VoiceWording.branch(local: false) == "Cloud")
-        #expect(VoiceWording.branch(local: true) == "Local")
-        // Switching to Local opens on the local way in use, else This Mac.
-        #expect(VoiceView.local(inUse: .server) == .server)
-        #expect(VoiceView.local(inUse: .openai) == .here)
-        #expect(VoiceView.local(inUse: nil) == .here)
+    @Test func aServersApplyChecksTheAddressAndOpenAINeedsAKey() {
+        #expect(VoiceWording.applyServer(address: "http://studio.local:8000/v1")
+            == "Checks that http://studio.local:8000/v1 answers, then uses it.")
+        #expect(VoiceWording.applyOpenAI(keySet: true) == "Uses OpenAI for calls.")
+        #expect(VoiceWording.applyOpenAI(keySet: false) == "Add an OpenAI API key first.")
     }
 
     /// Every key setting of the Voice tab has its editor on this view.
@@ -181,30 +127,6 @@ import KeryxPreview
         let shown = PreviewData.config.filter { $0.tab == SettingsTab.voice.rawValue && !$0.advanced }.map(\.key)
         #expect(!shown.isEmpty)
         #expect(Set(shown).subtracting(VoiceView.keys).sorted() == [])
-    }
-
-    @Test func theVoicesLocalPlacesOpenOnVoiceAndTheRestOnAgents() {
-        let model = AppModel.preview()
-        model.show(inModels: ModelsAnchor.voiceModels)
-        #expect((model.settingsTab, model.requested) == (.voice, .local(.voice)))
-        model.show(inModels: ModelsAnchor.voiceLLMServer)
-        #expect(model.settingsTab == .voice)
-        model.show(inModels: ModelsAnchor.modelServer)
-        #expect((model.settingsTab, model.requested) == (.agents, .local(.agents)))
-    }
-
-    @Test func thisMacSaysWhatItsServerIsDoing() {
-        var here = PreviewData.voiceHere.here
-        #expect(VoiceWording.hereState(here) == "Running at 127.0.0.1:8765")
-        here.reachable = false
-        #expect(VoiceWording.hereState(here) == "Not running")
-        #expect(VoiceWording.hereCaption(here) == "Starts at login")
-        here.installed = false
-        #expect(VoiceWording.hereState(here) == "Not running")
-        #expect(VoiceWording.hereCaption(here) == "Not installed")
-        #expect(VoiceWording.wordsModel(nil, models: nil) == "None yet")
-        #expect(VoiceWording.wordsModel("qwen3-coder-30b-a3b", models: PreviewData.models.models) == "Qwen3-Coder 30B-A3B")
-        #expect(VoiceWording.wordsModel("unknown", models: PreviewData.models.models) == "unknown")
     }
 
     @Test func aStepReadsAsARunningSentence() {
@@ -227,8 +149,7 @@ import KeryxPreview
                    "voice-here-elsewhere-down", "voice-here-server-starting-in-models", "voice-here-stopping", "voice-here-failed", "voice-here-refused", "voice-here-finished",
                    "voice-here-needs-model", "voice-server", "voice-server-picked", "voice-server-stored-key", "voice-server-removing-key", "voice-server-saved-warning",
                    "voice-server-problem", "voice-error", "window-settings-voice",
-                   "settings-model-menus", "settings-options-unavailable", "settings-other-sheet",
-                   "agents-local-agent-menu-fallback"] {
+                   "settings-model-menus", "settings-options-unavailable", "settings-other-sheet"] {
             #expect(ids.contains(id), "missing \(id)")
         }
     }
@@ -242,10 +163,6 @@ import KeryxPreview
         #expect(VoiceWording.serverKey(typed: "  ", clearing: false) == .stored)
         #expect(VoiceWording.serverKey(typed: nil, clearing: true) == .clear)
         #expect(VoiceWording.serverKey(typed: nil, clearing: false) == .stored)
-        #expect(VoiceWording.serverKeyState(typed: false, clearing: false, stored: true) == "Uses the stored key")
-        #expect(VoiceWording.serverKeyState(typed: false, clearing: false, stored: false) == "Not set")
-        #expect(VoiceWording.serverKeyState(typed: false, clearing: true, stored: true) == "Removed on Apply")
-        #expect(VoiceWording.serverKeyState(typed: true, clearing: false, stored: true) == "Sent on Apply")
     }
 
     @Test func aRefusalNamesSettingsByTheirTitles() {
@@ -283,14 +200,12 @@ import KeryxPreview
         #expect(!MenuTracking.isPopUpMenu(popUp.menu!, in: []))
     }
 
-    /// The wizard's Set Up Voice on This Mac always opens This Mac; Local opens the local
-    /// way in use. Only the first asks the Set Up question.
-    @Test func setUpOnThisMacIsThisMacAndLocalIsTheWayInUse() {
+    /// The wizard's Set Up Voice on This Mac always opens This Mac; a voice of the owner's own
+    /// opens the one in use.
+    @Test func setUpOnThisMacIsThisMacAndAnyOtherIsTheWayInUse() {
         #expect(VoiceView.picked(for: .setUpVoiceHere, inUse: .server) == .here)
         #expect(VoiceView.picked(for: .local(.voice), inUse: .server) == .server)
         #expect(VoiceView.picked(for: .local(.voice), inUse: .openai) == .here)
-        #expect(VoiceView.asksSetUp(.setUpVoiceHere))
-        #expect(!VoiceView.asksSetUp(.local(.voice)))
     }
 
     /// A setting asked for by its key opens the way it belongs to.
@@ -302,10 +217,10 @@ import KeryxPreview
         #expect(VoiceView.mode(focusing: "VAD_THRESHOLD") == nil, "Advanced is on every way")
     }
 
-    /// Back on OpenAI, a server elsewhere keeps its address: Another Computer offers it again.
-    @Test func anotherComputerOffersTheAddressKept() {
-        #expect(ServerSection.initialAddress("http://gpu-box:8765/v1") == "http://gpu-box:8765/v1")
-        #expect(ServerSection.initialAddress("http://127.0.0.1:8765/v1") == nil, "this Mac's own")
-        #expect(ServerSection.initialAddress(nil) == nil)
+    /// Back on OpenAI, a server elsewhere keeps its address: Your Own Server offers it again.
+    @Test func yourOwnServerOffersTheAddressKept() {
+        #expect(ServerRows.initialAddress("http://gpu-box:8765/v1") == "http://gpu-box:8765/v1")
+        #expect(ServerRows.initialAddress("http://127.0.0.1:8765/v1") == nil, "this Mac's own")
+        #expect(ServerRows.initialAddress(nil) == nil)
     }
 }

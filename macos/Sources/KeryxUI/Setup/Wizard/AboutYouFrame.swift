@@ -1,8 +1,7 @@
 import KeryxKit
 import SwiftUI
 
-/// About You: the owner's name (and, if they like, another name for the assistant), the
-/// phones they call from, and the PIN. Continue writes only what changed, with `config set`
+/// About You: the owner's name and the assistant's, the phones they call from, and the PIN. Continue writes only what changed, with `config set`
 /// (`OWNER_NAME`, `ASSISTANT_NAME`, `ALLOWED_CALLERS`, `OWNER_NUMBER`), then the PIN: typed
 /// twice here and sent on `pin set --stdin`, or left to the first call (`setup mark pin`).
 /// A PIN that works is changed only through the PIN sheet and its two confirmations. The
@@ -15,7 +14,6 @@ package struct AboutYouFrame: View {
     @State private var name: String
     @State private var assistant: String
     @State private var numbers: [String]
-    @State private var renaming: Bool
     @State private var pinChoice: PinChoice = .now
     @State private var first: String
     @State private var second: String
@@ -38,7 +36,6 @@ package struct AboutYouFrame: View {
         _name = State(initialValue: start.name)
         _assistant = State(initialValue: start.assistant)
         _numbers = State(initialValue: start.numbers.isEmpty ? [""] : start.numbers)
-        _renaming = State(initialValue: typed.map { !$0.assistant.isEmpty && $0.assistant != "Lyra" } ?? false)
         _seeded = State(initialValue: facts != nil || typed != nil)
         _first = State(initialValue: pin)
         _second = State(initialValue: pin)
@@ -56,8 +53,12 @@ package struct AboutYouFrame: View {
         let pinReady = PinRules.answered(model.pin.value, choice: pinChoice, first: first, second: second,
                                          folded: folded("pin", set: facts.done("pin")))
         let numberWrong = numbers.contains { CallerNumbers.problem($0) != nil }
-        WizardPage(symbol: .system("person.crop.circle"), title: WizardWording.aboutTitle,
-                   sentence: WizardWording.aboutSentence, position: wizard.position(facts)) {
+        let waiting: String? = if numberWrong { "Fix the number to continue" }
+            else if !numbersReady { "Add a number to continue" }
+            else if !nameReady { "Fix the assistant's name to continue" }
+            else if !pinReady { "Type the PIN twice, or set it on your first call" }
+            else { nil }
+        WizardPage(title: WizardWording.aboutTitle, position: wizard.position(facts)) {
             // A third number, or an error under each, may not fit: the sections scroll then.
             ScrollView {
                 VStack(spacing: 10) {
@@ -71,23 +72,11 @@ package struct AboutYouFrame: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-        } leading: {
-            if numberWrong {
-                WaitingCaption(text: "Fix the number to continue")
-            } else if !numbersReady {
-                WaitingCaption(text: "Add a number to continue")
-            } else if !pinReady {
-                WaitingCaption(text: "Type the PIN twice, or set it on your first call")
-            }
         } trailing: {
-            if saving { ProgressView().controlSize(.small) }
             Button("Back") { wizard.back() }
                 .keyboardShortcut(.cancelAction)
                 .disabled(saving)
-            Button("Continue") { save(answers, facts: facts) }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!numbersReady || !nameReady || !pinReady || saving)
+            ContinueButton(waiting: waiting, saving: saving) { save(answers, facts: facts) }
         }
         .onAppear(perform: seed)
         .onChange(of: model.config.value == nil) { seed() }
@@ -109,11 +98,7 @@ package struct AboutYouFrame: View {
                     TextField("Your name", text: $name, prompt: Text(WizardWording.ownerPlaceholder))
                         .textFieldStyle(.roundedBorder)
                         .labelsHidden()
-                    DisclosureGroup("Call the assistant something else", isExpanded: $renaming) {
-                        assistantField(facts)
-                            .padding(.top, 6)
-                    }
-                    .font(.callout)
+                    assistantField(facts)
                 }
             }
         }
@@ -123,9 +108,11 @@ package struct AboutYouFrame: View {
     @ViewBuilder private func assistantField(_ facts: WizardFacts) -> some View {
         let problem = assistant.isEmpty ? nil : AboutYouAnswers.assistantProblem(assistant)
         VStack(alignment: .leading, spacing: 4) {
-            OptionMenu(key: "ASSISTANT_NAME", title: "Assistant's name",
-                       current: assistant.isEmpty ? (facts.text("ASSISTANT_NAME") ?? "") : assistant) {
-                assistant = $0
+            LabeledContent("Assistant") {
+                OptionMenu(key: "ASSISTANT_NAME", title: "Assistant's name",
+                           current: assistant.isEmpty ? (facts.text("ASSISTANT_NAME") ?? "") : assistant) {
+                    assistant = $0
+                }
             }
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(.red)
@@ -147,20 +134,14 @@ package struct AboutYouFrame: View {
                     ForEach(numbers.indices, id: \.self) { index in
                         numberRow(index, assistant: who)
                     }
-                    HStack {
-                        if numbers.count < 5 {
-                            Button {
-                                numbers.append("")
-                                focus = numbers.count - 1
-                            } label: {
-                                Label("Add Another", systemImage: "plus.circle")
-                            }
-                            .buttonStyle(.borderless)
+                    if numbers.count < 5 {
+                        Button {
+                            numbers.append("")
+                            focus = numbers.count - 1
+                        } label: {
+                            Label("Add Another", systemImage: "plus.circle")
                         }
-                        Spacer()
-                        Text(WizardWording.callersCaption(who))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        .buttonStyle(.borderless)
                     }
                 }
             }
@@ -176,11 +157,9 @@ package struct AboutYouFrame: View {
                     .labelsHidden()
                     .focused($focus, equals: index)
                     .frame(width: 220)
-                if index == 0 {
-                    Text(WizardWording.ringsThisOne(who))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
+                    .help(index == 0 && numbers.count > 1 ? WizardWording.ringsThisOne(who)
+                        : WizardWording.callersCaption(who))
+                if index > 0 {
                     Button {
                         numbers.remove(at: index)
                     } label: {
@@ -201,10 +180,10 @@ package struct AboutYouFrame: View {
     @ViewBuilder private func pinSection(_ facts: WizardFacts, assistant who: String) -> some View {
         if let status = model.pin.value {
             if !PinRules.asksForDigits(status) {
-                pinState(status, kind: PinWording.kind(status), assistant: who)
+                pinState(status)
             } else if folded("pin", set: facts.done("pin")) {
                 // Left to the first call before: said, and changed by choosing again.
-                FoldedSection(title: "Your PIN", summary: WizardWording.pinLaterCaption(who)) {
+                FoldedSection(title: "Your PIN", summary: WizardWording.pinLater) {
                     changing.insert("pin")
                 }
             } else {
@@ -218,36 +197,25 @@ package struct AboutYouFrame: View {
     }
 
     /// A PIN that works, or one Keryx was started with.
-    @ViewBuilder private func pinState(_ status: PinStatus, kind: PinWording.Kind, assistant who: String) -> some View {
-        switch kind {
+    @ViewBuilder private func pinState(_ status: PinStatus) -> some View {
+        switch PinWording.kind(status) {
         case .set:
             FoldedSection(title: "Your PIN", summary: "A PIN is set", changeTitle: "Change PIN…") { changingPin = true }
         case .unusable:
             // Not replaced inline: the sheet asks "Replace the PIN?" before it does.
             WizardSection(title: "Your PIN") {
                 HStack {
-                    StatusLine(tone: .warning, text: "The PIN file holds no PIN")
+                    StatusLine(tone: .warning, text: PinWording.banner(status)?.text ?? "")
                     Spacer()
-                    Button("Choose PIN…") { changingPin = true }
+                    Button("Set PIN…") { changingPin = true }
                         .controlSize(.regular)
                 }
             }
         case .environment(usable: true):
-            FoldedSection(title: "Your PIN", summary: WizardWording.pinStartedWithTitle)
-                .help(WizardWording.pinStartedWith)
-        case .environment(usable: false):
-            WizardSection(title: "Your PIN") {
-                VStack(alignment: .leading, spacing: 2) {
-                    StatusLine(tone: .warning, text: WizardWording.pinStartedWithBadTitle)
-                    Text(WizardWording.pinStartedWithBad)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            FoldedSection(title: "Your PIN", summary: PinWording.banner(status)?.text ?? "")
         default:
             WizardSection(title: "Your PIN") {
-                StatusLine(tone: .none, text: PinWording.banner(status, assistant: who).text)
+                StatusLine(tone: .warning, text: PinWording.banner(status)?.text ?? "")
             }
         }
     }
@@ -264,10 +232,11 @@ package struct AboutYouFrame: View {
                 .fixedSize()
                 if pinChoice == .now {
                     HStack(spacing: 8) {
-                        SecureField("PIN", text: $first, prompt: Text("PIN"))
+                        SecureField("PIN", text: $first, prompt: Text("6 to 8 digits"))
                             .textFieldStyle(.roundedBorder)
                             .labelsHidden()
                             .frame(width: 120)
+                            .help(WizardWording.pinCaption(who))
                         SecureField("PIN again", text: $second, prompt: Text("Again"))
                             .textFieldStyle(.roundedBorder)
                             .labelsHidden()
@@ -276,13 +245,9 @@ package struct AboutYouFrame: View {
                             Text(problem).font(.caption).foregroundStyle(.red)
                         }
                     }
-                    Text(WizardWording.pinCaption(who))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(WizardWording.pinLaterCaption(who))
-                        .font(.caption)
+                } else if let risk = model.pin.value.flatMap(PinWording.banner)?.text {
+                    Text(risk)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             }

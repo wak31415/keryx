@@ -271,7 +271,7 @@ import KeryxPreview
     // MARK: - One way to start it
 
     /// Every caller — launch, a plan read (the wizard's Phone frame), the poll, Checking, the
-    /// checklist, the Overview's Start — goes through `start(automatic:)`: a second caller
+    /// Overview's Start — goes through `start(automatic:)`: a second caller
     /// while a start is under way joins it, and is never told "already starting".
     @Test func aSecondCallerJoinsTheStartUnderWay() async throws {
         let gate = OptionsGate()

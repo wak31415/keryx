@@ -45,10 +45,9 @@ package enum PinWording {
         kind(status) == .set
     }
 
-    /// Under the PIN's title in Configuration and Phone, in place of the CLI's description,
-    /// which says where the file is and how a terminal sets it.
-    package static let rowDescription =
-        "6 to 8 digits, asked for before anything is done for a caller. Kept in a file only you can read."
+    /// The PIN row's tooltip, in place of the CLI's description, which says where the file is
+    /// and how a terminal sets it.
+    package static let rowDescription = "Asked for before anything is done for a caller."
 
     /// The button that opens the sheet.
     package static func buttonTitle(_ status: PinStatus?, fallbackSet: Bool = false) -> String {
@@ -68,54 +67,25 @@ package enum PinWording {
 
     // MARK: - The banner
 
-    package enum Tone: Equatable, Sendable {
-        case ok, attention, blocked
-    }
-
-    /// The state at the top of the sheet: a symbol, a title and a sentence or two.
+    /// The state at the top of the sheet, when there is something to say: one sentence.
     package struct Banner: Equatable, Sendable {
-        package let symbol: String
-        package let tone: Tone
-        package let title: String
         package let text: String
         /// What a terminal needs to know (the variable's name), for Show Details only.
         package var terminal: String? = nil
     }
 
-    /// `assistant`: the assistant's name ("Lyra"), when the status has said it.
-    package static func banner(_ status: PinStatus, assistant: String?) -> Banner {
-        let name = assistant ?? "the assistant"
-        switch kind(status) {
-        case .none:
-            let first = status.enrolmentOpen
-                ? "The first call may set one: whoever calls first chooses it."
-                : "No call can set one."
-            return Banner(symbol: "lock.open", tone: .attention, title: "No PIN Is Set",
-                          text: "\(first) Until a PIN is set, \(name) doesn't read out your information "
-                              + "or act on a caller's requests.")
-        case .set:
-            return Banner(symbol: "lock.fill", tone: .ok, title: "A PIN Is Set",
-                          text: "Callers enter or say it before \(name) acts on a request. "
-                              + "It's stored in a file only you can read.")
-        case .unusable:
-            return Banner(symbol: "lock.trianglebadge.exclamationmark", tone: .attention,
-                          title: "The PIN File Holds No PIN",
-                          text: "The PIN file is there but holds no PIN, so there is none, and no call can set one. "
-                              + "A PIN set here takes its place.")
+    /// `nil` for a PIN that is set, and for none that no call can set.
+    package static func banner(_ status: PinStatus) -> Banner? {
+        let variable = "KERYX_PIN, in the environment Keryx runs in"
+        return switch kind(status) {
+        case .none: status.enrolmentOpen ? Banner(text: "Until you set one, the first caller can choose it.") : nil
+        case .set: nil
+        case .unusable: Banner(text: "Your PIN doesn't work. Set a new one.")
         case .environment(usable: true):
-            return Banner(symbol: "lock.fill", tone: .ok, title: "Set in the Environment",
-                          text: "The PIN is set in the environment Keryx runs in, and it wins over a PIN set here. "
-                              + "Change it there, or remove it there to set one here.",
-                          terminal: "KERYX_PIN, in the environment Keryx runs in (its launch agent's)")
+            Banner(text: "Keryx was started with its own PIN, so it can't be changed here.", terminal: variable)
         case .environment(usable: false):
-            return Banner(symbol: "lock.trianglebadge.exclamationmark", tone: .blocked,
-                          title: "The Environment's PIN Doesn't Work",
-                          text: "The PIN set in the environment Keryx runs in isn't 6 to 8 digits, so the phone can't "
-                              + "use it and Keryx won't start with it. Fix it there, or remove it there to set one here.",
-                          terminal: "KERYX_PIN, in the environment Keryx runs in (its launch agent's)")
-        case .unknown:
-            return Banner(symbol: "questionmark.circle", tone: .attention, title: "Kept Somewhere New",
-                          text: "Keryx keeps this PIN somewhere this app doesn't know. Update the app to change it here.")
+            Banner(text: "The PIN Keryx was started with isn't 6 to 8 digits.", terminal: variable)
+        case .unknown: Banner(text: "Update the app to change this PIN.")
         }
     }
 
@@ -123,7 +93,7 @@ package enum PinWording {
     package static func lockLine(_ status: PinStatus, now: Date = .now) -> String? {
         guard status.locked else { return nil }
         let until = status.lockedUntil.map { " until \(time($0, now: now))" } ?? ""
-        return "Too many wrong PINs: PIN entry on calls is locked\(until). A new PIN doesn't lift the lock."
+        return "Too many wrong PINs. PIN entry is locked\(until), with a new PIN too."
     }
 
     /// The time alone today, else the date and the time.
@@ -133,27 +103,16 @@ package enum PinWording {
             : date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 
-    /// Configuration's line under the PIN's button. `fallbackSet`: the row's own word, until
-    /// `keryx pin` has answered.
-    package static func caption(_ status: PinStatus?, fallbackSet: Bool, now: Date = .now) -> String {
-        guard let status else { return fallbackSet ? "Set" : "Not set" }
-        let place: String = switch kind(status) {
-        case .none: "Not set"
-        case .set: "Set"
-        case .unusable: "No usable PIN"
-        case .environment(usable: true): "Set in the environment"
-        case .environment(usable: false): "The environment's PIN doesn't work"
-        case .unknown: status.set ? "Set" : "Not set"
+    /// The line under the PIN's row, only for what is wrong with it.
+    package static func caption(_ status: PinStatus?, now: Date = .now) -> String? {
+        guard let status else { return nil }
+        if status.locked {
+            return "Locked" + (status.lockedUntil.map { " until \(time($0, now: now))" } ?? "")
         }
-        guard status.locked else { return place }
-        let until = status.lockedUntil.map { " until \(time($0, now: now))" } ?? ""
-        return "\(place), locked\(until)"
+        return kind(status) == .environment(usable: true) ? "Set outside the app" : banner(status)?.text
     }
 
     // MARK: - The two fields
-
-    /// What the CLI holds a PIN chosen at the keyboard to (`setup/pin.py`), in its words.
-    package static let rule = "6 to 8 digits. Not a run like 123456, nor one digit repeated."
 
     /// What is wrong with what is typed, or `nil` while nothing is (or nothing yet worth
     /// saying). `submitted`: the owner has asked to save, so a PIN too short is said too.
@@ -213,8 +172,7 @@ package enum PinWording {
 
     /// The question before a PIN is replaced, as `keryx setup` asks it.
     package static let replaceTitle = "Replace the PIN?"
-    package static let replaceMessage = "The PIN you have now is replaced by the one you typed. "
-        + "The PIN you use on calls now stops working once Keryx restarts."
+    package static let replaceMessage = "The PIN you use on calls now stops working once Keryx restarts."
 
     // MARK: - What went wrong
 
@@ -232,12 +190,5 @@ package enum PinWording {
         if known.contains("differ") { return (true, "The two PINs differ.") }
         if known.contains("already set") { return (false, "A PIN is already set.") }
         return exitCode == 2 ? (true, "Keryx didn't accept that PIN.") : (false, "The PIN wasn't saved.")
-    }
-
-    /// What the sheet says once the PIN is saved.
-    package static func saved(replaced: Bool, restartNeeded: Bool) -> String {
-        let done = replaced ? "The PIN is changed." : "The PIN is set."
-        guard restartNeeded else { return done }
-        return "\(done) Keryx is running with the PIN it started with until it restarts."
     }
 }

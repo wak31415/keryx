@@ -1,9 +1,9 @@
 import KeryxKit
 import SwiftUI
 
-/// One model in the catalog: what it is, how big, and the one thing to do with it now —
-/// download it, or watch it download — or that it is on this Mac, or too big. Which one the
-/// work uses is chosen above, under Model.
+/// One model in the catalog: its name, how big it is, and the one thing to do with it now —
+/// download it, or watch it download — or that it is too big. Which one sessions use is
+/// chosen above, under Model.
 struct ModelRow: View {
     /// The control at the row's trailing edge.
     enum Action: Equatable {
@@ -30,26 +30,24 @@ struct ModelRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(entry.title)
-                        .font(.headline)
-                    if entry.recommended { Tag(text: "Recommended") }
-                    if entry.tested { Tag(text: "Tested") }
+                    if entry.recommended {
+                        Text("Recommended")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(.quaternary, in: .capsule)
+                    }
                 }
-                Text(Wording.capitalised(entry.note))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Text(Self.sizes(entry))
+                .help(Wording.capitalised(entry.note))
+                Text(Self.sizes(entry, downloaded: action == .downloaded))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                if action == .tooBig {
-                    Text(Self.tooBig(entry, available: available))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
                 if case let .failed(failure) = action {
                     Text(Wording.sentence(failure.message))
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .problemStyle()
                         .lineLimit(2)
                         .textSelection(.enabled)
                         .help(failure.message)
@@ -77,7 +75,7 @@ struct ModelRow: View {
                     .buttonStyle(.bordered)
                     .disabled(busy)
             }
-            .help(busy ? Self.oneAtATime : "Download \(Formatting.gigabytes(entry.sizeGb))")
+            .help(busy ? Self.oneAtATime : "")
         case let .downloading(done, total):
             HStack(spacing: 10) {
                 Text(Self.progress(done: done, total: total))
@@ -96,34 +94,25 @@ struct ModelRow: View {
                     .disabled(true)
             }
         case .failed:
-            HStack(spacing: 10) {
-                Label {
-                    Text("Download failed")
-                } icon: {
-                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                }
-                HStack {
-                    Button("Try Again", action: download)
-                        .disabled(busy)
-                }
-                .help(busy ? Self.oneAtATime : "Download it again")
+            HStack {
+                Button("Try Again", action: download)
+                    .disabled(busy)
             }
+            .help(busy ? Self.oneAtATime : "")
         case .downloaded:
-            Text("Downloaded")
-                .foregroundStyle(.secondary)
-        case .tooBig:
-            // Its reason is said under its name.
             EmptyView()
+        case .tooBig:
+            Text("Too big")
+                .foregroundStyle(.secondary)
+                .help(Self.tooBig(available: available))
         }
     }
 
     static let oneAtATime = "One download at a time"
 
-    /// Why a model is not offered, under the memory it needs: "Too big: this Mac has 27 GB
-    /// for models."
-    static func tooBig(_ entry: CatalogModel, available: Double?) -> String {
-        guard let available else { return "Too big for the memory this Mac has for models." }
-        return "Too big: this Mac has \(Formatting.gigabytes(available)) for models."
+    /// Why a model is not offered: "This Mac has 27 GB of memory for models".
+    static func tooBig(available: Double?) -> String {
+        available.map { "This Mac has \(Formatting.gigabytes($0)) of memory for models" } ?? ""
     }
 
     /// What the row offers, from the catalog and the download (if any).
@@ -138,10 +127,11 @@ struct ModelRow: View {
         return entry.fits ? .download : .tooBig
     }
 
-    /// "18.6 GB download, 25 GB memory": what it downloads, and the memory it takes while
-    /// it runs.
-    static func sizes(_ entry: CatalogModel) -> String {
-        "\(Formatting.gigabytes(entry.sizeGb)) download, \(Formatting.gigabytes(entry.needsGb)) memory"
+    /// "18.6 GB download, 25 GB memory": what it downloads, once it hasn't been, and the
+    /// memory it takes while it runs.
+    static func sizes(_ entry: CatalogModel, downloaded: Bool) -> String {
+        let memory = "\(Formatting.gigabytes(entry.needsGb)) memory"
+        return downloaded ? memory : "\(Formatting.gigabytes(entry.sizeGb)) download, \(memory)"
     }
 
     /// "4.2 of 7.1 GB", in the total's unit; "Starting…" until the size is known.
@@ -153,20 +143,6 @@ struct ModelRow: View {
         let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(digits)).locale(locale)
         let shown = Double(min(done, total)) / scale
         return "\(shown.formatted(style)) of \((Double(total) / scale).formatted(style)) \(unit)"
-    }
-}
-
-/// A small capsule label beside a model's name: "Recommended", "Tested".
-private struct Tag: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(.quaternary, in: .capsule)
     }
 }
 

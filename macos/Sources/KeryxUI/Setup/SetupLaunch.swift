@@ -11,41 +11,30 @@ public enum KeryxWindowID {
 }
 
 /// Whether the setup wizard opens by itself at launch: once per launch, only until setup
-/// has once been seen through — after that a problem is the Overview's Setup Checklist's to
-/// show, never a window that opens by itself — while the plan says Keryx is not ready, and
-/// unless the owner has said not to.
+/// has once been seen through — after that a problem is the Overview's to show, never a window
+/// that opens by itself — and while the plan says Keryx is not ready.
 public enum SetupLaunch {
-    /// The app's own defaults key for Welcome's "Don't show this again".
-    public static let hiddenKey = "setupAssistantHiddenAtLaunch"
     /// Set the first time setup is seen to be through: Checking reaches You're Ready (or
     /// Nearly Ready), or a launch finds the plan ready (or all but what was left for later).
-    /// Never by closing the wizard: "Don't show this again" is the way to turn it off.
+    /// Never by closing the wizard.
     public static let completedKey = "setupCompletedOnce"
 
     /// Open the wizard now: setup has never been seen through, a plan has been read and is
-    /// not ready, the owner has not turned it off, and it has not opened by itself already
-    /// this launch. No plan (Keryx not found, or the plan failed to load) opens nothing: the
+    /// not ready, and it has not opened by itself already this launch. No plan (Keryx not found, or the plan failed to load) opens nothing: the
     /// main window says why.
-    public static func shouldOpen(plan: SetupPlan?, hidden: Bool, alreadyOpened: Bool,
-                                  completedOnce: Bool = false) -> Bool {
-        guard let plan, !hidden, !alreadyOpened, !completedOnce else { return false }
+    public static func shouldOpen(plan: SetupPlan?, alreadyOpened: Bool, completedOnce: Bool = false) -> Bool {
+        guard let plan, !alreadyOpened, !completedOnce else { return false }
         // Everything done but what was left for later is not a reason to ask again.
         return !plan.ready && !plan.nearlyReady
     }
 
     /// The launch's decision, once the plan is read: a plan that is ready (or nearly) is
     /// recorded as setup seen through — an owner set up from a terminal, or by an earlier
-    /// app — so a later problem is the checklist's; otherwise `shouldOpen`.
-    public static func atLaunch(plan: SetupPlan?, hidden: Bool, alreadyOpened: Bool,
+    /// app — so a later problem is the Overview's; otherwise `shouldOpen`.
+    public static func atLaunch(plan: SetupPlan?, alreadyOpened: Bool,
                                 defaults: UserDefaults = .standard) -> Bool {
         if let plan, plan.ready || plan.nearlyReady { markCompleted(in: defaults) }
-        return shouldOpen(plan: plan, hidden: hidden, alreadyOpened: alreadyOpened,
-                          completedOnce: completedOnce(in: defaults))
-    }
-
-    /// Whether the owner has said not to open it at launch, in `defaults`.
-    public static func isHidden(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: hiddenKey)
+        return shouldOpen(plan: plan, alreadyOpened: alreadyOpened, completedOnce: completedOnce(in: defaults))
     }
 
     /// Whether setup has been seen through once, in `defaults`.
@@ -71,8 +60,8 @@ public enum SetupEntry: Sendable, CaseIterable {
     case launch
     /// The menu's "Run Setup Wizard…".
     case menu
-    /// The Overview's Setup Checklist, "Set Up Keryx…".
-    case checklist
+    /// The Overview's "Set Up Keryx…".
+    case overview
 
     /// The mode it opens in: the menu reviews every frame; launch walks only what is left;
     /// the Overview's "Set Up Keryx…" walks what is left only until setup has once been seen
@@ -82,7 +71,7 @@ public enum SetupEntry: Sendable, CaseIterable {
         switch self {
         case .menu: .review
         case .launch: .firstRun
-        case .checklist: completedOnce ? .review : .firstRun
+        case .overview: completedOnce ? .review : .firstRun
         }
     }
 }

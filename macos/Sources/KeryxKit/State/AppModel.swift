@@ -10,7 +10,7 @@ import Observation
 public final class AppModel {
     /// What `refresh` reloads.
     public enum Part: Sendable, CaseIterable {
-        case status, doctor, tasks, usage, models, config, approvals, memory, voice
+        case status, doctor, tasks, models, config, approvals, memory, voice
         case setupPlan, pin, service, phoneNumbers, phoneWebhooks, phoneTunnel
         case integrations, plugins, tools, sshHosts
         case all
@@ -57,23 +57,14 @@ public final class AppModel {
     /// The doctor is run on every this-many-th poll.
     nonisolated static let doctorEvery = 10
     static let taskLimit = 200
-    static let usageDays = 30
     static let approvalsLimit = 200
 
     public package(set) var location: Loadable<KeryxLocation> = .idle
     public package(set) var status: Loadable<StatusReport> = .idle
     public package(set) var doctor: Loadable<DoctorReport> = .idle
     public package(set) var tasks: Loadable<[TaskItem]> = .idle
-    public package(set) var usage: Loadable<UsageReport> = .idle
     public package(set) var models: Loadable<ModelsReport> = .idle
-    public package(set) var config: Loadable<[ConfigRow]> = .idle {
-        didSet {
-            // Remembered for Settings › Agents' Cloud, however the cloud agent was chosen.
-            if let backend = configText("AGENT_BACKEND"), AgentChoice.cloud.contains(backend) {
-                preferences.lastCloudAgent = backend
-            }
-        }
-    }
+    public package(set) var config: Loadable<[ConfigRow]> = .idle
     public package(set) var approvals: Loadable<ApprovalsReport> = .idle
     public package(set) var memory: Loadable<MemoryDocument> = .idle
     public package(set) var voice: Loadable<VoiceStatus> = .idle
@@ -154,8 +145,6 @@ public final class AppModel {
     @ObservationIgnored private var serviceTask: Task<Result<ServiceResult, KeryxError>, Never>?
     /// The model server is being stopped (`stopModelServer`): nothing starts it meanwhile.
     public private(set) var stoppingModelServer = false
-    /// The voice LLM's own server is being stopped (`stopVoiceLLMServer`).
-    public private(set) var stoppingVoiceLLMServer = false
     /// The short writes under way — a setting, the PIN, the webhooks … — which quitting gives
     /// a moment to finish, and names if they have not.
     public private(set) var writes: [UUID: Write] = [:]
@@ -186,7 +175,7 @@ public final class AppModel {
     /// A short write to Keryx, as quitting names it.
     public enum Write: Sendable, Equatable, Hashable, CaseIterable {
         case setting, pin, webhooks, voice, model, setupStep, plugin, signOut, modelServerStop, restart
-        case memory, projects, voiceLLMServerStop
+        case memory, projects
 
         /// "the phone PIN is being saved": a clause for the quit question.
         public var clause: String {
@@ -203,7 +192,6 @@ public final class AppModel {
             case .restart: "Keryx is being restarted"
             case .memory: "what the assistant knows about you is being saved"
             case .projects: "the project briefs are being saved"
-            case .voiceLLMServerStop: "the voice LLM's server is being stopped"
             }
         }
     }
@@ -440,7 +428,6 @@ public final class AppModel {
             await load(\.tasks, current) {
                 try await client.tasks(includeInternal: includeInternal, limit: Self.taskLimit)
             }
-        case .usage: await load(\.usage, current) { try await client.usage(days: Self.usageDays) }
         case .models: await load(\.models, current) { try await client.models() }
         case .config: await load(\.config, current) { try await client.config() }
         case .approvals:
@@ -579,7 +566,6 @@ public final class AppModel {
         case .status: status = .idle
         case .doctor: doctor = .idle
         case .tasks: tasks = .idle
-        case .usage: usage = .idle
         case .models: models = .idle
         case .config: config = .idle
         case .approvals: approvals = .idle
@@ -617,16 +603,6 @@ public final class AppModel {
             return error
         }
         return await set(key: "AGENT_BACKEND", to: agent)
-    }
-
-    /// The cloud agent last in use, as remembered.
-    public var lastCloudAgent: String? { preferences.lastCloudAgent }
-
-    /// The cloud agent Cloud offers: the one in use, else the last one used, else the first
-    /// of `signedIn` (Claude, Codex, in that order), else Claude.
-    public func cloudAgent(signedIn: [String]) -> String {
-        if let backend = configText("AGENT_BACKEND"), AgentChoice.cloud.contains(backend) { return backend }
-        return lastCloudAgent ?? AgentChoice.cloud.first(where: signedIn.contains) ?? "claude"
     }
 
     /// A plain setting's value as text, once the settings are read.
@@ -686,8 +662,24 @@ public final class AppModel {
         return nil
     }
 
-    /// Turns the approval calls on or off (the kill switch; no restart needed).
-    public func setEscalation(enabled: Bool) async -> KeryxError? {
+    /// Whether Keryx rings about a Claude Code prompt left waiting: the approval calls are
+    /// enabled in its settings, and not switched off since.
+    public var approvalCalls: Bool {
+        !approvalsDisabled
+            && (approvals.value?.escalationEnabled ?? status.value?.approvals.escalationEnabled ?? true)
+    }
+
+    private var approvalsDisabled: Bool {
+        config.value?.first { $0.key == "APPROVALS_ENABLED" }?.value == .bool(false)
+    }
+
+    /// Turns the approval calls on or off (the kill switch; no restart needed). On also
+    /// enables them in Keryx's settings, when they are not.
+    public func setApprovalCalls(_ enabled: Bool) async -> KeryxError? {
+        if enabled, approvalsDisabled,
+           let error = await set(key: "APPROVALS_ENABLED", to: "true") {
+            return error
+        }
         if let error = await perform({ try await $0.setEscalation(enabled: enabled) }, writing: .setting) {
             return error
         }
@@ -951,7 +943,7 @@ public final class AppModel {
     // MARK: - Service
 
     /// Installs Keryx and its tunnel as background processes, then reads the units, the
-    /// status, the plan and the doctor again — on a failure too, so the checklist never keeps
+    /// status, the plan and the doctor again — on a failure too, so the Overview never keeps
     /// showing what a start already changed. Only `start(automatic:)` calls it: nothing else
     /// installs a unit (internal for the tests; the UI's module cannot reach it).
     func installService() async -> Result<ServiceResult, KeryxError> {
@@ -1034,7 +1026,7 @@ public final class AppModel {
     }
 
     /// Starts Keryx answering calls, asked for by a click — Start in the Overview, the
-    /// checklist's and Checking's Start Keryx and Try Again. It goes through the one rule the
+    /// Overview's and Checking's Start Keryx and Try Again. It goes through the one rule the
     /// automatic start keeps (`start(automatic:)`): refused for a sandbox run, while quitting
     /// and unless setup allows (`answeringStep == .start`); a start already under way is
     /// joined, never refused as busy.
@@ -1043,7 +1035,7 @@ public final class AppModel {
     }
 
     /// The one way Keryx is started, whoever asks: the launch, a plan read (the wizard's
-    /// Phone frame), the status poll, Checking, the checklist and the Overview's Start.
+    /// Phone frame), the status poll, Checking and the Overview's Start.
     /// Refused unless `keepsAnswering` (a sandbox run never installs or starts the real
     /// units) and while quitting. A start under way — automatic or asked for — is joined,
     /// and its answer is this one's too. Otherwise the plan and the status are read again,
@@ -1084,7 +1076,7 @@ public final class AppModel {
         // would start too: one launchctl at a time. The automatic start tries again once it
         // has finished (the run reads the plan again, and the poll looks).
         if modelServerRun.isBusy || voiceLLMServerRun.isBusy || voiceLLMRun.isBusy || voiceSetup.isBusy
-            || stoppingModelServer || stoppingVoiceLLMServer {
+            || stoppingModelServer {
             return .failure(.refused(Self.serversBusyRefusal))
         }
         if serviceChange != nil { return .failure(.refused(Self.serviceBusy)) }
@@ -1232,7 +1224,7 @@ public final class AppModel {
         let answer = await task.value
         serviceTask = nil
         serviceChange = nil
-        // Re-read on a failure too (not only a success): the checklist must never keep
+        // Re-read on a failure too (not only a success): the Overview must never keep
         // showing what a start already changed, whichever way it ended.
         await refresh(reread)
         return answer
@@ -1423,9 +1415,9 @@ public final class AppModel {
     // MARK: - The voice LLM
 
     /// The voice LLM is being chosen — or has been, and what it changed is still being read
-    /// back — or its own server is being started or stopped.
+    /// back — or its own server is being started.
     public var voiceLLMBusy: Bool {
-        voiceLLMRun.isBusy || voiceLLMSettling || voiceLLMServerRun.isBusy || stoppingVoiceLLMServer
+        voiceLLMRun.isBusy || voiceLLMSettling || voiceLLMServerRun.isBusy
     }
 
     /// A voice LLM choice has worked and the voice, the settings and the models it changed
@@ -1491,20 +1483,6 @@ public final class AppModel {
                                        { client.startVoiceLLMServer() }) { [weak self] _ in
             Task { await self?.refresh(.voice, .service, .setupPlan) }
         }
-    }
-
-    /// Stops the voice LLM's own server and removes its unit. Refused while the voice LLM
-    /// is being chosen or its server started, and while the voice is being set up.
-    public func stopVoiceLLMServer() async -> Result<ServiceResult, KeryxError> {
-        if stoppingVoiceLLMServer { return .failure(.refused(Self.voiceLLMServerStopping)) }
-        if voiceLLMRun.isBusy || voiceLLMServerRun.isBusy || voiceSetup.isBusy {
-            return .failure(.refused(Self.voiceLLMServerInUse))
-        }
-        stoppingVoiceLLMServer = true
-        defer { stoppingVoiceLLMServer = false }
-        let answer = await answer(writing: .voiceLLMServerStop) { try await $0.stopVoiceLLMServer() }
-        if case .success = answer { await refresh(.voice, .service, .setupPlan) }
-        return answer
     }
 
     /// Cancel on This Mac's setup: stops whichever of its runs is going, and the voice never
@@ -1662,10 +1640,6 @@ public final class AppModel {
         return !voiceLLMRun.isBusy && !voiceLLMServerRun.isBusy
     }
 
-    static let voiceLLMServerStopping = "The voice LLM's server is already stopping."
-    static let voiceLLMServerInUse =
-        "The voice LLM's server can't be stopped while it is starting, while the voice LLM is being chosen, "
-        + "or while the voice is being set up."
     static let speechModelsDownloading =
         "The speech models are still downloading. Set it up again once they're in."
 

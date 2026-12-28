@@ -1,5 +1,4 @@
 import KeryxUI
-import Security
 import ServiceManagement
 
 /// Whether Keryx opens at login: the app itself registered as a login item.
@@ -35,24 +34,7 @@ enum LoginItem {
                 }
             },
             set: { try set($0) },
-            openSystemSettings: { openSystemSettings() },
-            survivesRebuilds: signedWithIdentity)
-    }
-
-    /// Whether this copy is signed with a certificate (the local identity), not ad hoc: an
-    /// ad-hoc signature has none.
-    static var signedWithIdentity: Bool {
-        var code: SecCode?
-        var staticCode: SecStaticCode?
-        var info: CFDictionary?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
-              == errSecSuccess,
-              let signing = info as? [String: Any],
-              let certificates = signing[kSecCodeInfoCertificates as String] as? [SecCertificate]
-        else { return false }
-        return !certificates.isEmpty
+            openSystemSettings: { openSystemSettings() })
     }
 
     static func set(_ on: Bool) throws {

@@ -102,11 +102,6 @@ extension ScreenCatalog {
                                                              message: "A PIN is already set.")).text)
                     .environment(pinModel(PreviewData.pinFile))
             },
-            Entry("pin-sheet-saved", size: CGSize(width: 480, height: 170)) {
-                PinSheet(replaceConfirmed: true, first: "", second: "",
-                         saved: PinSetResult(set: true, replaced: true, restartNeeded: true))
-                    .environment(pinModel(PreviewData.pinFile))
-            },
         ]
     }
 

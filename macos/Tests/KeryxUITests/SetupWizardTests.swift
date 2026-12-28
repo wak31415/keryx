@@ -38,7 +38,6 @@ import KeryxTestSupport
 
     @Test func aNewMacWalksFiveFrames() {
         #expect(walk(.firstRun, fresh) == [.welcome, .aboutYou, .models, .phone, .finish])
-        #expect(WizardFlow.questions(mode: .firstRun, facts: WizardFacts(plan: fresh)) == 3)
     }
 
     @Test func firstRunSkipsAFrameWithNothingLeft() {
@@ -138,46 +137,38 @@ import KeryxTestSupport
 
     // MARK: - When it opens
 
-    @Test func itOpensAtLaunchOnceWhileNotReadyAndNotTurnedOff() {
-        #expect(SetupLaunch.shouldOpen(plan: fresh, hidden: false, alreadyOpened: false))
-        #expect(!SetupLaunch.shouldOpen(plan: ready, hidden: false, alreadyOpened: false))
-        #expect(!SetupLaunch.shouldOpen(plan: fresh, hidden: true, alreadyOpened: false))
-        #expect(!SetupLaunch.shouldOpen(plan: fresh, hidden: false, alreadyOpened: true))
-        #expect(!SetupLaunch.shouldOpen(plan: nil, hidden: false, alreadyOpened: false), "no plan, no window")
+    @Test func itOpensAtLaunchOnceWhileNotReady() {
+        #expect(SetupLaunch.shouldOpen(plan: fresh, alreadyOpened: false))
+        #expect(!SetupLaunch.shouldOpen(plan: ready, alreadyOpened: false))
+        #expect(!SetupLaunch.shouldOpen(plan: fresh, alreadyOpened: true))
+        #expect(!SetupLaunch.shouldOpen(plan: nil, alreadyOpened: false), "no plan, no window")
     }
 
     @Test func whatWasLeftForLaterIsNoReasonToOpenAgain() {
         var plan = with(ready, ["phone"], .needed, deferred: true, deferrable: true)
         plan.ready = false
         #expect(plan.nearlyReady)
-        #expect(!SetupLaunch.shouldOpen(plan: plan, hidden: false, alreadyOpened: false))
-    }
-
-    @Test func turningItOffIsRememberedInTheAppsDefaults() {
-        let defaults = TestDefaults.fresh()
-        #expect(!SetupLaunch.isHidden(in: defaults))
-        defaults.set(true, forKey: SetupLaunch.hiddenKey)
-        #expect(SetupLaunch.isHidden(in: defaults))
+        #expect(!SetupLaunch.shouldOpen(plan: plan, alreadyOpened: false))
     }
 
     @Test func aLaunchThatFindsSetupReadyRecordsIt() {
         // Set up from a terminal, or by an earlier app: ready at launch, so recorded…
         let defaults = TestDefaults.fresh()
-        #expect(!SetupLaunch.atLaunch(plan: ready, hidden: false, alreadyOpened: false, defaults: defaults))
+        #expect(!SetupLaunch.atLaunch(plan: ready, alreadyOpened: false, defaults: defaults))
         #expect(SetupLaunch.completedOnce(in: defaults))
         // …and a sign-in that expires later opens nothing.
         var expired = with(ready, ["agents"], .needed)
         expired.ready = false
-        #expect(!SetupLaunch.atLaunch(plan: expired, hidden: false, alreadyOpened: false, defaults: defaults))
+        #expect(!SetupLaunch.atLaunch(plan: expired, alreadyOpened: false, defaults: defaults))
         // A new Mac opens it, and records nothing.
         let fresher = TestDefaults.fresh()
-        #expect(SetupLaunch.atLaunch(plan: fresh, hidden: false, alreadyOpened: false, defaults: fresher))
+        #expect(SetupLaunch.atLaunch(plan: fresh, alreadyOpened: false, defaults: fresher))
         #expect(!SetupLaunch.completedOnce(in: fresher))
         // Nearly ready (all that is left was deferred) counts as seen through.
         var deferred = with(ready, ["phone"], .needed, deferred: true, deferrable: true)
         deferred.ready = false
         let nearly = TestDefaults.fresh()
-        _ = SetupLaunch.atLaunch(plan: deferred, hidden: false, alreadyOpened: false, defaults: nearly)
+        _ = SetupLaunch.atLaunch(plan: deferred, alreadyOpened: false, defaults: nearly)
         #expect(SetupLaunch.completedOnce(in: nearly))
     }
 
@@ -195,8 +186,8 @@ import KeryxTestSupport
         // Was ready, then a sign-in expired: the plan is not ready, and still nothing opens.
         var notReady = with(ready, ["agents"], .needed)
         notReady.ready = false
-        #expect(SetupLaunch.shouldOpen(plan: notReady, hidden: false, alreadyOpened: false))
-        #expect(!SetupLaunch.shouldOpen(plan: notReady, hidden: false, alreadyOpened: false, completedOnce: true))
+        #expect(SetupLaunch.shouldOpen(plan: notReady, alreadyOpened: false))
+        #expect(!SetupLaunch.shouldOpen(plan: notReady, alreadyOpened: false, completedOnce: true))
         let defaults = TestDefaults.fresh()
         #expect(!SetupLaunch.completedOnce(in: defaults))
         SetupLaunch.markCompleted(in: defaults)
@@ -208,8 +199,8 @@ import KeryxTestSupport
             #expect(SetupEntry.menu.mode(completedOnce: completed) == .review)
             #expect(SetupEntry.launch.mode(completedOnce: completed) == .firstRun)
         }
-        #expect(SetupEntry.checklist.mode(completedOnce: false) == .firstRun)
-        #expect(SetupEntry.checklist.mode(completedOnce: true) == .review,
+        #expect(SetupEntry.overview.mode(completedOnce: false) == .firstRun)
+        #expect(SetupEntry.overview.mode(completedOnce: true) == .review,
                 "Set Up Keryx… after setup was seen through reviews, and runs no paid test by itself")
         let defaults = TestDefaults.fresh()
         let model = AppModel.preview()
@@ -217,11 +208,11 @@ import KeryxTestSupport
         SetupLaunch.open(.menu, model: model, defaults: defaults)
         #expect(model.wizardOpening.mode == .review && model.wizardOpening.id != before)
         let review = model.wizardOpening.id
-        SetupLaunch.open(.checklist, model: model, defaults: defaults)
+        SetupLaunch.open(.overview, model: model, defaults: defaults)
         #expect(model.wizardOpening.mode == .firstRun && model.wizardOpening.id != review,
                 "a second opening starts the window again at Welcome")
         SetupLaunch.markCompleted(in: defaults)
-        SetupLaunch.open(.checklist, model: model, defaults: defaults)
+        SetupLaunch.open(.overview, model: model, defaults: defaults)
         #expect(model.wizardOpening.mode == .review)
     }
 
@@ -614,7 +605,7 @@ import KeryxTestSupport
         let facts = WizardFacts(plan: fresh, config: config)
         let steps = PhoneSteps(facts: facts, numbers: PreviewData.phoneNumbers, tunnel: PreviewData.phoneTunnel)
         #expect(steps.accountDone && !steps.numberDone)
-        #expect(steps.canContinue(pickedNumber: nil, typedHost: "keryx.example.com"))
+        #expect(steps.waiting(pickedNumber: nil, typedHost: "keryx.example.com") == nil)
         #expect(steps.writes(pickedNumber: nil, typedHost: "calls.example.org")
             == [.set("TWILIO_NUMBER", "+15550001111"), .set("PUBLIC_HOST", "calls.example.org")])
         #expect(steps.writes(pickedNumber: nil, typedHost: "keryx.example.com") == [.set("TWILIO_NUMBER", "+15550001111")],
@@ -622,13 +613,13 @@ import KeryxTestSupport
         #expect(!steps.writes(pickedNumber: "+15550002222", typedHost: "").contains(.mark("phone")))
         let unset = PhoneSteps(facts: WizardFacts(plan: fresh, config: PreviewData.config), numbers: PreviewData.phoneNumbersUnset,
                                tunnel: PreviewData.phoneTunnelUnset)
-        #expect(!unset.canContinue(pickedNumber: nil, typedHost: "keryx.example.com"), "no account, no Continue")
+        #expect(unset.waiting(pickedNumber: nil, typedHost: "keryx.example.com") == "Connect your Twilio account")
         // ngrok is installed and has no account yet: nothing would reach this Mac.
         var signedOut = PreviewData.phoneTunnel
         signedOut.signedIn = false
         let waiting = PhoneSteps(facts: facts, numbers: PreviewData.phoneNumbers, tunnel: signedOut)
         #expect(!waiting.tunnelReady && !waiting.reachDone)
-        #expect(!waiting.canContinue(pickedNumber: nil, typedHost: "keryx.example.com"))
+        #expect(waiting.waiting(pickedNumber: nil, typedHost: "keryx.example.com") == "Sign in to ngrok")
         signedOut.signedIn = nil
         #expect(PhoneSteps(facts: facts, numbers: nil, tunnel: signedOut).tunnelReady,
                 "an older Keryx cannot say, and it is not held back for it")
@@ -667,7 +658,7 @@ import KeryxTestSupport
         #expect(CheckRow.phone.frame == .phone)
         #expect(CheckRow.step("owner").frame == .aboutYou && CheckRow.step("pin").frame == .aboutYou)
         #expect(CheckRow.step("local").frame == .models)
-        #expect(CheckRow.step("issues").frame == nil, "the main window's checklist mends it")
+        #expect(CheckRow.step("issues").frame == nil, "the Overview mends it")
         let both = LocalIntent(voiceHere: true, workHere: true, model: "m")
         let voiceOnly = LocalIntent(voiceHere: true, workHere: false, model: "m")
         #expect(LocalStep.downloadSpeech.row(both) == .voice && LocalStep.startServer.row(both) == .work)
@@ -761,31 +752,21 @@ import KeryxTestSupport
         #expect(CheckingRules.ending(ready, pointed: true) == .ready)
         #expect(CheckingRules.ending(ready, pointed: false) == .notPointed)
         #expect(CheckingRules.ending(ready, pointed: nil) == .ready, "not asked: not held back")
-        #expect(WizardWording.notPointed(number: "+15550001111")
-            == "Everything is set up, but your number still points to its old address. Point it to this Mac "
-            + "in Settings › Phone, then call +1 555 000 1111.")
     }
 
     // MARK: - Words
 
-    @Test func welcomeSaysHowFarThereIsToGo() {
-        #expect(WizardWording.welcome(mode: .firstRun, resuming: false, left: 6, frames: 6, assistant: "Lyra")
-            .hasSuffix("Setup takes six short steps."))
-        #expect(WizardWording.welcome(mode: .firstRun, resuming: false, left: 6, frames: 3, assistant: "Lyra")
-            .hasSuffix("Setup takes three short steps."))
-        #expect(WizardWording.welcome(mode: .firstRun, resuming: true, left: 3, frames: 4, assistant: "Lyra")
-            == "Pick up where you left off. Three things are still to set.")
-        #expect(WizardWording.welcome(mode: .firstRun, resuming: true, left: 1, frames: 2, assistant: "Lyra")
-            == "Pick up where you left off. One thing is still to set.")
-        #expect(WizardWording.welcome(mode: .review, resuming: false, left: 0, frames: 6, assistant: "Lyra")
-            == "Go through every setting again. What's set already is filled in.")
+    @Test func welcomeSaysWhatKeryxDoesOrThatSetupGoesOn() {
+        #expect(WizardWording.welcome(mode: .firstRun, resuming: false, assistant: "Lyra")
+            == "Lyra answers your phone calls and runs coding sessions on this Mac.")
+        #expect(WizardWording.welcome(mode: .firstRun, resuming: true, assistant: "Lyra") == "Pick up where you left off.")
+        #expect(WizardWording.welcome(mode: .review, resuming: false, assistant: "Lyra") == nil)
         #expect(WizardWording.welcomeButton(resuming: true) == "Continue Setup")
     }
 
-    @Test func readyNamesTheNumberAndThePinStillToChoose() {
-        #expect(WizardWording.ready("Lyra", number: "+15550100100", pinSet: true)
-            == "Lyra is ready for your first call. Call +1 555 010 0100 from your phone. On the first call, Lyra asks a few questions about you.")
-        #expect(WizardWording.ready("Lyra", number: nil, pinSet: false).hasSuffix("and asks you to choose a PIN."))
+    @Test func readyNamesTheNumber() {
+        #expect(WizardWording.ready(number: "+15550100100") == "Call +1 555 010 0100 from your phone.")
+        #expect(WizardWording.ready(number: nil) == "Call your Twilio number from your phone.")
     }
 
     @Test func everyFrameAndStateIsInTheCatalog() {
@@ -811,77 +792,19 @@ import KeryxTestSupport
         #expect(CallerNumbers.normalised(PhoneDisplay.format("+15550001111")) == "+15550001111", "and back")
     }
 
-    /// The background-process check's own two ways to fail, in the real CLI's shapes.
-    /// `ChecklistWording.detail` itself no longer strips the unit label — it hands the
-    /// raw detail on unchanged, and `CheckWording.detail` (what `CheckLine` actually
-    /// renders through) is what strips it, keeping the full original behind Show
-    /// Details rather than discarding it.
-    static var backgroundProcessMissing: DoctorCheck {
-        DoctorCheck(name: "background process",
-                   detail: "dev.keryx.agent is not installed — Keryx cannot restart itself, "
-                       + "and nothing restarts it if it dies",
-                   severity: "soft", section: "service", state: "missing", ok: false, unset: true,
-                   title: "Background process")
-    }
-
-    static var backgroundProcessFailed: DoctorCheck {
-        DoctorCheck(name: "background process",
-                   detail: "dev.keryx.agent is installed, not running — Keryx is stopped, and does "
-                       + "not start at login until it is started again",
-                   severity: "soft", section: "service", state: "failed", ok: false, unset: false,
-                   title: "Background process")
-    }
-
-    @Test func theChecklistSpeaksTheWizardsWords() throws {
-        let doctor = PreviewData.doctor
-        let missing = Self.backgroundProcessMissing
-        #expect(ChecklistWording.title(missing) == "Runs in the background")
-        let missingLine = CheckWording.detail(ChecklistWording.detail(missing))
-        #expect(missingLine.text
+    /// The background-process check's own two ways to fail, in the real CLI's shapes: the
+    /// unit's label is never in the sentence, and stays behind Show Details.
+    @Test func aStoppedKeryxIsSaidWithoutItsUnitsLabel() {
+        let missing = "dev.keryx.agent is not installed — Keryx cannot restart itself, and nothing restarts it if it dies"
+        #expect(CheckWording.detail(missing).text
             == "Keryx isn't answering calls yet — Keryx cannot restart itself, and nothing restarts it if it dies")
-        #expect(missingLine.raw == missing.detail, "the raw detail stays behind Show Details")
-
-        let failed = Self.backgroundProcessFailed
-        let failedLine = CheckWording.detail(ChecklistWording.detail(failed))
-        #expect(failedLine.text == "Keryx is stopped, and does not start at login until it is started again")
-        #expect(failedLine.raw == failed.detail, "a real failure's raw detail stays behind Show Details too")
-
-        let twilio = try #require(doctor.checks.first { $0.name == "Twilio credentials" })
-        #expect(ChecklistWording.title(twilio) == "Twilio Account" && ChecklistWording.detail(twilio) == "Not connected")
-        let host = try #require(doctor.checks.first { $0.name == "PUBLIC_HOST" })
-        #expect(ChecklistWording.title(host) == "Address for Calls" && ChecklistWording.detail(host) == "Not set")
-        let tunnel = try #require(doctor.checks.first { $0.name == "tunnel" })
-        #expect(ChecklistWording.title(tunnel) == "Cloudflare Tunnel" && ChecklistWording.detail(tunnel) == "Not installed")
-        #expect(doctor.checks.allSatisfy { !ChecklistWording.detail($0).contains("this machine") })
-        #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnel)).title
-            == "Set Up Address…")
-    }
-
-    /// The owner's rule is absolute: no unit label (`dev.keryx.*`) and no "service"
-    /// wording reaches a checklist line, even briefly — for either of the
-    /// background-process check's two ways to fail. Show Details (`.raw`, checked
-    /// above) is the only place either may appear.
-    @Test func theChecklistLineNeverNamesAUnitOrSaysService() {
-        for check in [Self.backgroundProcessMissing, Self.backgroundProcessFailed] {
-            let title = ChecklistWording.title(check)
-            let line = CheckWording.detail(ChecklistWording.detail(check))
-            for text in [title, line.text] {
-                #expect(!text.lowercased().contains("dev.keryx"), "\(check.state): \(text)")
-                #expect(!text.lowercased().contains("service"), "\(check.state): \(text)")
-            }
-        }
-    }
-
-    /// The Overview's header ("Answering calls: Yes", from `status`) and its Setup
-    /// Checklist (from `doctor`'s checks) must never disagree about whether Keryx is
-    /// running: a unit `status` says is installed and active is not something the
-    /// checklist can still call missing.
-    @Test func theChecklistNeverContradictsAWholeStatus() throws {
-        let status = PreviewData.status
-        #expect(status.service.installed && status.service.active, "the shared status fixture runs")
-        let service = try #require(PreviewData.doctor.checks.first { ["service manager", "background process"].contains($0.name) })
-        #expect(service.ok, "doctor must agree with status: the unit is running")
-        #expect(ChecklistWording.detail(service) != CheckWording.serviceNotInstalled)
+        #expect(CheckWording.detail(missing).raw == missing)
+        let stopped = "dev.keryx.agent is installed, not running — Keryx is stopped, and does not start at login "
+            + "until it is started again"
+        #expect(CheckWording.detail(stopped).text
+            == "Keryx is stopped, and does not start at login until it is started again")
+        #expect(CheckWording.detail(stopped).raw == stopped)
+        #expect(FixAction("phone:tunnel")?.action(SetupContext(phoneTunnel: PreviewData.phoneTunnel)).title == "Set Up Address…")
     }
 
     @Test func theSheetsSayWhatAPersonReads() {
@@ -890,6 +813,9 @@ import KeryxTestSupport
         #expect(MemoryText.lines("# What Lyra knows\n\n## Standing facts\n\n- Works nights.\nPlain.")
             == [.heading("What Lyra knows", level: 1), .heading("Standing facts", level: 2), .item("Works nights."),
                 .plain("Plain.")])
+        #expect(MemoryText.lines("# A\n\n## Empty\n\n## Full\n\n- One.\n\n## Last") == [.heading("A", level: 1),
+                                                                                    .heading("Full", level: 2), .item("One.")],
+                "a heading with nothing under it is left out")
         #expect(ProjectContextSheet.progress("[tool] Read README.md") == "Reading README.md")
         #expect(ProjectContextSheet.progress("[tool] Grep TODO") == "Grep TODO")
         #expect(WizardWording.signedIn("stored subscription login", agent: "Claude") == "Signed in on your Claude plan")
@@ -898,8 +824,6 @@ import KeryxTestSupport
 
     @Test func phoneNumbersInThePickerAreGroupedToo() {
         #expect(PhoneWording.label(PreviewData.phoneNumbers.numbers[0]) == "Office (+1 555 000 1111)")
-        #expect(WizardWording.sharedWords(tight: false, assistant: "Lyra")
-            == "Uses the agent's model, so Lyra replies a little more slowly.")
         #expect(FixAction("service:install")?.action(SetupContext()).title == "Start Keryx")
     }
 

@@ -26,6 +26,12 @@ import SwiftUI
         model.voiceApply?.mode == .here ? model.voiceApply : nil
     }
 
+    /// This Mac's voice is being set up or changed, so its rows wait.
+    static func busy(_ model: AppModel) -> Bool {
+        model.voiceSetup.isBusy || applying(model)?.running == true
+            || (ThisMacProgress.showing(model) && model.modelServerRun.isBusy)
+    }
+
     static let keys = ["VOICE_SERVER_STT", "VOICE_SERVER_TTS", "VOICE_SERVER_VOICE"]
 
     /// The value shown for one of `keys`: the one picked, else the one being applied, else
@@ -54,16 +60,6 @@ import SwiftUI
         voice.kind != .here || !changes(voice.here, model: model).isEmpty || llm.changed
     }
 
-    func plan(_ voice: VoiceStatus, model: AppModel) -> VoiceWording.HereApply {
-        let here = voice.here
-        return VoiceWording.herePlan(voice: voice, report: model.models.value,
-                                     stt: value("VOICE_SERVER_STT", set: here.stt, model: model),
-                                     tts: value("VOICE_SERVER_TTS", set: here.tts, model: model),
-                                     kokoro: value("VOICE_SERVER_VOICE", set: here.voice, model: model),
-                                     llm: llm.changed ? llm.choice : nil,
-                                     options: model.options.compactMapValues(\.value))
-    }
-
     /// Why Apply can't run yet, as a sentence; `nil` when it can.
     func blocked(_ voice: VoiceStatus, model: AppModel) -> String? {
         if let reason = llm.blocked { return reason }
@@ -76,6 +72,7 @@ import SwiftUI
         if voice.needsVoiceLLM, !llm.changed { return VoiceLLMWording.needsVoiceLLMTitle + "." }
         if model.voiceDownloadRun.isBusy { return VoiceWording.speechDownloading + "." }
         if model.voiceLLMBusy { return VoiceWording.voiceLLMChanging + "." }
+        if model.modelServerRun.isBusy { return VoiceWording.modelServerStarting + "." }
         return nil
     }
 
@@ -143,7 +140,7 @@ import SwiftUI
             return run
         }
         let server = model.voiceLLMServerRun
-        if let run = Footers.run(server, order: RunSteps.modelServer, failureTitle: VoiceLLMServerWording.failed,
+        if let run = Footers.run(server, order: RunSteps.modelServer, failureTitle: VoiceLLMWording.serverFailed,
                                  retry: {
                                      server.dismiss()
                                      model.runVoiceLLMServer()
@@ -152,8 +149,8 @@ import SwiftUI
                                      let named = model.voice.value?.llm?.model
                                      // Named but not on disk: `voice llm here` downloads it, then starts it.
                                      return Guidance(title: VoiceLLMWording.needsVoiceLLMTitle,
-                                                     message: named == nil ? VoiceLLMServerWording.chooseOnVoice
-                                                         : VoiceLLMServerWording.notDownloaded,
+                                                     message: named == nil ? VoiceLLMWording.chooseAndApply
+                                                         : VoiceLLMWording.notDownloaded,
                                                      primary: named.map { name in
                                                          FooterButton(title: "Download and Start",
                                                                       enabled: model.canChangeVoiceLLM) {
@@ -170,8 +167,9 @@ import SwiftUI
         }
         guard pending(voice, model: model) else { return nil }
         let blocked = blocked(voice, model: model)
-        return Footers.pending(blocked ?? VoiceWording.applyHere(plan(voice, model: model)),
-                               canApply: blocked == nil && !model.modelServerRun.isBusy, revert: revert,
+        return Footers.pending(blocked ?? VoiceWording.applyHere(VoiceWording.herePlan(
+                                   voice: voice, report: model.models.value, llm: llm.changed ? llm.choice : nil)),
+                               canApply: blocked == nil, revert: revert,
                                apply: { self.apply(model, voice: model.voice.value ?? voice) })
     }
 }
@@ -190,7 +188,7 @@ import SwiftUI
     var answer: VoiceServerResult?
     var failure: KeryxError?
 
-    init(_ start: ServerSection.Start = .init()) {
+    init(_ start: ServerRows.Start = .init()) {
         address = start.address
         key = start.keyTyped ? "preview-key" : nil
         clearing = start.clearing
@@ -205,7 +203,7 @@ import SwiftUI
     /// The address shown: typed, else the one being checked, else a server elsewhere's in use.
     func shownAddress(_ voice: VoiceStatus, model: AppModel) -> String {
         address ?? (Self.checking(model) ? model.voiceApply?.address : nil)
-            ?? ServerSection.initialAddress(voice.baseUrl) ?? ""
+            ?? ServerRows.initialAddress(voice.baseUrl) ?? ""
     }
 
     func check(_ model: AppModel, voice: VoiceStatus, keepAnyway: Bool) {
@@ -242,9 +240,7 @@ import SwiftUI
         let trimmed = shownAddress(voice, model: model).trimmingCharacters(in: .whitespacesAndNewlines)
         guard voice.kind != .server || trimmed != (voice.baseUrl ?? "") || key != nil || clearing else { return nil }
         let pending = Footers.pending(trimmed.isEmpty ? VoiceWording.enterAddress
-                                          : VoiceWording.applyServer(address: trimmed,
-                                                                     key: VoiceWording.serverKey(typed: key,
-                                                                                                 clearing: clearing)),
+                                          : VoiceWording.applyServer(address: trimmed),
                                       canApply: !trimmed.isEmpty, revert: revert,
                                       apply: { self.check(model, voice: voice, keepAnyway: false) })
         guard let failure else { return pending }

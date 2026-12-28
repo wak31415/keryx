@@ -4,8 +4,8 @@ import SwiftUI
 /// Settings: a bar of tabs along the top (General, Voice, Agents, Phone, Approvals,
 /// Advanced), and under it the chosen tab. Voice, Agents and Phone are drawn by views of
 /// their own (`VoiceView`, `AgentsView`, `PhoneView`); the rest are `keryx config list`'s rows for the tab, by group, with the
-/// advanced ones under a collapsed Advanced disclosure that remembers, tab by tab, whether
-/// it was opened. A search filters every tab, the advanced settings too, into one list under
+/// advanced ones under a collapsed Advanced disclosure (the Advanced tab's own are shown as
+/// they are) that remembers, tab by tab, whether it was opened. A search filters every tab, the advanced settings too, into one list under
 /// the tabs' and groups' names, each setting the row its tab has, to change there; a setting
 /// a tab's own view changes in context (Voice's way, the Twilio account), or that Tools or
 /// Integrations owns, is found as the way there. Changes go through the CLI (`AppModel.set`,
@@ -18,7 +18,7 @@ public struct SettingsView: View {
     /// The tab the catalog draws, until another is chosen.
     @State private var drawn: SettingsTab?
     /// The tabs whose Advanced disclosure is open.
-    @State private var advancedOpen: Set<String>
+    @State private var advancedOpen: Set<String> = []
     /// Errors to show under rows when the screen first appears (the catalog's write error).
     private let initialErrors: [String: KeryxError]
     /// The PIN sheet, asked for by another window (`AppRequest.setPin`); through `PinFlow`,
@@ -32,11 +32,9 @@ public struct SettingsView: View {
         self.init(search: "")
     }
 
-    package init(search: String, tab: SettingsTab? = nil, advancedOpen: Set<String> = [],
-                 errors: [String: KeryxError] = [:]) {
+    package init(search: String, tab: SettingsTab? = nil, errors: [String: KeryxError] = [:]) {
         _search = State(initialValue: search)
         _drawn = State(initialValue: tab)
-        _advancedOpen = State(initialValue: advancedOpen)
         initialErrors = errors
     }
 
@@ -120,7 +118,7 @@ public struct SettingsView: View {
         if let key = answer.focus, let row = model.config.value?.first(where: { $0.key == key }) {
             // Asked for before the settings were read, the request could not choose the tab.
             if let tab = row.tab.flatMap(SettingsTab.init(rawValue:)) { model.settingsTab = tab }
-            if row.advanced { advancedOpen.insert(model.settingsTab.rawValue) }
+            if ConfigWording.isAdvanced(row) { advancedOpen.insert(model.settingsTab.rawValue) }
             model.settingsFocus = key
         }
         switch answer.sheet {
@@ -183,10 +181,10 @@ public struct SettingsView: View {
     }
 }
 
-/// One tab drawn from `config list`'s rows: its key settings by group, the tab's own
-/// sections (General's memory, Approvals' calls), then the rest under one Advanced
-/// disclosure, its groups as headings inside it; then General's app settings, or
-/// Advanced's version and logs.
+/// One tab drawn from `config list`'s rows: Approvals' switch, its key settings by group,
+/// the tab's own sections (General's memory, Approvals' latest calls), then the rest under
+/// one Advanced disclosure, its groups as headings inside it; then General's app settings,
+/// or Advanced's version and logs.
 struct ConfigTabForm: View {
     let tab: ConfigWording.Tab?
     let titles: [String: String]
@@ -199,9 +197,11 @@ struct ConfigTabForm: View {
         ScrollViewReader { proxy in
             Form {
                 if let tab {
+                    if tab.id == SettingsTab.approvals.rawValue { ApprovalCallsSwitch() }
                     ForEach(tab.groups) { group in
                         Section {
-                            ConfigRows(rows: group.rows, titles: titles, errors: errors, focus: model.settingsFocus)
+                            ConfigRows(rows: group.rows.filter { $0.key != ApprovalCallsSwitch.key }, titles: titles,
+                                       errors: errors, focus: model.settingsFocus)
                         } header: {
                             if let title = ConfigWording.sectionTitle(group, on: tab) {
                                 Text(title)
@@ -210,12 +210,12 @@ struct ConfigTabForm: View {
                     }
                     switch tab.id {
                     case SettingsTab.general.rawValue: MemorySection()
-                    case SettingsTab.approvals.rawValue: ApprovalCallsSection()
+                    case SettingsTab.approvals.rawValue: RecentApprovalsSection()
                     default: EmptyView()
                     }
                     if !tab.advanced.isEmpty {
                         Section {
-                            DisclosureGroup(isExpanded: advancedBinding(tab.id)) {
+                            DisclosureGroup("Advanced", isExpanded: advancedBinding(tab.id)) {
                                 ForEach(tab.advanced) { group in
                                     if let title = ConfigWording.advancedSectionTitle(group, on: tab) {
                                         Text(title)
@@ -226,11 +226,6 @@ struct ConfigTabForm: View {
                                     }
                                     ConfigRows(rows: group.rows, titles: titles, errors: errors,
                                                focus: model.settingsFocus, separated: true)
-                                }
-                            } label: {
-                                LabeledContent("Advanced") {
-                                    Text(ConfigWording.advancedCount(tab))
-                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -309,8 +304,7 @@ private struct ScrollsToFocus: ViewModifier {
     }
 }
 
-/// A setting a search found that is changed in context: its title and description, and
-/// Show, which opens its tab, at it, or the screen that owns it.
+/// A setting a search found that is changed in context: its title, and Show, which opens its tab, at it, or the screen that owns it.
 private struct ScreenLinkRow: View {
     let row: ConfigRow
     let titles: [String: String]
@@ -322,14 +316,8 @@ private struct ScreenLinkRow: View {
                 .accessibilityLabel("Show \(row.shownTitle)")
         } label: {
             Text(row.shownTitle)
-            if !row.description.isEmpty {
-                Text(ConfigWording.described(ConfigDescriptions.text(row), titles: titles))
-                    .lineLimit(2)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
-        .help(ConfigWording.tooltip(row))
+        .help(ConfigWording.tooltip(row, titles: titles))
         .id(row.key)
     }
 }

@@ -14,17 +14,12 @@ public struct LoginItemControl {
     public var state: () -> State
     public var set: (Bool) throws -> Void
     public var openSystemSettings: () -> Void
-    /// Whether the registration survives a rebuild: this copy is signed with the local
-    /// identity, so every build has the same designated requirement. Signed ad hoc, it does
-    /// not.
-    public var survivesRebuilds: Bool
 
     public init(state: @escaping () -> State, set: @escaping (Bool) throws -> Void,
-                openSystemSettings: @escaping () -> Void, survivesRebuilds: Bool = true) {
+                openSystemSettings: @escaping () -> Void) {
         self.state = state
         self.set = set
         self.openSystemSettings = openSystemSettings
-        self.survivesRebuilds = survivesRebuilds
     }
 }
 
@@ -53,39 +48,35 @@ struct AppPreferencesSections: View {
 
     var body: some View {
         Group {
-            Section("This app") {
-                Picker("Find Keryx", selection: folderChoice) {
-                    Text("Automatically").tag(FolderChoice.automatic)
+            Section {
+                Picker(selection: folderChoice) {
+                    Text("Automatic").tag(FolderChoice.automatic)
                     if let folder {
                         Text(Self.tilde(folder)).tag(FolderChoice.chosen)
                     }
                     Divider()
                     Text("Choose Folder…").tag(FolderChoice.choose)
-                }
-                LabeledContent("Location") { location }
-            }
-            if let loginItem {
-            Section {
-                Toggle("Open at Login", isOn: loginBinding)
-                if login == .needsApproval {
-                    LabeledContent {
-                        Button("Open Login Items…") { loginItem.openSystemSettings() }
-                    } label: {
-                        Text("Waiting for your approval")
-                        Text("Allow Keryx in System Settings to open it at login.")
+                } label: {
+                    Text("Keryx folder")
+                    if let folderProblem {
+                        Text(folderProblem).problemStyle(.warning)
                     }
                 }
-                if let loginError {
-                    Text(loginError)
-                        .problemStyle()
-                        .textSelection(.enabled)
+                if let loginItem {
+                    Toggle(isOn: loginBinding) {
+                        Text("Open at login")
+                        if let loginError {
+                            Text(loginError)
+                                .problemStyle()
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if login == .needsApproval {
+                        LabeledContent("Allow Keryx in Login Items") {
+                            Button("Open Login Items…") { loginItem.openSystemSettings() }
+                        }
+                    }
                 }
-            } footer: {
-                Text(Self.loginFooter(survivesRebuilds: loginItem.survivesRebuilds))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             }
         }
         .onAppear {
@@ -94,52 +85,13 @@ struct AppPreferencesSections: View {
         }
     }
 
-    // MARK: - Location
-
-    @ViewBuilder private var location: some View {
-        if model.location.isLoading {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Looking…").foregroundStyle(.secondary)
-            }
-        } else if let found = model.location.value {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Self.tilde(found.checkout ?? found.executable))
-                    .textSelection(.enabled)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(Self.describe(found.source))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if folder != nil, found.source != .preference {
-                    Text("The folder you chose isn't a Keryx checkout.")
-                        .font(.caption)
-                        .problemStyle(.warning)
-                }
-            }
-        } else if model.location.error != nil {
-            Text("Not found").foregroundStyle(.secondary)
-        } else {
-            Text("Not looked for yet").foregroundStyle(.secondary)
+    /// Said only when Keryx was not found, or not in the folder chosen.
+    private var folderProblem: String? {
+        guard !model.location.isLoading else { return nil }
+        if folder != nil, let found = model.location.value, found.source != .preference {
+            return "Keryx isn't in that folder."
         }
-    }
-
-    static func describe(_ source: KeryxLocation.Source) -> String {
-        switch source {
-        case .launchAgent: "Found where Keryx runs from"
-        case .preference: "Chosen by you"
-        case .loginShell: "Found on your PATH"
-        }
-    }
-
-    /// What Open at Login needs, under it. Signed ad hoc, a rebuild changes the signature the
-    /// login item names, so it must be turned off and on again; with the local identity, not.
-    static func loginFooter(survivesRebuilds: Bool) -> String {
-        let opens = "Keryx must be in Applications. At login it opens in the menu bar and the Dock, "
-            + "with no window, and starts answering calls."
-        guard !survivesRebuilds else { return opens }
-        return opens + " This copy is signed ad hoc, so after each rebuild turn this off and on again, "
-            + "until builds are signed with a local signing identity."
+        return model.location.error == nil ? nil : "Keryx wasn't found."
     }
 
     static func tilde(_ path: String) -> String {
@@ -167,7 +119,7 @@ struct AppPreferencesSections: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "Choose the folder Keryx was cloned into."
+        panel.message = "Choose the folder Keryx is in."
         panel.prompt = "Choose"
         if let folder { panel.directoryURL = URL(fileURLWithPath: folder) }
         return panel.runModal() == .OK ? panel.url?.path : nil

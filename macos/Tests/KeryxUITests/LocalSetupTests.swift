@@ -107,14 +107,6 @@ import KeryxPreview
         #expect(states(state.groups[0].steps) == [.done, .current, .pending, .pending])
     }
 
-    @Test func speechModelsAreNamedByTheirLists() {
-        let here = PreviewData.voice.here
-        let named = VoiceWording.speechModels(here, stt: PreviewData.options["VOICE_SERVER_STT"],
-                                              tts: PreviewData.options["VOICE_SERVER_TTS"])
-        #expect(named.names == "Parakeet TDT and Kokoro")
-        #expect(VoiceWording.speechModels(here).names == "parakeet-tdt and kokoro", "before the lists are read")
-    }
-
     @Test func localModelsAskedForShowsWhatIsLeft() {
         var report = PreviewData.models
         #expect(ModelsWording.nextStep(report) == nil, "running and serving: nothing left")
@@ -144,35 +136,8 @@ import KeryxPreview
 
     @Test func noLocalModelPointsAtTheRecommendedOne() {
         let recommended = PreviewData.models.models.first { $0.recommended }!
-        #expect(VoiceWording.needsModelDetail(recommended: recommended).contains(
-            "\(recommended.title), recommended for this Mac, is downloaded: choose it in Settings › Agents › Local."))
-        var fresh = recommended
-        fresh.downloaded = false
-        #expect(VoiceWording.needsModelDetail(recommended: fresh).contains(
-            "download it in Settings › Agents › Local, then choose it."))
         #expect(VoiceWording.needsModelButton(recommended: recommended) == "Show Recommended Model")
         #expect(VoiceWording.needsModelButton(recommended: nil) == "Choose a Local Model")
-    }
-
-    @Test func theWordsServerSaysWhetherItRuns() {
-        var report = PreviewData.models
-        #expect(VoiceWording.wordsServer(report)?.running == true)
-        report.servers.llm.reachable = false
-        #expect(VoiceWording.wordsServer(report)?.text == "Model server not running")
-        report.servers.llm.model = nil
-        #expect(VoiceWording.wordsServer(report) == nil, "Ollama's, or elsewhere: not this Mac's to start")
-    }
-
-    @Test func theModelServerSaysWhyItCannotStart() {
-        var servers = PreviewData.models.servers
-        #expect(ModelsWording.cannotStart(servers) == nil)
-        servers.llm.model = nil
-        servers.localAgent.baseUrl = "http://127.0.0.1:11434/v1"
-        #expect(ModelsWording.cannotStart(servers)
-            == "The local agent's model is served at 127.0.0.1:11434, not by this Mac's model server.")
-        servers.localAgent.model = nil
-        #expect(ModelsWording.cannotStart(servers) == "Choose a model below first.")
-        #expect(ModelsWording.serverState(PreviewData.models.servers.llm) == "Running at 127.0.0.1:8090")
     }
 
     @Test func showingTheRecommendedModelGoesToTheLocalAgent() {
@@ -181,8 +146,6 @@ import KeryxPreview
         #expect((model.selection, model.settingsTab) == (.settings, .agents))
         #expect(model.requested == .local(.agents))
         #expect(model.modelsSpotlight == "qwen3-coder-30b-a3b")
-        model.show(inModels: ModelsAnchor.voiceModels)
-        #expect(model.modelsSpotlight == ModelsAnchor.voiceModels)
     }
 
     // MARK: - Quitting
@@ -191,7 +154,7 @@ import KeryxPreview
         #expect(Quitting.question(downloading: false, settingUpVoice: false, startingModelServer: true,
                                   assistant: "Lyra")
             == .init(message: "The model server is starting. Quit anyway?",
-                     detail: "It stops, and won't start again by itself. Start Model Server in Settings › Agents starts it again."))
+                     detail: "It stops, and won't start again by itself. Settings › Agents starts it again."))
         #expect(Quitting.question(downloading: false, settingUpVoice: false, downloadingVoiceModels: true,
                                   assistant: "Lyra")?.message == "The speech models are downloading. Quit anyway?")
         #expect(Quitting.question(downloading: true, settingUpVoice: true, assistant: "Lyra")?.detail

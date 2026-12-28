@@ -63,12 +63,13 @@ struct ApplyFooter: View {
                 .padding(.vertical, 12)
         }
         .background(.bar)
+        .preference(key: FooterApplies.self, value: content.primary != nil)
     }
 
     @ViewBuilder private var phase: some View {
         switch content.phase {
         case let .pending(sentence):
-            HStack(alignment: .bottom, spacing: 16) {
+            HStack(spacing: 16) {
                 Text(sentence)
                     // Bounded, never fixedSize: measured narrow, a fixed-size wrap asked for
                     // more height than the window and pushed the whole window off-screen.
@@ -166,6 +167,13 @@ struct ApplyFooter: View {
             }
         }
     }
+}
+
+/// Whether the footer shown has the window's one filled button, which leaves the toolbar's
+/// Apply Changes plain.
+struct FooterApplies: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// A run's steps as one bar: a segment per step, the done ones in the accent colour, the

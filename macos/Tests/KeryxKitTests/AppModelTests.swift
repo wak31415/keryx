@@ -137,7 +137,6 @@ import KeryxPreview
         defer { model.stop() }
         await model.refresh(.all)
         #expect(model.tasks.value == PreviewData.tasks.tasks)
-        #expect(model.usage.value == PreviewData.usage)
         #expect(model.models.value == PreviewData.models)
         #expect(model.config.value == PreviewData.config)
         #expect(model.approvals.value == PreviewData.approvals)
@@ -273,10 +272,32 @@ import KeryxPreview
         let model = makeModel(client: client)
         await model.start()
         defer { model.stop() }
-        #expect(await model.setEscalation(enabled: false) == nil)
+        #expect(await model.setApprovalCalls(false) == nil)
         #expect(client.calls.contains("approvals --disable"))
         #expect(client.calls.suffix(2).sorted() == ["approvals", "status"])
         #expect(!model.configNeedsRestart)
+    }
+
+    /// One switch over the two settings: on, it also enables the calls in Keryx's settings.
+    @Test func turningApprovalCallsOnEnablesThemInTheSettingsToo() async {
+        func rows(_ on: Bool) -> [ConfigRow] {
+            PreviewData.config.map { row in
+                var row = row
+                if row.key == "APPROVALS_ENABLED" { row.value = .bool(on) }
+                return row
+            }
+        }
+        let client = StubClient { $0.config = .success(rows(false)) }
+        let model = makeModel(client: client)
+        await model.start()
+        defer { model.stop() }
+        await model.refresh(.config, .approvals)
+        #expect(!model.approvalCalls, "off in the settings, whatever the kill switch says")
+        client.update { $0.config = .success(rows(true)) }
+        #expect(await model.setApprovalCalls(true) == nil)
+        #expect(client.calls.filter { $0.hasPrefix("config set") || $0.hasPrefix("approvals --") }
+            == ["config set APPROVALS_ENABLED true", "approvals --enable"])
+        #expect(model.approvalCalls)
     }
 
     @Test func aDownloadThatFinishesRefreshesModels() async {

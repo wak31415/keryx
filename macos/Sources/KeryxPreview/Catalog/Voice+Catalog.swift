@@ -26,7 +26,7 @@ extension ScreenCatalog {
             Entry("voice-here-picked", size: screen) {
                 VoiceView(mode: .here).environment(AppModel.preview())
             },
-            // The selection is the setting: This Mac picked while Cloud is in use, the footer
+            // The selection is the setting: This Mac picked while OpenAI is in use, the footer
             // saying what Apply starts; Apply under way, its footer one bar of the steps mid-
             // download; and Apply that failed, its footer with Revert and Try Again.
             Entry("voice-here-pending", size: tall) {
@@ -176,11 +176,6 @@ extension ScreenCatalog {
                     return model
                 }())
             },
-            // The CLI's per-row fit as the voice's LLM (not printed yet), put in by hand.
-            Entry("voice-here-llm-fits", size: tall) {
-                VoiceView(mode: .here, llm: .here).environment(AppModel.preview(client: PreviewClient(
-                    models: .success(fitsAsVoice))))
-            },
             Entry("voice-here-needs-voice-llm", size: tall) {
                 VoiceView().environment(AppModel.preview(client: PreviewClient(voice: .success(needsVoiceLLM))))
             },
@@ -219,12 +214,12 @@ extension ScreenCatalog {
             Entry("window-settings-voice", size: windowSize) {
                 RootView().environment(onVoice)
             },
-            // Local picked while Cloud is in use, in the whole window: the footer under the
+            // This Mac picked while OpenAI is in use, in the whole window: the footer under the
             // Form, beside the sidebar.
             Entry("window-settings-voice-local", size: windowSize) {
                 RootView().environment({
                     let model = onVoice
-                    model.modelsSpotlight = "voice-models"
+                    model.request(.setUpVoiceHere)
                     return model
                 }())
             },
@@ -250,18 +245,6 @@ extension ScreenCatalog {
         var report = PreviewData.models
         report.voiceLlmRecommended = "qwen3.5-4b"
         report.voiceLlmSeparate = true
-        return report
-    }
-
-    /// `separateModels` with `fits_as_voice_llm` as the CLI is to print it, written by hand: on
-    /// this 36 GB Mac beside Qwen3-Coder, the 4b fits as the voice's LLM, the 9b does not.
-    private static var fitsAsVoice: ModelsReport {
-        var report = separateModels
-        report.models = report.models.map { entry in
-            var entry = entry
-            entry.fitsAsVoiceLlm = entry.name == "qwen3.5-4b"
-            return entry
-        }
         return report
     }
 

@@ -1,7 +1,7 @@
 import Foundation
 import KeryxKit
 
-/// What a fix's button does, wherever one is shown (the Overview's Setup Checklist, the setup
+/// What a fix's button does, wherever one is shown (the Overview, the setup
 /// wizard's Checking frame): `FixAction`'s button, run by `FixPerformer`.
 struct SetupAction: Equatable, Identifiable, Sendable {
     enum Effect: Equatable, Sendable {

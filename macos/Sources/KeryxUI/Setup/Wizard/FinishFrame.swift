@@ -54,7 +54,7 @@ package struct FinishFrame: View {
                let agent = facts.text("AGENT_BACKEND") { model.smokeTest(agent) }
         }
         .onChange(of: ending, initial: true) { _, ending in
-            // Seen through: from now on a problem is the checklist's, not a window's.
+            // Seen through: from now on a problem is the Overview's, not a window's.
             if CheckingRules.completes(ending), wizard.recordsCompletion { SetupLaunch.markCompleted() }
         }
         .sheet(isPresented: $profileOpen) { ProfileSheet() }
@@ -65,8 +65,7 @@ package struct FinishFrame: View {
 
     private func checking(_ facts: WizardFacts) -> some View {
         let intent = LocalIntent.of(wizard, facts: facts, voice: model.voice.value, models: model.models.value)
-        return WizardPage(symbol: .system("checklist"), title: WizardWording.checkingTitle,
-                          sentence: WizardWording.checkingSentence, position: wizard.position(facts)) {
+        return WizardPage(title: WizardWording.checkingTitle, position: wizard.position(facts)) {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(CheckRow.rows(facts.plan, local: !intent.isEmpty)) { row in
@@ -175,18 +174,18 @@ package struct FinishFrame: View {
         switch row {
         case .voice:
             switch model.voice.value?.kind {
-            case .here?: return "On this Mac."
-            case .server?: return "Your voice server."
-            default: return "OpenAI Realtime."
+            case .here?: return WizardWording.voicePlace(.thisMac)
+            case .server?: return WizardWording.voicePlace(.elsewhere)
+            default: return WizardWording.voicePlace(.openai)
             }
         case .work:
-            return "\(Wording.agent(facts.text("AGENT_BACKEND") ?? "claude"))."
+            return Wording.agent(facts.text("AGENT_BACKEND") ?? "claude")
         case .phone:
-            return facts.text("TWILIO_NUMBER").map { "Answers on \(PhoneDisplay.format($0))." } ?? "Connected."
+            return facts.text("TWILIO_NUMBER").map(PhoneDisplay.format) ?? "Connected"
         case .service:
             return WizardWording.serviceSentence(WizardWording.assistant(facts, status: model.status.value))
         case .step:
-            return "Done."
+            return ""
         }
     }
 
@@ -253,7 +252,7 @@ package struct FinishFrame: View {
             if model.voiceLLMRun.phase == .cancelling { return Line(tone: .working, text: VoiceLLMWording.stopping) }
             if case let .running(activity)? = model.voiceLLMRun.phase {
                 let sizes = activity.progress.flatMap { RunSteps.sizes(done: $0.done, total: $0.total) }
-                return Line(tone: .working, text: VoiceWording.running(activity.message) + (sizes.map { " — \($0)" } ?? ""),
+                return Line(tone: .working, text: VoiceWording.running(activity.message) + (sizes.map { ", \($0)" } ?? ""),
                             fraction: activity.progress?.fraction, cancel: { stop(voiceLLMStep) })
             }
             if let failure = model.voiceLLMRun.failure {
@@ -266,7 +265,7 @@ package struct FinishFrame: View {
             }
             if case let .running(activity)? = model.voiceDownloadRun.phase {
                 let sizes = activity.progress.flatMap { RunSteps.sizes(done: $0.done, total: $0.total) }
-                return Line(tone: .working, text: "Downloading the speech models" + (sizes.map { " — \($0)" } ?? ""),
+                return Line(tone: .working, text: "Downloading the speech models" + (sizes.map { ", \($0)" } ?? ""),
                             fraction: activity.progress?.fraction, cancel: { stop(.downloadSpeech) })
             }
             if let failure = model.voiceDownloadRun.failure {
@@ -358,7 +357,7 @@ package struct FinishFrame: View {
         let title = model.models.value?.models.first { $0.name == name }?.title ?? name
         switch model.downloads.active[name] {
         case let .running(done, total)?:
-            return Line(tone: .working, text: "Downloading \(title) — \(RunSteps.sizes(done: done, total: total) ?? "")",
+            return Line(tone: .working, text: "Downloading \(title), \(RunSteps.sizes(done: done, total: total) ?? "")",
                         fraction: total > 0 ? Double(done) / Double(total) : nil, cancel: { stop(.download(name)) })
         case let .failed(failure)?:
             return Line(tone: .problem, text: failure.message, failure: failure,
@@ -459,42 +458,35 @@ package struct FinishFrame: View {
     private func ready(_ facts: WizardFacts, ending: WizardEnding) -> some View {
         let who = WizardWording.assistant(facts, status: model.status.value)
         let nearly = ending != .ready
-        let number = facts.text("TWILIO_NUMBER")
         let sentence = switch ending {
-        case .notPointed: WizardWording.notPointed(number: number)
-        case .nearlyReady: WizardWording.nearlyReady(serviceWaits: facts.plan?.step("service")?.kind != .done)
-        default: WizardWording.ready(who, number: number, pinSet: model.pin.value?.set ?? true)
+        case .notPointed: WizardWording.notPointed
+        case .nearlyReady: WizardWording.nearlyReady
+        default: WizardWording.ready(number: facts.text("TWILIO_NUMBER"))
         }
         return WizardPage(symbol: .system(nearly ? "checkmark.seal" : "checkmark.seal.fill", nearly ? .orange : .green),
                           title: nearly ? WizardWording.nearlyTitle : WizardWording.readyTitle,
-                          sentence: sentence, position: wizard.position(facts)) {
+                          sentence: sentence, position: wizard.position(facts), hero: true) {
             VStack(alignment: .leading, spacing: 8) {
-                let later = (facts.plan?.remaining ?? []).filter {
-                    CheckingRules.leftForLater($0)
-                }
-                if ending == .nearlyReady, !later.isEmpty {
-                    StatusLine(tone: .none, text: "Left for later: \(Wording.list(later.map(WizardWording.stepTitle))).")
-                }
                 Text(WizardWording.whenever)
                     .font(.headline)
-                    .padding(.top, 4)
                 VStack(spacing: 0) {
-                    extra("Connect Google", nil, step: "google", facts) { open(.connect(integration: "google")) }
-                    Divider().padding(.leading, 64)
-                    extra("Turn On Add-ons", "wrench.and.screwdriver", step: "plugins", facts) { open(.show(.tools)) }
-                    Divider().padding(.leading, 64)
-                    extra("Tell \(who) About Yourself", "person.text.rectangle", step: "profile", facts) {
-                        profileOpen = true
+                    extra("Connect Google", step: "google", facts) { open(.connect(integration: "google")) }
+                    Divider().padding(.leading, 12)
+                    extra("Connect Slack", done: model.integrations.value?.integration("slack")?.connected == true) {
+                        open(.connect(integration: "slack"))
                     }
-                    Divider().padding(.leading, 64)
-                    extra("Brief \(who) on Your Projects", "folder", step: "projects", facts) { projectsOpen = true }
-                    Divider().padding(.leading, 64)
-                    extra("Turn On Issue Reports", "ladybug", step: "issues", facts) {
-                        open(.connect(integration: "github"))
-                    }
+                    Divider().padding(.leading, 12)
+                    extra("Turn On Tools", step: "plugins", facts) { open(.show(.tools)) }
+                    Divider().padding(.leading, 12)
+                    extra("Tell \(who) About Yourself", step: "profile", facts) { profileOpen = true }
+                    Divider().padding(.leading, 12)
+                    extra("Brief \(who) on Your Projects", step: "projects", facts) { projectsOpen = true }
+                    Divider().padding(.leading, 12)
+                    extra("Turn On Bug Reports", step: "issues", facts) { open(.connect(integration: "github")) }
                 }
                 .background(.quinary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            .task { await model.refresh(.integrations) }
         } trailing: {
             Button("Back") { wizard.back() }
                 .keyboardShortcut(.cancelAction)
@@ -504,33 +496,31 @@ package struct FinishFrame: View {
         }
     }
 
-    /// One thing to do whenever: a tick in its own column when its step is done, its symbol
-    /// (with none, the mark of the service the step is named after), its title, and the button.
-    private func extra(_ title: String, _ symbol: String?, step: String, _ facts: WizardFacts,
-                       action: @escaping () -> Void) -> some View {
-        let done = facts.done(step)
-        return HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .opacity(done ? 1 : 0)
-                .frame(width: 16)
-                .accessibilityLabel("Done")
-                .accessibilityHidden(!done)
-            Group {
-                if let symbol {
-                    Image(systemName: symbol).foregroundStyle(.tint)
-                } else if let mark = Logo.image(step) {
-                    LogoTile(image: Image(nsImage: mark), size: 20)
+    private func extra(_ title: String, step: String, _ facts: WizardFacts, action: @escaping () -> Void) -> some View {
+        extra(title, done: facts.done(step), action: action)
+    }
+
+    /// One optional thing to do: the whole line opens it, ticked once it is done.
+    private func extra(_ title: String, done: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title)
+                Spacer()
+                if done {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .accessibilityLabel("Done")
                 }
+                Image(systemName: "chevron.right")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            .frame(width: 20)
-            Text(title)
-            Spacer()
-            Button(done ? "Open…" : "Set Up…") { action() }
-                .controlSize(.regular)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .buttonStyle(.plain)
     }
 
     /// Opens the main window at `request` and closes the wizard.

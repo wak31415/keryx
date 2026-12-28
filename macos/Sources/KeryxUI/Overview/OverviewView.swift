@@ -3,11 +3,11 @@ import KeryxKit
 import SwiftUI
 
 /// The first section of the window: whether Keryx is answering calls, what needs the
-/// owner — a few plain sentences, each a click from the place that fixes it — and the
-/// latest sessions.
+/// owner (a few plain sentences, each a click from the place that fixes it) and the latest
+/// sessions.
 public struct OverviewView: View {
     @Environment(AppModel.self) private var model
-    /// The restart's question, asked from the status card or from a message.
+    /// The restart's question.
     @State private var confirmingRestart = false
 
     public init() {}
@@ -16,7 +16,7 @@ public struct OverviewView: View {
         StateView(model.status, section: "Overview", retry: { Task { await model.refresh(.status) } }) { status in
             Form {
                 ServiceSection(status: status, confirmingRestart: $confirmingRestart)
-                MessagesSection(status: status) { confirmingRestart = true }
+                MessagesSection(status: status)
                 RecentSessionsSection()
             }
             .formStyle(.grouped)
@@ -36,6 +36,8 @@ public struct OverviewView: View {
 
 // MARK: - Keryx
 
+/// Whether Keryx is answering calls, and the one button that goes with it: Start while it
+/// should be and isn't, else Restart….
 private struct ServiceSection: View {
     let status: StatusReport
 
@@ -45,111 +47,63 @@ private struct ServiceSection: View {
     @State private var failure: KeryxError?
 
     var body: some View {
+        let state = ServiceWording.answering(status, step: model.answeringStep, change: model.serviceChange,
+                                             failure: model.startFailure, finishingStop: model.finishingPreviousStop)
         Section {
-            HStack(spacing: 12) {
-                KeryxMark(mode: status.tasks.running > 0 ? .working : .idle)
-                    .frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(headline)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    if state.busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        StatusDot(state.tone)
+                    }
+                    Text(state.text)
                         .font(.title3.weight(.semibold))
-                    Text(status.assistant.name)
+                    if let calls {
+                        Text(calls).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if state.offersStart {
+                        Button("Start") { start() }
+                            .disabled(model.serviceChange != nil || model.finishingPreviousStop)
+                    } else if status.service.installed {
+                        RestartControl(confirming: $confirmingRestart, message: OverviewWording.restartMessage)
+                    }
+                }
+                if let hint = state.hint {
+                    Text(hint)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                }
+                if let details = state.details {
+                    DetailsDisclosure(details)
                 }
             }
             .padding(.vertical, 4)
 
-            LabeledContent("Agent") {
-                Text(Wording.agent(status.agents.default))
-            }
-
-            LabeledContent("Answering calls") {
-                let line = answering
-                HStack(spacing: 10) {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        HStack(spacing: 6) {
-                            if line.busy {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                StatusDot(line.tone)
-                            }
-                            Text(line.text)
-                        }
-                        .help(line.help)
-                        if let hint = line.hint {
-                            Text(hint)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.trailing)
-                                .textSelection(.enabled)
-                        }
-                        if let details = line.details {
-                            DetailsDisclosure(details)
-                                .frame(maxWidth: 320)
-                        }
-                    }
-                    if line.offersStart {
-                        Button("Start") { start() }
-                            .disabled(model.serviceChange != nil || model.finishingPreviousStop)
-                            .help("Starts Keryx answering calls")
-                    }
-                }
-            }
-
-            LabeledContent("Calls in progress") {
-                if status.health.reachable {
-                    Text(calls)
-                } else {
-                    Text("Not reachable").foregroundStyle(.secondary)
-                }
-            }
-
-            if !status.tasks.ok || status.tasks.running + status.tasks.unreported > 0 {
-                LabeledContent("Sessions") {
-                    Text(sessions)
-                }
-            }
-
             if status.restart.state == "failed" {
-                LabeledContent("Last restart") {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        HStack(spacing: 6) {
-                            StatusDot(.error)
-                            Text("Failed")
-                        }
-                        if let reason = status.restart.failure, !reason.isEmpty {
-                            Text(Wording.sentence(reason))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.trailing)
-                                .textSelection(.enabled)
-                        }
+                Label {
+                    Text("The last restart failed")
+                    if let reason = status.restart.failure, !reason.isEmpty {
+                        Text(Wording.sentence(reason))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
+                } icon: {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
                 }
             }
-
-            HStack {
-                Spacer()
-                RestartControl(confirming: $confirmingRestart, message: OverviewWording.restartMessage)
-            }
         }
-        .alert(failure?.title ?? "", isPresented: Binding(
-            get: { failure != nil }, set: { if !$0 { failure = nil } }
-        )) {
-            Button("OK") {}
-        } message: {
-            Text(failure?.message ?? "")
-        }
+        .errorAlert($failure)
     }
 
-    private var headline: String {
-        status.health.reachable ? "Keryx is answering calls" : model.menuState.headline
-    }
-
-    /// Whether Keryx answers calls, in a word (`ServiceWording.answering`).
-    private var answering: ServiceWording.Answering {
-        ServiceWording.answering(status, step: model.answeringStep, change: model.serviceChange,
-                                 failure: model.startFailure, finishingStop: model.finishingPreviousStop)
+    /// Said only while there is one.
+    private var calls: String? {
+        switch status.health.liveSessions ?? 0 {
+        case 0: nil
+        case 1: "1 call in progress"
+        case let count: "\(count) calls in progress"
+        }
     }
 
     /// Start: the fallback when Keryx should be answering and isn't. The app starts it by
@@ -160,80 +114,55 @@ private struct ServiceSection: View {
             if case let .failure(error) = await model.startAnswering() { failure = error }
         }
     }
-
-    private var calls: String {
-        switch status.health.liveSessions ?? 0 {
-        case 0: "None"
-        case let count: "\(count)"
-        }
-    }
-
-    private var sessions: String {
-        let tasks = status.tasks
-        guard tasks.ok else { return "Unknown" }
-        var parts: [String] = []
-        if tasks.running > 0 { parts.append("\(tasks.running) running") }
-        if tasks.unreported > 0 { parts.append("\(tasks.unreported) not yet reported") }
-        return parts.joined(separator: ", ")
-    }
 }
 
 // MARK: - Needs your attention
 
 /// What needs the owner (`OverviewMessages`), each sentence a button to where it is fixed;
-/// "Keryx is set up" when nothing does.
+/// no section when nothing does.
 private struct MessagesSection: View {
     let status: StatusReport
-    let restart: () -> Void
 
     @Environment(AppModel.self) private var model
     @State private var working = false
     @State private var failure: KeryxError?
 
     var body: some View {
-        Section("Needs Attention") {
-            if let doctor = model.doctor.value {
-                let messages = OverviewMessages.of(doctor, status: status, context: SetupContext(model),
-                                                   assistant: Wording.assistant(status))
-                if messages.isEmpty {
-                    Label {
-                        Text("No issues")
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    }
-                }
-                ForEach(messages) { message in
-                    if let title = OverviewMessages.button(message.action) {
-                        LabeledContent {
-                            Button(title) { run(message.action) }
-                                .disabled(working || (message.action == .start && model.serviceChange != nil))
-                        } label: {
-                            label(message)
-                        }
-                    } else {
-                        // The sentence is the way there, as in System Settings.
-                        Button { run(message.action) } label: {
-                            HStack {
+        let messages = OverviewMessages.of(model.doctor.value, status: status, context: SetupContext(model),
+                                           assistant: Wording.assistant(status))
+        Group {
+            if !messages.isEmpty {
+                Section("Needs Attention") {
+                    ForEach(messages) { message in
+                        if message.action == .fixPermissions {
+                            LabeledContent {
+                                Button("Fix") { run(message.action) }
+                                    .disabled(working)
+                            } label: {
                                 label(message)
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                             }
-                            .contentShape(Rectangle())
+                        } else {
+                            // The sentence is the way there, as in System Settings.
+                            Button { run(message.action) } label: {
+                                HStack {
+                                    label(message)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
-            } else if let error = model.doctor.error, !model.doctor.isLoading {
-                LabeledContent {
-                    Button("Try Again") { Task { await model.refresh(.doctor) } }
-                } label: {
-                    Text(error.title(loading: "Setup"))
-                    Text(error.message).textSelection(.enabled)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Checking setup…").foregroundStyle(.secondary)
+            } else if let error = model.doctor.error, model.doctor.value == nil, !model.doctor.isLoading {
+                Section("Needs Attention") {
+                    LabeledContent {
+                        Button("Try Again") { Task { await model.refresh(.doctor) } }
+                    } label: {
+                        Text(error.title(loading: "Setup"))
+                        Text(error.message).textSelection(.enabled)
+                    }
                 }
             }
         }
@@ -252,8 +181,6 @@ private struct MessagesSection: View {
         switch action {
         case let .request(request):
             model.request(request)
-        case .start:
-            Task { if case let .failure(error) = await model.startAnswering() { failure = error } }
         case .fixPermissions:
             working = true
             Task {
@@ -296,43 +223,7 @@ private struct RecentSessionsSection: View {
     }
 }
 
-/// The checklist in the wizard's words, where the doctor's would be a second vocabulary for
-/// the same thing: answering calls, the Twilio account, the address for calls, the tunnel, and
-/// "this Mac" for "this machine".
-enum ChecklistWording {
-    static func title(_ check: DoctorCheck) -> String {
-        switch check.name {
-        case "Twilio credentials": "Twilio Account"
-        case "PUBLIC_HOST": "Address for Calls"
-        case "tunnel": "Cloudflare Tunnel"
-        default: CheckWording.title(check.displayTitle)
-        }
-    }
-
-    /// What was found, said plainly where the wizard says it; anything else as the doctor
-    /// says it, "this machine" said as "this Mac". The "background process" check's own
-    /// two ways to fail (`missing`: never installed; `failed`: installed, not running) are wording, never a unit's name — `CheckWording.detail` is what reads
-    /// the raw detail and strips it, keeping the full original behind Show Details, so
-    /// that stays true here too rather than being duplicated or short-circuited.
-    static func detail(_ check: DoctorCheck) -> String {
-        if !check.ok {
-            switch check.name {
-            case "Twilio credentials" where check.state == "missing": return "Not connected"
-            case "PUBLIC_HOST" where check.state == "missing": return "Not set"
-            case "tunnel" where check.detail.contains("not installed"): return "Not installed"
-            default: break
-            }
-        }
-        return check.detail.replacingOccurrences(of: "this machine", with: "this Mac")
-    }
-}
-
-/// What turning the approval calls off is said to mean, in the Overview and the menu alike.
-enum ApprovalCallsWording {
-    static let offWarning = "Keryx won't ring you about Claude Code prompts until you turn this back on."
-}
-
-/// A request in the Overview: what last happened to it, what it was, and when.
+/// A request in Settings › Approvals: what last happened to it, what it was, and when.
 struct ApprovalRow: View {
     let request: ApprovalWording.Request
 
@@ -371,7 +262,6 @@ enum ApprovalWording {
     /// does not know is shown as its name, humanised.
     static func title(_ event: String) -> String {
         switch event {
-        case "started": "Started listening for prompts"
         case "raised": "Claude Code asked"
         case "escalated": "Called you"
         case "escalation_skipped": "Didn't call"
@@ -404,9 +294,6 @@ enum ApprovalWording {
             ApprovalWording.title((events.first { $0.event != "settled" } ?? latest).event)
         }
 
-        /// Not a prompt: the broker starting, and the like.
-        var standalone: Bool { id.hasPrefix("event-") }
-
         /// What it was about: the request's summary, as its first event carries it.
         var summary: String? {
             events.last { !$0.what.trimmingCharacters(in: .whitespaces).isEmpty }?.what
@@ -414,12 +301,13 @@ enum ApprovalWording {
     }
 
     /// The audit's events (oldest first) gathered by request, the request with the newest
-    /// event first. An event that belongs to no request (the broker starting) stands alone.
+    /// event first. An event that belongs to no request (the broker starting) is no prompt,
+    /// and left out.
     static func requests(_ entries: [ApprovalEntry]) -> [Request] {
         var order: [String] = []
         var events: [String: [ApprovalEntry]] = [:]
-        for (index, entry) in entries.enumerated() {
-            let id = key(entry.requestId) ?? "event-\(index)"
+        for entry in entries {
+            guard let id = key(entry.requestId) else { continue }
             if let at = order.firstIndex(of: id) { order.remove(at: at) }
             order.append(id)
             events[id, default: []].append(entry)

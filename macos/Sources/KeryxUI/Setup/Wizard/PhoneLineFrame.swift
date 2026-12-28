@@ -37,10 +37,8 @@ package struct PhoneLineFrame: View {
 
     package var body: some View {
         let facts = WizardFacts(model)
-        let who = WizardWording.assistant(facts, status: model.status.value)
         let steps = PhoneSteps(facts: facts, numbers: model.phoneNumbers.value, tunnel: model.phoneTunnel.value)
-        WizardPage(symbol: .system("phone"), title: WizardWording.phoneTitle,
-                   sentence: WizardWording.phoneSentence(who), position: wizard.position(facts)) {
+        WizardPage(title: WizardWording.phoneTitle, position: wizard.position(facts)) {
             ScrollView {
                 VStack(spacing: 6) {
                     account(steps)
@@ -57,14 +55,12 @@ package struct PhoneLineFrame: View {
             Button(WizardWording.setUpLater) { setUpLater(facts) }
                 .disabled(leaving)
         } trailing: {
-            if leaving { ProgressView().controlSize(.small) }
             Button("Back") { wizard.back() }
                 .keyboardShortcut(.cancelAction)
                 .disabled(leaving)
-            Button("Continue") { proceed(steps) }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!steps.canContinue(pickedNumber: picked, typedHost: typedHost) || leaving)
+            ContinueButton(waiting: steps.waiting(pickedNumber: picked, typedHost: typedHost), saving: leaving) {
+                proceed(steps)
+            }
         }
         .sheet(isPresented: $editingAccount, onDismiss: { Task { await readPhone() } }) {
             TwilioAccountSheet(savedSID: facts.text("TWILIO_ACCOUNT_SID"))
@@ -314,10 +310,13 @@ package struct PhoneSteps {
         [.mark("phone")]
     }
 
-    /// All three are done, or will be once what is picked and typed is saved.
-    package func canContinue(pickedNumber: String?, typedHost: String) -> Bool {
-        let number = numberDone || (accountDone && (pickedNumber != nil || !choices.isEmpty))
-        let host = savedHost != nil || !typedHost.isEmpty
-        return accountDone && number && tunnelReady && host
+    /// What is still missing, `nil` once all three are done or will be when what is picked and
+    /// typed is saved.
+    package func waiting(pickedNumber: String?, typedHost: String) -> String? {
+        if !accountDone { return "Connect your Twilio account" }
+        if !numberDone, pickedNumber == nil, choices.isEmpty { return "Buy a phone number" }
+        if tunnel?.kind == nil { return "Install ngrok" }
+        if !tunnelReady { return "Sign in to ngrok" }
+        return savedHost == nil && typedHost.isEmpty ? "Enter your ngrok address" : nil
     }
 }

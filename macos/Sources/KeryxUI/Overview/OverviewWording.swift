@@ -24,6 +24,11 @@ enum OverviewWording {
         return parts.joined(separator: ", ")
     }
 
+    /// The version alone ("v0.1.0"); `version` is its tooltip.
+    static func shortVersion(_ describe: String) -> String {
+        version(describe).components(separatedBy: ", ")[0]
+    }
+
     /// `g` and an abbreviated commit hash, as `git describe` writes one.
     private static func isHash(_ piece: String) -> Bool {
         piece.count >= 5 && piece.hasPrefix("g") && piece.dropFirst().allSatisfy(\.isHexDigit)

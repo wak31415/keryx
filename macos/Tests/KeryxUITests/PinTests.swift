@@ -55,39 +55,36 @@ import KeryxPreview
         #expect(PinWording.sheetTitle(PreviewData.pinEnvironment) == "Phone PIN")
     }
 
-    @Test func theBannerNamesTheAssistantAndThePlace() {
-        let none = PinWording.banner(status(nil, set: false, open: true), assistant: "Lyra")
-        #expect(none.title == "No PIN Is Set")
-        #expect(none.text.hasPrefix("The first call may set one"))
-        #expect(none.text.contains("Lyra doesn't read out your information"))
-        #expect(PinWording.banner(status(nil, set: false, open: false), assistant: nil).text.hasPrefix("No call can set one."))
-        #expect(PinWording.banner(status("environment", set: false), assistant: "Lyra").tone == .blocked)
+    @Test func theBannerIsOneSentenceOnlyWhenThereIsSomethingToSay() {
+        #expect(PinWording.banner(status(nil, set: false, open: true))?.text
+            == "Until you set one, the first caller can choose it.", "the risk, said before it is taken")
+        #expect(PinWording.banner(status(nil, set: false, open: false)) == nil, "no call can set one")
+        #expect(PinWording.banner(status("file", set: true)) == nil)
         // No setting's name, path or command is ever the banner's sentence: the variable is
         // for the terminal, under Show Details.
-        let places: [PinStatus] = [status("file", set: true), status("file", set: false), status("environment", set: true),
-                                   status("environment", set: false)]
-        for place in places {
-            let banner = PinWording.banner(place, assistant: "Lyra")
-            #expect(AppFacing.isFit(banner.text) && !banner.text.contains("KERYX_"), "\(banner.text)")
+        for place in [status("file", set: false), status("environment", set: true), status("environment", set: false)] {
+            let text = PinWording.banner(place)?.text ?? ""
+            #expect(!text.isEmpty && AppFacing.isFit(text) && !text.contains("KERYX_"), "\(text)")
         }
-        #expect(PinWording.banner(status("environment", set: true), assistant: nil).terminal?.contains("KERYX_PIN") == true)
+        #expect(PinWording.banner(status("environment", set: true))?.terminal?.contains("KERYX_PIN") == true)
     }
 
     @Test func theLockoutIsSaidAndNeverPromisedToLift() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let locked = status("file", set: true, locked: now.addingTimeInterval(600))
         let line = try! #require(PinWording.lockLine(locked, now: now))
-        #expect(line.hasPrefix("Too many wrong PINs: PIN entry on calls is locked until "))
-        #expect(line.hasSuffix("A new PIN doesn't lift the lock."))
+        #expect(line.hasPrefix("Too many wrong PINs. PIN entry is locked until "))
+        #expect(line.hasSuffix(", with a new PIN too."), "a new PIN doesn't lift the lock")
         #expect(PinWording.lockLine(PreviewData.pinFile) == nil)
-        #expect(PinWording.caption(locked, fallbackSet: true, now: now).hasPrefix("Set, locked until "))
+        #expect(PinWording.caption(locked, now: now)?.hasPrefix("Locked until ") == true)
     }
 
-    @Test func theCaptionFallsBackToTheRowUntilKeryxAnswers() {
-        #expect(PinWording.caption(nil, fallbackSet: false) == "Not set")
-        #expect(PinWording.caption(PreviewData.pinNone, fallbackSet: true) == "Not set")
-        #expect(PinWording.caption(PreviewData.pinEnvironment, fallbackSet: false) == "Set in the environment")
-        #expect(PinWording.caption(status("file", set: false), fallbackSet: true) == "No usable PIN")
+    @Test func theCaptionIsOnlyWhatIsWrong() {
+        #expect(PinWording.caption(nil) == nil, "not read yet")
+        #expect(PinWording.caption(PreviewData.pinFile) == nil)
+        #expect(PinWording.caption(PreviewData.pinNone) == "Until you set one, the first caller can choose it.")
+        #expect(PinWording.caption(PreviewData.pinEnvironment) == "Set outside the app")
+        #expect(PinWording.caption(status("file", set: false)) == "Your PIN doesn't work. Set a new one.")
     }
 
     @Test func theDigitsAreCheckedHereAsTheCLIChecksThem() {
@@ -134,11 +131,5 @@ import KeryxPreview
         let timeout = PinWording.failure(.timedOut(command: "keryx pin set"))
         #expect(!timeout.aboutTheDigits)
         #expect(timeout.text == KeryxError.timedOut(command: "keryx pin set").message)
-    }
-
-    @Test func savedSaysWhetherARestartIsNeeded() {
-        #expect(PinWording.saved(replaced: false, restartNeeded: false) == "The PIN is set.")
-        #expect(PinWording.saved(replaced: true, restartNeeded: true)
-            == "The PIN is changed. Keryx is running with the PIN it started with until it restarts.")
     }
 }

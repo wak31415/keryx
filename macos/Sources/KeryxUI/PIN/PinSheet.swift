@@ -24,7 +24,6 @@ package struct PinSheet: View {
     @State private var digitsProblem: String?
     /// A refusal about this Mac (exit 1), or Keryx failing, said above them.
     @State private var failure: String?
-    @State private var saved: PinSetResult?
     /// "Replace the PIN?" is up: the second yes, after the digits and before they go.
     @State private var confirmingReplace = false
     /// The save under way: the only other holder of the digits, until it answers.
@@ -48,13 +47,12 @@ package struct PinSheet: View {
     /// The catalog's states: `first`/`second` are what the fields start holding (made-up
     /// digits, shown as dots), `failure` a refusal already said.
     package init(replaceConfirmed: Bool, first: String, second: String, submitted: Bool = false,
-                 failure: String? = nil, saved: PinSetResult? = nil) {
+                 failure: String? = nil) {
         self.replaceConfirmed = replaceConfirmed
         _first = State(initialValue: first)
         _second = State(initialValue: second)
         _submitted = State(initialValue: submitted)
         _failure = State(initialValue: failure)
-        _saved = State(initialValue: saved)
     }
 
     package var body: some View {
@@ -64,15 +62,7 @@ package struct PinSheet: View {
                 .padding([.horizontal, .top], 20)
 
             Form {
-                if let saved {
-                    Section {
-                        Label {
-                            Text(PinWording.saved(replaced: saved.replaced, restartNeeded: saved.restartNeeded))
-                        } icon: {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        }
-                    }
-                } else if let status = model.pin.value {
+                if let status = model.pin.value {
                     state(status)
                     if editable(status) {
                         fields(status)
@@ -127,7 +117,7 @@ package struct PinSheet: View {
     }
 
     private var title: String {
-        guard saved == nil, let status = model.pin.value, editable(status) else { return "Phone PIN" }
+        guard let status = model.pin.value, editable(status) else { return "Phone PIN" }
         return PinWording.sheetTitle(status)
     }
 
@@ -139,46 +129,29 @@ package struct PinSheet: View {
 
     // MARK: - Where the PIN is
 
-    private func state(_ status: PinStatus) -> some View {
-        let banner = PinWording.banner(status, assistant: Wording.assistant(model.status.value))
-        return Section {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(banner.title).fontWeight(.medium)
-                    Text(banner.text)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private func state(_ status: PinStatus) -> some View {
+        let banner = PinWording.banner(status)
+        let lock = PinWording.lockLine(status)
+        if banner != nil || lock != nil || failure != nil {
+            Section {
+                if let banner {
+                    notice(banner.text)
+                    if let terminal = banner.terminal {
+                        DetailsDisclosure(terminal, heading: "For the Terminal")
+                    }
                 }
-            } icon: {
-                Image(systemName: banner.symbol)
-                    .foregroundStyle(colour(banner.tone))
-                    .font(.title3)
-            }
-            .padding(.vertical, 2)
-            if let terminal = banner.terminal {
-                DetailsDisclosure(terminal, heading: "For the Terminal")
-            }
-            if let lock = PinWording.lockLine(status) {
-                Label {
-                    Text(lock)
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-                }
-            }
-            if let failure {
-                ErrorText(StreamFailure(failure)).font(.callout)
+                if let lock { notice(lock) }
+                if let failure { ErrorText(StreamFailure(failure)) }
             }
         }
     }
 
-    private func colour(_ tone: PinWording.Tone) -> Color {
-        switch tone {
-        case .ok: .green
-        case .attention: .orange
-        case .blocked: .red
+    private func notice(_ text: String) -> some View {
+        Label {
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }
 
@@ -186,25 +159,21 @@ package struct PinSheet: View {
 
     private func fields(_ status: PinStatus) -> some View {
         Section {
-            SecureField("New PIN", text: $first, prompt: Text("Required"))
+            SecureField("New PIN", text: $first, prompt: Text("6 to 8 digits"))
                 .focused($focus, equals: .first)
                 .onSubmit { focus = .second }
-            SecureField("Confirm PIN", text: $second, prompt: Text("Required"))
+            SecureField("Confirm PIN", text: $second, prompt: Text("Again"))
                 .focused($focus, equals: .second)
                 .onSubmit { save(status) }
         } footer: {
-            Group {
-                if let problem {
-                    Label {
-                        Text(problem).foregroundStyle(.secondary)
-                    } icon: {
-                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
-                    }
-                } else {
-                    Text(PinWording.rule).foregroundStyle(.secondary)
+            if let problem {
+                Label {
+                    Text(problem).foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
                 }
+                .font(.callout)
             }
-            .font(.callout)
         }
         .disabled(saving)
     }
@@ -223,14 +192,14 @@ package struct PinSheet: View {
                 Text("Saving…").foregroundStyle(.secondary)
             }
             Spacer()
-            if let status = model.pin.value, saved == nil, editable(status) {
+            if let status = model.pin.value, editable(status) {
                 Button("Cancel", role: .cancel) { close() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(saving)
                 Button(PinWording.actionTitle(status)) { save(status) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(saving || first.isEmpty || second.isEmpty)
-            } else if let status = model.pin.value, saved == nil, PinWording.canSet(status),
+            } else if let status = model.pin.value, PinWording.canSet(status),
                       PinWording.asksFirst(status) {
                 // A PIN is set (perhaps found so only now, by a refusal): Change it from here.
                 Button("Done") { close() }
@@ -285,9 +254,9 @@ package struct PinSheet: View {
             saving = false
             guard !Task.isCancelled else { return }
             switch answer {
-            case let .success(result):
-                forget()
-                saved = result
+            case .success:
+                // Under a running Keryx the toolbar's Apply Changes says the rest.
+                close()
             case let .failure(error):
                 // Typed again from nothing, whatever went wrong.
                 forget()
@@ -369,8 +338,7 @@ struct PinFlow: ViewModifier {
             }
     }
 
-    static let replaceWarning = "The PIN you use on calls stops working once the new one is saved and Keryx "
-        + "restarts. You'll type the new one twice."
+    static let replaceWarning = "The PIN you use on calls stops working once the new one is saved and Keryx restarts."
 }
 
 extension View {

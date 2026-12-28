@@ -58,26 +58,7 @@ import KeryxPreview
 
     // MARK: - Wording
 
-    @Test func theMenuSaysQuittingStopsAnswering() {
-        #expect(MenuContent.quitNote("Lyra") == "Lyra stops answering calls when Keryx quits")
-        #expect(MenuContent.quitNote(nil) == "The assistant stops answering calls when Keryx quits")
-    }
-
-    @Test func openAtLoginAsksForARegistrationAgainOnlyWhenSignedAdHoc() {
-        let signed = AppPreferencesSections.loginFooter(survivesRebuilds: true)
-        #expect(signed.hasPrefix("Keryx must be in Applications."))
-        #expect(!signed.contains("off and on again"))
-        let adHoc = AppPreferencesSections.loginFooter(survivesRebuilds: false)
-        #expect(adHoc.contains("turn this off and on again"))
-    }
-
     @Test func theServiceChecksAreSaidInTheAppsWords() {
-        #expect(CheckWording.title("Service manager") == "Runs in the background")
-        #expect(CheckWording.title("Service running") == "Running")
-        // The renamed doctor check titles say the same thing in the same words.
-        #expect(CheckWording.title("Background process") == "Runs in the background")
-        #expect(CheckWording.title("Keryx running") == "Running")
-        #expect(CheckWording.title("OpenAI API key") == "OpenAI API key")
         let said = CheckWording.detail("dev.keryx.agent is not installed — Keryx cannot restart itself")
         #expect(said.text == "Keryx isn't answering calls yet — Keryx cannot restart itself")
         #expect(!said.text.lowercased().contains("service"))

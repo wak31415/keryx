@@ -1,10 +1,8 @@
-import AppKit
 import KeryxKit
 import SwiftUI
 
-/// One setting: its title and a line of description, the control its type wants, and where
-/// its value comes from. The whole description and the key are in the tooltip (and Copy
-/// Key); a write's error is shown under the title.
+/// One setting: its title, the control its type wants, and where its value comes from when
+/// that is not this app. What it does is its tooltip; a write's error is shown under the title.
 struct ConfigRowView: View {
     let row: ConfigRow
     /// Every setting's title by key, to say the settings a description names.
@@ -46,17 +44,9 @@ struct ConfigRowView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .help(readOnly ? ConfigWording.environmentHelp(row) : "")
         } label: {
             Text(row.shownTitle)
-            if !row.description.isEmpty {
-                Text(ConfigWording.isPIN(row) ? PinWording.rowDescription
-                    : ConfigWording.described(ConfigDescriptions.text(row), titles: titles))
-                    .lineLimit(2)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if ConfigWording.hasMenu(row), let note = OptionWording.note(model.options[row.key], titles: titles) {
+            if ConfigWording.hasMenu(row), let note = OptionWording.note(model.options[row.key]) {
                 Text(note)
                     .lineLimit(2)
                     .help(OptionWording.noteHelp(model.options[row.key]) ?? note)
@@ -70,16 +60,11 @@ struct ConfigRowView: View {
                 }
             }
         }
-        // The whole description, and the key the owner types at `keryx config set`.
-        .help(ConfigWording.tooltip(row))
+        .help(readOnly ? ConfigWording.readOnlyHelp : ConfigWording.tooltip(row, titles: titles))
         .contextMenu {
             if ConfigWording.offersWrites(row) {
                 Button("Reset to Default") { reset() }
                     .disabled(!row.set || writing)
-            }
-            Button("Copy Key") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(row.key, forType: .string)
             }
         }
         .onChange(of: row.value) { draft = ConfigWording.editText(row.value) }
@@ -105,18 +90,9 @@ struct ConfigRowView: View {
 
     private var readOnly: Bool { ConfigWording.readOnly(row) }
 
-    /// The line under the control: where the value comes from, or for a secret and the PIN
-    /// whether one is set.
+    /// The line under the control: only what stands in the way of changing it here.
     private var caption: String? {
-        if ConfigWording.isPIN(row) { return ConfigWording.pinCaption(row, status: model.pin.value) }
-        if row.secret { return ConfigWording.secretCaption(row) }
-        if ConfigWording.hasMenu(row) {
-            let detail = OptionWording.detail(of: ConfigWording.editText(pending ?? row.value),
-                                              in: model.options[row.key]?.value)
-            let parts = [detail, ConfigWording.source(row.source)].compactMap { $0 }
-            return parts.isEmpty ? nil : parts.joined(separator: "\n")
-        }
-        return ConfigWording.source(row.source)
+        ConfigWording.isPIN(row) ? PinWording.caption(model.pin.value) : ConfigWording.source(row.source)
     }
 
     /// The local check's sentence, else the CLI's.
@@ -181,8 +157,7 @@ struct ConfigRowView: View {
 
     // MARK: - The PIN
 
-    /// Set PIN… or Change PIN…, opening the PIN sheet (`keryx pin set`); its caption says
-    /// where the PIN is.
+    /// Set PIN… or Change PIN…, opening the PIN sheet (`keryx pin set`).
     private var pin: some View {
         PinButton(fallbackSet: row.set)
     }
@@ -247,7 +222,7 @@ struct ConfigRowView: View {
     }
 
     private func field(width: CGFloat) -> some View {
-        saving(TextField(row.shownTitle, text: $draft, prompt: Text("Not set"))
+        saving(TextField(row.shownTitle, text: $draft, prompt: Text(ConfigDescriptions.prompts[row.key] ?? "Not set"))
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .frame(width: width)
@@ -265,7 +240,6 @@ struct ConfigRowView: View {
             // `shouldCommit` guard below stops this from sending twice when a blur already
             // did.
             .onDisappear { commit(onDisappear: true) }
-            .help(readOnly ? ConfigWording.environmentHelp(row) : draft)
     }
 
     /// Saves the field's text when it differs from what is stored — once: not while a write

@@ -596,7 +596,7 @@ remember:
   never a route or a socket, and it writes none of Keryx's files itself. While it is open
   Keryx answers calls (`AppModel.keepsAnswering`, the owner's ruling), and one rule starts it,
   whoever asks — launch, a plan read, the status poll (until a start has been tried once a
-  launch), the wizard's Checking, the checklist and the Overview's Start all go through
+  launch), the wizard's Checking and the Overview's Start all go through
   `AppModel.start(automatic:)`: only when `setup plan`'s service step is reachable and Keryx
   is not running (`answeringStep == .start`: never beside a hand-started `serve`, never while a model server's own run holds a unit), `keryx service
   start --all --json` when the agent is installed, else `service install --json`; a second
@@ -614,7 +614,7 @@ remember:
   or voice LLM server still acts on the real launch agents, which the CLI's foreign-units guard
   refuses when they belong to another `KERYX_HOME`. A voice LLM's remote
   address and model typed and not yet checked are drafts in the app's own defaults, never
-  Keryx's settings: only Check and Use writes `VOICE_LLM_*`. It strips
+  Keryx's settings: only Apply writes `VOICE_LLM_*`. It strips
   `KERYX_ACTOR` (`Sanitise.environment`), because it is the owner at a terminal and never
   the service. It finds Keryx the way the service runs — the folder
   chosen in its Settings, then `~/Library/LaunchAgents/dev.keryx.agent.plist`'s program,
@@ -635,9 +635,10 @@ remember:
   `models start`, the five `auth login NAME` and `auth smoke NAME`, `voice llm
   shared|here|remote` and `models start --voice-llm`, each `--json`; `AWAITING` and
   `AWAITING_KEYS` hold what the CLI prints that the app has yet to name, empty today), and
-  the constants the app draws from a CLI figure it does not print (`constants.speech_gb`,
-  the speech models' share, is `catalog.VOICE_SERVER_GB`) — so renaming a field fails
-  pytest, not the app at runtime. **The app's setup and `keryx setup` are held to each
+  `constants.speech_gb`, the speech models' share (`catalog.VOICE_SERVER_GB`), which no
+  screen draws since the memory bar went — so renaming a field fails pytest, not the app at
+  runtime. A setting's description is its row's tooltip, never text on the page, and no
+  tooltip says a setting's key. **The app's setup and `keryx setup` are held to each
   other** by `tests/setup/test_mac_parity.py` and `SetupParityTests.swift`, over one table,
   `Fixtures/setup-parity.json`: every question the wizard asks and every control the app's
   setup shows is paired there, and the same answers given to both leave the same settings,

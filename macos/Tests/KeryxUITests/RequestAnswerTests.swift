@@ -101,16 +101,11 @@ import KeryxPreview
         ])
         let claude = AgentSignInWording.state(.claude, doctor: report)
         #expect(claude == .signedIn("stored subscription login"))
-        #expect(AgentSignInWording.status(claude) == "Signed in")
-        #expect(AgentSignInWording.button(claude) == "Sign In Again…")
-        #expect(AgentSignInWording.caption(claude) == "Stored subscription login")
         let codex = AgentSignInWording.state(.codex, doctor: report)
         #expect(codex == .notSignedIn)
-        #expect(AgentSignInWording.status(codex) == "Not signed in")
-        #expect(AgentSignInWording.button(codex) == "Sign In…")
         let key = doctor([("Claude Code agent (default)", true, "ANTHROPIC_API_KEY set (pay per token)")])
-        #expect(AgentSignInWording.caption(AgentSignInWording.state(.claude, doctor: key))
-            == "ANTHROPIC_API_KEY set (pay per token)")
+        #expect(AgentSignInWording.state(.claude, doctor: key)
+            == .signedIn("ANTHROPIC_API_KEY set (pay per token)"))
     }
 
     @Test func notInstalledNotEnabledAndNotYetRead() {
@@ -123,18 +118,6 @@ import KeryxPreview
         let claudeOnly = doctor([("Claude Code agent (default)", false, "not signed in")])
         #expect(AgentSignInWording.state(.codex, doctor: claudeOnly) == .notEnabled)
         #expect(AgentSignInWording.state(.codex, doctor: nil) == .unknown)
-        #expect(AgentSignInWording.button(.notEnabled) == nil, "Enable instead")
-        #expect(AgentSignInWording.button(.notInstalled) == nil, "nothing to sign in to")
-        #expect(AgentSignInWording.button(.unknown) == nil)
-    }
-
-    @Test func enablingAddsTheAgentAsTheChecklistWould() throws {
-        var row = try #require(PreviewData.config.first { $0.key == AgentSignInWording.enabledKey })
-        #expect(AgentSignInWording.enabling(.codex, row: row, fallback: "claude") == "claude,codex,local")
-        row.value = .null
-        #expect(AgentSignInWording.enabling(.codex, row: row, fallback: "claude") == "claude,codex",
-                "blank is the default agent alone, which stays")
-        #expect(AgentSignInWording.notEnabled(.codex) == "Codex wasn't enabled.")
     }
 
     @Test func anOlderCLIsDetailStillReads() {

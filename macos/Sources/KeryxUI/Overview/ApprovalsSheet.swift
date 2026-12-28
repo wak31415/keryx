@@ -11,18 +11,11 @@ package struct ApprovalsSheet: View {
 
     package var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Approval Calls")
-                    .font(.headline)
-                if let report = model.approvals.value {
-                    Text(Self.summary(report))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 12)
+            Text("Approval Calls")
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20)
+                .padding(.bottom, 12)
             StateView(model.approvals, section: "Approval Calls",
                       retry: { Task { await model.refresh(.approvals) } }) { report in
                 Table(Self.rows(report), children: \.history) {
@@ -81,13 +74,5 @@ package struct ApprovalsSheet: View {
             return Row(id: request.id, entry: request.latest, title: request.outcome, detail: summary,
                        history: events.count > 1 ? events : nil)
         }
-    }
-
-    /// "2 answered before Keryx called, 1 at the keyboard after a call": the CLI's two
-    /// counts, both of prompts settled at the keyboard, before and after Keryx rang. (The
-    /// audit does not count answers given on the phone, so neither does this.)
-    nonisolated static func summary(_ report: ApprovalsReport) -> String {
-        "\(report.cancelledBeforeCall) answered before Keryx called, "
-            + "\(report.answeredAfterCall) at the keyboard after a call"
     }
 }

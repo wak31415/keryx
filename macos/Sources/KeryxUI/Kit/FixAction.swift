@@ -122,12 +122,12 @@ enum FixAction: Equatable, Sendable {
         case .voiceDownload:
             return SetupAction(title: "Download Speech Models", effect: .downloadVoiceModels)
         case .voiceLLM:
-            guard let name = context.voice?.llm?.model else { return open("Choose the Voice LLM…", .local(.voice)) }
+            guard let name = context.voice?.llm?.model else { return open("Choose a Language Model…", .local(.voice)) }
             // Named but not on disk: the server cannot start it; `voice llm here` fetches it first.
             if context.models?.models.first(where: { $0.name == name })?.downloaded == false {
-                return SetupAction(title: "Download and Start Voice LLM", effect: .setUpVoiceLLM(name))
+                return SetupAction(title: "Download Language Model", effect: .setUpVoiceLLM(name))
             }
-            return SetupAction(title: "Start Voice LLM Server", effect: .startVoiceLLMServer)
+            return SetupAction(title: "Start Language Model", effect: .startVoiceLLMServer)
         case .phoneAccount:
             return open("Connect Twilio…", .phoneAccount)
         case .phoneWebhooks:

@@ -24,21 +24,6 @@ import KeryxPreview
         #expect(SessionWording.filters.map(SessionWording.filterTitle) == ["All", "Running", "Done", "Failed"])
     }
 
-    @Test func footerCountsSessionsAndCostWithoutHousekeeping() {
-        let usage = PreviewData.usage
-        #expect(SessionWording.footer(usage, housekeeping: false, locale: us)
-            == "Last 30 days: 22 sessions, $47.77 estimated")
-        #expect(SessionWording.footer(usage, housekeeping: true, locale: us)
-            == "Last 30 days: 31 sessions, $47.77 estimated")
-    }
-
-    @Test func footerLeavesOutACostNobodyEstimated() {
-        let usage = UsageReport(since: nil, projects: [
-            ProjectUsage(label: "keryx", tasks: 1, priced: 0, inputTokens: 0, outputTokens: 0, costUsd: nil),
-        ])
-        #expect(SessionWording.footer(usage, housekeeping: false, locale: us) == "Last 30 days: 1 session")
-    }
-
     @Test func rowBylineNamesTheAgentProjectAndWhen() {
         let task = tasks[1]
         let byline = SessionWording.rowByline(task, now: task.createdAt.addingTimeInterval(7200), locale: us)

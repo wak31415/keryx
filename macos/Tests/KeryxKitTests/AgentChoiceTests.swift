@@ -5,7 +5,7 @@ import KeryxPreview
 
 /// Which agent does the work: switching it writes `AGENT_BACKEND` and, when it has to,
 /// adds it to `AGENTS_ENABLED` — and nothing else, so each side's sign-ins and models
-/// survive the way there and back. The cloud agent last used is remembered for Cloud.
+/// survive the way there and back.
 @MainActor @Suite struct AgentChoiceTests {
     static func rows(backend: String, enabled: [String]) -> [ConfigRow] {
         PreviewData.config.map { row in
@@ -31,29 +31,14 @@ import KeryxPreview
         #expect(AgentChoice.enabled([], adding: "codex", default: "codex") == nil)
     }
 
-    @Test func codexThenLocalThenCloudBringsBackCodexWithNothingElseWritten() async {
+    @Test func switchingToTheLocalAgentWritesTheTwoSettingsAndNothingElse() async {
         let client = StubClient { $0.config = .success(Self.rows(backend: "codex", enabled: ["codex"])) }
         let model = await makeModel(client)
         defer { model.stop() }
         await model.refresh(.config)
-        #expect(model.lastCloudAgent == "codex")
-
         let mark = client.calls.count
-        client.update { $0.config = .success(Self.rows(backend: "local", enabled: ["codex", "local"])) }
         #expect(await model.useAgent("local") == nil)
         #expect(Array(client.calls.dropFirst(mark)).filter { $0.hasPrefix("config set") || $0.hasPrefix("config unset") }
             == ["config set AGENTS_ENABLED codex,local", "config set AGENT_BACKEND local"])
-        #expect(model.lastCloudAgent == "codex", "the local agent is not a cloud one")
-        #expect(model.cloudAgent(signedIn: ["claude"]) == "codex")
-    }
-
-    @Test func withNothingRememberedCloudIsTheSignedInAgentElseClaude() async {
-        let client = StubClient { $0.config = .success(Self.rows(backend: "local", enabled: ["local"])) }
-        let model = await makeModel(client)
-        defer { model.stop() }
-        await model.refresh(.config)
-        #expect(model.lastCloudAgent == nil)
-        #expect(model.cloudAgent(signedIn: ["codex"]) == "codex")
-        #expect(model.cloudAgent(signedIn: []) == "claude")
     }
 }

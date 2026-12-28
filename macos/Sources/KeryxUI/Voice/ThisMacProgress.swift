@@ -124,14 +124,14 @@ import SwiftUI
         case .needsVoiceLLMServer:
             return Guidance(title: VoiceLLMWording.voiceLLMServerDownTitle,
                             message: VoiceLLMWording.voiceLLMServerDownDetail,
-                            primary: FooterButton(title: "Start Voice LLM Server", enabled: model.canChangeVoiceLLM) {
+                            primary: FooterButton(title: "Start Language Model", enabled: model.canChangeVoiceLLM) {
                                 model.dismissThisMacSetup()
                                 model.runVoiceLLMServer()
                             })
         case .needsModel:
             let recommended = model.models.value?.models.first { $0.recommended }
             return Guidance(title: VoiceWording.needsModelTitle,
-                            message: VoiceWording.needsModelDetail(recommended: recommended),
+                            message: VoiceLLMWording.guidanceDetail(.needsModel),
                             primary: FooterButton(title: VoiceWording.needsModelButton(recommended: recommended)) {
                                 model.showRecommendedModel()
                             })
