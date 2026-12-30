@@ -7,6 +7,15 @@ the version starts with 0.
 
 ## [Unreleased]
 
+### Changed
+
+- **You can answer Claude Code's questions out loud.** When Keryx calls because Claude Code
+  is waiting on a question, name an option, or say something else entirely: anything that is
+  not on the list goes back to Claude as "none of the options", in your own words. Keys still
+  work. On a call where you have not given the PIN, press `#` once before you speak, so that
+  your voicemail cannot answer for you. Approving a command or an edit still takes the
+  keypad, but you can now turn one down out loud and say what you want instead.
+
 ## [0.3.1] - 2026-12-02
 
 Connecting Google is one command that walks you through making your own Google client.

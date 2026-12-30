@@ -10,8 +10,8 @@ What it does, in one sentence per event:
 - **`PermissionRequest`** — a prompt is about to go on the owner's screen. Hand it to Keryx and
   block. Keryx draws nothing, changes nothing and, if they answer at the keyboard within
   five minutes, says nothing back; the prompt behaves exactly as it does today. Only if they
-  do not does Keryx ring them, and only a PIN-verified keypad digit ever produces a
-  decision here.
+  do not does Keryx ring them, and only a keypad digit ever produces an `allow` here; what
+  they say out loud can only come back as a `deny` carrying their answer.
 - **`PostToolUse` / `PermissionDenied` / `Stop` / `SessionEnd`** — that prompt is not
   waiting any more. Tell Keryx so it does not ring them about something they have dealt with.
   This runs on *every* tool call, so its first act is one `stat`: no pending marker, no

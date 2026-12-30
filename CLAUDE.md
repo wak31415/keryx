@@ -440,7 +440,9 @@ Four rulings, and `SECURITY.md` is the threat model:
 - **Voicemail must not be able to act.** An outbound call can be answered by an answering
   machine, which will listen to a result and say something machine-shaped back. Listening is
   unchanged; *acting* on speech at `POSSESSION` wants one DTMF press earlier in the same call
-  (`VoiceSession.keypressed`). A keypad approval is already a press and asks for nothing more.
+  (`VoiceSession.keypressed`). A keypad approval is already a press and asks for nothing more;
+  an answer to the approval bridge *said out loud* wants the press like any other speech
+  (`SPOKEN_ANSWER_NEEDS_KEYPRESS`), and asks for `#`, since a digit would pick an option.
   Two things can want that keypad, so `Keypad.armed` hands it a digit only while a menu is
   actually waiting on one, and `PIN_ENTRY_KEY` (`*`, which is neither part of a PIN nor a menu
   option) toggles it back to the PIN when one is. Both halves are needed: the first for the
@@ -1462,8 +1464,11 @@ Four rulings hold it up, and none of them is a preference:
   small, and the denylist wins over it. Do not widen it without saying why in the commit.
   It decides on exactly what runs: the raw command's argv (never a normalised copy, never
   a request the hook had to trim), read back whole or not at all.
-- **The keypad decides, never the transcription.** `answer_approval` cannot answer
-  anything; the most it does is put a menu in the model's mouth. `ApprovalBroker.digit` is
+- **Only the keypad approves, never the transcription.** A *question* may be answered out
+  loud — an option by its number, or anything else as `other`, in their own words — because
+  nothing runs on the answer: it rides back to Claude Code as a denial with a message. A tool
+  call may be turned down the same way and never approved: `ApprovalBroker.spoken` refuses
+  any verdict that is not a `deny`, whatever the model passed it. `ApprovalBroker.digit` is
   the only thing in Keryx that can approve a tool call, it is reachable only from a call
   that has proved something — `FULL`, or the `POSSESSION` of a call Keryx placed to the
   owner's own number, which is what the escalation call itself is (`VoiceSession._on_dtmf`

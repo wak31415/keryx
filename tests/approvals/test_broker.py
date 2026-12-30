@@ -690,6 +690,81 @@ async def test_a_question_is_answered_by_a_denial_carrying_the_answer(broker, tm
     assert "Spaces" in answer["decision"]["message"]
 
 
+# --- an answer said out loud -----------------------------------------------
+
+TABS_OR_SPACES = {
+    "questions": [
+        {"question": "Tabs or spaces?", "options": [{"label": "Tabs"}, {"label": "Spaces"}]}
+    ]
+}
+
+
+async def test_an_option_said_out_loud_answers_a_question(broker, tmp_path, hooks):
+    hook = await hooks.pending_one(tmp_path, tool="AskUserQuestion", tool_input=TABS_OR_SPACES)
+    assert broker.spoken(1, "call1", option=2)["status"] == "answered"
+    decision = (await hook.reply())["decision"]
+    assert decision["behavior"] == "deny"
+    assert "Spaces" in decision["message"] and "keypad" not in decision["message"]
+
+
+async def test_anything_else_said_goes_back_as_none_of_the_options(broker, tmp_path, hooks):
+    hook = await hooks.pending_one(tmp_path, tool="AskUserQuestion", tool_input=TABS_OR_SPACES)
+    broker.spoken(1, "call1", other="whatever the formatter already does")
+    decision = (await hook.reply())["decision"]
+    assert decision["behavior"] == "deny"
+    assert "none of the options" in decision["message"]
+    assert "whatever the formatter already does" in decision["message"]
+
+
+async def test_speech_can_never_approve_a_tool_call(broker, tmp_path, hooks):
+    """The one that matters: only a key may turn into an `allow`."""
+    hook = await hooks.pending_one(tmp_path)
+    assert broker.spoken(1, "call1", option=1)["status"] == "keypad_only"
+    assert broker.pending_requests()
+    broker.arm(1, "call1")
+    broker.digit("call1", "1")
+    assert (await hook.reply())["decision"]["behavior"] == "allow"
+
+
+@pytest.mark.parametrize("said", [{"option": 2}, {"other": "do it on a branch first"}])
+async def test_speech_may_turn_a_tool_call_down(broker, tmp_path, hooks, said):
+    hook = await hooks.pending_one(tmp_path)
+    assert broker.spoken(1, "call1", **said)["status"] == "answered"
+    decision = (await hook.reply())["decision"]
+    assert decision["behavior"] == "deny"
+    assert "Rejected" in decision["message"]
+    assert said.get("other", "") in decision["message"]
+
+
+@pytest.mark.parametrize("option", [0, 3, -1, None])
+async def test_a_spoken_option_that_is_not_there_decides_nothing(broker, tmp_path, hooks, option):
+    await hooks.pending_one(tmp_path, tool="AskUserQuestion", tool_input=TABS_OR_SPACES)
+    assert "error" in broker.spoken(1, "call1", option=option)
+    assert broker.pending_requests()
+
+
+async def test_a_spoken_answer_to_something_dealt_with_says_so(broker):
+    assert broker.spoken(99, "call1", other="tabs")["status"] == "gone"
+
+
+async def test_pound_on_a_menu_lets_them_speak_and_decides_nothing(broker, tmp_path, hooks):
+    """`#` is the one key that proves a person is there without picking an option."""
+    await hooks.pending_one(tmp_path, tool="AskUserQuestion", tool_input=TABS_OR_SPACES)
+    broker.arm(1, "call1")
+    note = broker.digit("call1", "#")
+    assert "pound" in note and "not one of the options" not in note
+    assert broker.pending_requests() and broker.armed("call1")
+
+
+async def test_the_audit_log_says_other_and_never_their_words(broker, tmp_path, hooks):
+    hook = await hooks.pending_one(tmp_path, tool="AskUserQuestion", tool_input=TABS_OR_SPACES)
+    broker.spoken(1, "call1", other="a private remark")
+    await hook.reply()
+    settled = json.loads(_audit(broker, "settled")[0])
+    assert (settled["via"], settled["answer"]) == ("spoken", "other")
+    assert "a private remark" not in (broker.state_dir / "audit.jsonl").read_text()
+
+
 # --- the audit log ---------------------------------------------------------
 
 

@@ -267,7 +267,10 @@ On such a call, beyond what any call may hear, you can:
 - mark any result as heard;
 - answer a waiting approval on the keypad. This is safe because the approval allowlist
   already limits what a key can run, its denylist still takes precedence, and
-  `keryx approvals --disable` overrides everything.
+  `keryx approvals --disable` overrides everything;
+- answer a waiting question, or turn an approval down, out loud. Speech can never approve a
+  command or an edit: whatever the voice model passes on, the code only ever sends Claude
+  Code a refusal carrying your words, which is also how a question is answered.
 
 You cannot start new work, search your past calls, send to Slack, restart or upgrade Keryx,
 or call a number chosen during the call. Those need the PIN. This level still matters with
@@ -275,8 +278,9 @@ or call a number chosen during the call. Those need the PIN. This level still ma
 
 **Voicemail is the remaining risk, and it is handled.** An answering machine can pick up an
 outbound call and hear a result read out. Before acting on anything *said* on such a call,
-the assistant asks for one keypress, which a machine cannot make. The keypad is still the
-only way to answer an approval. Detecting answering machines directly (Twilio's
+the assistant asks for one keypress, which a machine cannot make. For a spoken answer to a
+waiting question that key is `#`, because a digit would choose an option. The keypad is
+still the only way to approve anything. Detecting answering machines directly (Twilio's
 `machine_detection`) is tracked in issue #50 and not built.
 
 **Entering the PIN on such a call.** Two things can want the keypad at once: an approval
