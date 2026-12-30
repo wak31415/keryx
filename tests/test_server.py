@@ -22,7 +22,7 @@ from keryx.config import Settings
 from keryx.events import SessionEnded, TaskCompleted
 from keryx.realtime.base import AudioDelta
 from keryx.server import LINE_BUSY_MESSAGE, create_app
-from keryx.session import PIN_PAUSED_MESSAGE
+from keryx.session import PIN_PAUSED_MESSAGE, VOICEMAIL_MESSAGE
 from keryx.stream_tokens import outbound_extra
 from keryx.tasks.models import Task, TaskKind
 from keryx.trust import TrustLevel
@@ -641,6 +641,60 @@ def test_a_status_that_is_not_this_calls_end_leaves_it_alone(client, state, spea
         assert post_signed(client, "/twilio/status", form).status_code == 204
 
         assert state.sessions.live() == [session]
+        ws.send_text(json.dumps({"event": "stop", "streamSid": STREAM_SID}))
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_text()
+
+
+# --- a call an answering machine picked up ----------------------------------
+
+
+@pytest.mark.parametrize("answered_by", ["machine_start", "fax"])
+def test_a_call_a_machine_answered_is_marked_and_the_model_told(
+    client, state, speaking, answered_by
+):
+    """Never hung up on: Twilio takes a long hello for a greeting now and then."""
+    with client.websocket_connect("/twilio/media") as ws:
+        session = open_stream(ws, state)
+
+        form = {"CallSid": CALL_SID, "AnsweredBy": answered_by}
+        assert post_signed(client, "/twilio/status", form).status_code == 204
+
+        assert session.maybe_voicemail
+        assert state.sessions.live() == [session]
+        eventually(lambda: VOICEMAIL_MESSAGE in [text for text, _ in speaking.injected])
+        ws.send_text(json.dumps({"event": "stop", "streamSid": STREAM_SID}))
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_text()
+
+
+def test_a_verdict_that_beats_the_session_still_counts(client, state, speaking):
+    """The realtime connection can be slower to open than Twilio is to decide."""
+    form = {"CallSid": CALL_SID, "AnsweredBy": "machine_start"}
+    assert post_signed(client, "/twilio/status", form).status_code == 204
+
+    with client.websocket_connect("/twilio/media") as ws:
+        assert open_stream(ws, state).maybe_voicemail
+        ws.send_text(json.dumps({"event": "stop", "streamSid": STREAM_SID}))
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_text()
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        {"CallSid": CALL_SID, "AnsweredBy": "human"},
+        {"CallSid": CALL_SID, "AnsweredBy": "unknown"},  # no verdict is not a machine
+        {"CallSid": OTHER_CALL_SID, "AnsweredBy": "machine_start"},
+    ],
+)
+def test_a_call_is_a_persons_unless_twilio_says_otherwise(client, state, speaking, form):
+    with client.websocket_connect("/twilio/media") as ws:
+        session = open_stream(ws, state)
+
+        assert post_signed(client, "/twilio/status", form).status_code == 204
+
+        assert not session.maybe_voicemail
         ws.send_text(json.dumps({"event": "stop", "streamSid": STREAM_SID}))
         with pytest.raises(WebSocketDisconnect):
             ws.receive_text()

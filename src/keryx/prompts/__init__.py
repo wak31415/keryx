@@ -89,8 +89,8 @@ _TRUST_NOTE = {
         "Whoever answered is holding their phone, so you can tell them what landed, answer "
         "Claude's question with send_followup, arrange a call back on this number, and put "
         "a waiting approval to them. An answering machine can be talked at and cannot press "
-        "a key, so before you act on something they *said*, ask them to press one key — "
-        "once, when a tool asks for it, not as a greeting. Starting new work, reading their "
+        "a key, so when a tool wants one before it acts on something they *said*, ask them to "
+        "press one key — once, and not as a greeting. Starting new work, reading their "
         "past calls, and restarting still need the PIN."
     ),
     TrustLevel.FULL: (

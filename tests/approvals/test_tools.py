@@ -29,6 +29,7 @@ class StubSession:
     authorized: bool = True
     possession: bool = False
     keypressed: bool = False
+    maybe_voicemail: bool = False
     channel: str = "phone"
     caller: str | None = "+15557000000"
     session_id: str = "call1"
@@ -234,9 +235,17 @@ async def test_an_option_that_is_not_a_number_never_becomes_a_menu(registry, bro
     assert broker.said == [] and broker.armed == []
 
 
-async def test_speech_counts_for_nothing_until_a_key_has_been_pressed(registry, broker):
-    """An answering machine picks up the call Keryx places, and talks."""
+async def test_a_call_keryx_placed_may_be_answered_out_loud(registry, broker):
     call = context(authorized=False, possession=True)
+    menu = await registry.call("answer_approval", {"request_id": 1}, call)
+    assert "pound" not in menu["message"]
+    await registry.call("answer_approval", {"request_id": 1, "other": "hello"}, call)
+    assert broker.said == [(1, "call1", None, "hello")]
+
+
+async def test_speech_on_what_may_be_voicemail_wants_a_key_first(registry, broker):
+    """Twilio thinks a machine picked up. It can be wrong, so a person can still prove it."""
+    call = context(authorized=False, possession=True, maybe_voicemail=True)
     answer = await registry.call("answer_approval", {"request_id": 1, "other": "hello"}, call)
     assert answer["status"] == "keypress_required"
     # A digit would pick an option while the menu is up, so "any key" would be a trap.
@@ -245,16 +254,6 @@ async def test_speech_counts_for_nothing_until_a_key_has_been_pressed(registry, 
     call.session.keypressed = True
     await registry.call("answer_approval", {"request_id": 1, "other": "hello"}, call)
     assert broker.said == [(1, "call1", None, "hello")]
-
-
-async def test_the_menu_mentions_pound_only_while_it_is_needed(registry):
-    """Asked for up front, so the first thing they say is not met with a refusal."""
-    call = context(authorized=False, possession=True)
-    first = await registry.call("answer_approval", {"request_id": 1}, call)
-    assert "pound" in first["message"]
-    call.session.keypressed = True
-    again = await registry.call("answer_approval", {"request_id": 1}, call)
-    assert "pound" not in again["message"]
 
 
 async def test_a_caller_who_has_proved_nothing_cannot_speak_an_answer(registry, broker):

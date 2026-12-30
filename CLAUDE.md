@@ -440,9 +440,14 @@ Four rulings, and `SECURITY.md` is the threat model:
 - **Voicemail must not be able to act.** An outbound call can be answered by an answering
   machine, which will listen to a result and say something machine-shaped back. Listening is
   unchanged; *acting* on speech at `POSSESSION` wants one DTMF press earlier in the same call
-  (`VoiceSession.keypressed`). A keypad approval is already a press and asks for nothing more;
-  an answer to the approval bridge *said out loud* wants the press like any other speech
-  (`SPOKEN_ANSWER_NEEDS_KEYPRESS`), and asks for `#`, since a digit would pick an option.
+  (`VoiceSession.keypressed`). A keypad approval is already a press and asks for nothing more.
+  The owner's exception is an answer to the approval bridge *said out loud*, which wants the
+  press only once Twilio thinks a machine picked up (`VoiceSession.maybe_voicemail`), and
+  then asks for `#`, since a digit would pick an option. `TwilioOut.place_call` asks for the
+  detection on every call with a status callback, always asynchronously (blocking, the owner
+  picks up to silence), and the verdict arrives on `/twilio/status` as `AnsweredBy`. Only
+  `machine*` and `fax` count: `unknown`, or no verdict, is a person. Never hang up on a
+  verdict in code — Twilio takes a long hello for a greeting — tell the model, which can hear.
   Two things can want that keypad, so `Keypad.armed` hands it a digit only while a menu is
   actually waiting on one, and `PIN_ENTRY_KEY` (`*`, which is neither part of a PIN nor a menu
   option) toggles it back to the PIN when one is. Both halves are needed: the first for the

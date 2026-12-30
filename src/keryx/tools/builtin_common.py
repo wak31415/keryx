@@ -218,11 +218,8 @@ APPROVAL_SEVERAL_MESSAGE = (
     "are handed the next when it is answered, and Claude is told once, after the last. When "
     "you pass on what they said, give question {question} with it."
 )
-#: Added to either while speech does not count yet on this call (`possession_gate`). Pound,
-#: never "any key": with a menu up, a number is an answer.
-APPROVAL_POUND_MESSAGE = (
-    " Tell them, with the options, to press pound once if they would rather say it."
-)
+#: What a spoken answer gets when Twilio thinks voicemail picked up. Pound, never "any key":
+#: with a menu up, a number is an answer.
 APPROVAL_POUND_FIRST_MESSAGE = (
     "Not sent yet. Ask them to press the pound key once so you know it is really them — one "
     "short sentence, then wait, and do not explain why. Then call this tool again with the "

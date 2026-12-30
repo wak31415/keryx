@@ -28,7 +28,6 @@ from keryx.tools.builtin_common import (
     APPROVAL_NONE_MESSAGE,
     APPROVAL_PHONE_ONLY_MESSAGE,
     APPROVAL_POUND_FIRST_MESSAGE,
-    APPROVAL_POUND_MESSAGE,
     APPROVAL_QUESTION_MESSAGE,
     APPROVAL_SEVERAL_MESSAGE,
     CONFIG_REFUSED_MESSAGE,
@@ -46,10 +45,6 @@ from keryx.tools.builtin_common import (
     possession_gate,
 )
 from keryx.tools.registry import ToolContext, ToolRegistry
-
-#: Whether an answer *said* on a call Keryx placed waits for one keypress first. The owner's
-#: voicemail can pick that call up and talk, and it cannot press a key (`possession_gate`).
-SPOKEN_ANSWER_NEEDS_KEYPRESS = True
 
 #: The sentence to hand back for each `VoiceSession.submit_pin` status. Wording only: the
 #: statuses themselves, and the lockout behind `locked`, are the session's business.
@@ -96,7 +91,8 @@ def register_session_tools(
         on what a keypad may ever run — the denylist still wins over it, and `--disable`
         wins over everything. And the phone, because the keypad is where the answer has
         to come from. The menu needs no keypress ack: the answer to it *is* a keypress.
-        What they *say* does need one, and it can never approve (`ApprovalBroker.spoken`).
+        What they *say* needs one only when Twilio thinks voicemail picked up, and it can
+        never approve (`ApprovalBroker.spoken`).
         """
         assert approvals is not None  # only registered when there is one
         refusal = possession_gate(ctx, settings, keypress=False)
@@ -107,9 +103,9 @@ def register_session_tools(
         request_id = _small_int(arguments.get("request_id"))
         if request_id is None:
             return {"error": "request_id must be a request number, for example 1"}
-        unproven = possession_gate(ctx, settings, keypress=SPOKEN_ANSWER_NEEDS_KEYPRESS)
         other = _text(arguments, "other")
         if other or arguments.get("option") is not None:
+            unproven = possession_gate(ctx, settings, keypress=ctx.session.maybe_voicemail)
             if unproven is not None:
                 return {**unproven, "message": APPROVAL_POUND_FIRST_MESSAGE}
             option = _small_int(arguments.get("option"))
@@ -128,8 +124,6 @@ def register_session_tools(
             answer["message"] = APPROVAL_QUESTION_MESSAGE if question else APPROVAL_KEYPAD_MESSAGE
             if "questions" in answer:
                 answer["message"] += APPROVAL_SEVERAL_MESSAGE.format(**answer)
-            if unproven is not None:
-                answer["message"] += APPROVAL_POUND_MESSAGE
         return answer
 
     if approvals is not None:

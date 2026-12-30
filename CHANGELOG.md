@@ -12,9 +12,12 @@ the version starts with 0.
 - **You can answer Claude Code's questions out loud.** When Keryx calls because Claude Code
   is waiting on a question, name an option, or say something else entirely: anything that is
   not on the list goes back to Claude as "none of the options", in your own words. Keys still
-  work. On a call where you have not given the PIN, press `#` once before you speak, so that
-  your voicemail cannot answer for you. Approving a command or an edit still takes the
-  keypad, but you can now turn one down out loud and say what you want instead.
+  work. Approving a command or an edit still takes the keypad, but you can now turn one down
+  out loud and say what you want instead.
+- **Keryx notices when your voicemail picks up.** On every call it places, Twilio listens for
+  an answering machine in the background, so the call itself is not delayed. If it hears one,
+  the assistant hangs up on a recorded greeting instead of talking to it, and nothing said
+  counts as an answer until `#` is pressed. Twilio charges extra for this on each call.
 - **Keryx rings about more of Claude Code's questions.** It used to stay silent when a prompt
   asked several questions, offered an option longer than 40 characters, offered no options at
   all, or carried a plan too long to send whole. Now it calls. Several questions are asked

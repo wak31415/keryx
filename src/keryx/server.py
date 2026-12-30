@@ -122,17 +122,25 @@ def create_app(state: AppState) -> FastAPI:
         listening, and until the socket closes the session would go on being told results
         (`VoiceSession.call_ended`). Behind the signature like everything else here, so
         only Twilio can say a call is over.
+
+        It is also where Twilio says who picked up a call Keryx placed (`AnsweredBy`,
+        asked for in `TwilioOut.place_call`). Only a machine is acted on: no verdict, or one
+        that never comes, is a person.
         """
         form = await request.form()
         if not verify_twilio_request(request, form, settings):
             raise HTTPException(status_code=403, detail="invalid Twilio signature")
 
+        call_sid = str(form.get("CallSid") or "")
         status = form.get("CallStatus")
-        log.info("call %s is now %s", form.get("CallSid"), status)
+        answered_by = str(form.get("AnsweredBy") or "")
+        log.info("call %s is now %s", call_sid, status or f"answered by {answered_by}")
         if status in CALL_OVER_STATUSES:
-            session = state.sessions.for_call(str(form.get("CallSid") or ""))
+            session = state.sessions.for_call(call_sid)
             if session is not None:
                 session.call_ended(str(status))
+        elif answered_by.startswith(("machine", "fax")):
+            state.sessions.machine_answered(call_sid)
         return Response(status_code=204)
 
     @app.websocket("/twilio/media")
