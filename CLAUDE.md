@@ -1470,7 +1470,9 @@ Four rulings hold it up, and none of them is a preference:
   It decides on exactly what runs: the raw command's argv (never a normalised copy, never
   a request the hook had to trim), read back whole or not at all. The two question tools
   (`QUESTION_TOOLS`) are held to less, because nothing runs on the answer: a trimmed plan or
-  a shortened question still rings, but the label Claude is sent is always the whole one.
+  a shortened question still rings, but the label Claude is sent is always the whole one. The
+  denylist looks only at what is read out of them, because it is blunt: `process.env`
+  anywhere in a long plan used to keep the whole plan from ringing.
 - **Only the keypad approves, never the transcription.** A *question* may be answered out
   loud — an option by its number, or anything else as `other`, in their own words — because
   nothing runs on the answer: it rides back to Claude Code as a denial with a message. A tool

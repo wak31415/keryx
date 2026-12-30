@@ -584,6 +584,35 @@ def test_exit_plan_mode_is_a_question(settings):
     assert described["options"] == ["go ahead"]
 
 
+SENSITIVE = ("read process.env.PORT", "loop over config.keys()", "an Authorization: header")
+
+
+@pytest.mark.parametrize("words", SENSITIVE)
+def test_a_plan_rings_whatever_the_part_not_read_out_mentions(settings, words):
+    """Nothing runs on the answer, and nobody hears the rest of it."""
+    plan = "Add a settings page. " * 12 + words
+    described = classify(request("ExitPlanMode", {"plan": plan}), settings)
+    assert described is not None and words not in described["summary"]
+
+
+def test_a_question_rings_whatever_its_unread_fields_mention(settings):
+    option = {"label": "A settings file", "description": "not .env", "preview": "PORT=1 # .env"}
+    event = request("AskUserQuestion", {"questions": [{"question": "a?", "options": [option]}]})
+    assert classify(event, settings) is not None
+
+
+def test_what_is_read_out_is_still_held_to_the_denylist(settings):
+    """It goes down a phone line and into the audit log."""
+    plan = request("ExitPlanMode", {"plan": "1. use the key sk-ant-abc123"})
+    fine = {"question": "Which one?", "options": [{"label": "The first"}]}
+    label = {"question": "Which token?", "options": [{"label": "ghp_abc123"}]}
+    asked = {"question": "Is sk-ant-abc123 the key?", "options": [{"label": "yes"}]}
+    assert classify(plan, settings) is None
+    for second in (label, asked):
+        event = request("AskUserQuestion", {"questions": [fine, second]})
+        assert classify(event, settings) is None
+
+
 # --- matching the PostToolUse that resolves it (issue #56) -------------------
 
 QUESTION = {"questions": [{"question": "Red or blue?", "options": [{"label": "Red"}]}]}

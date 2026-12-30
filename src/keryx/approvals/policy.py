@@ -15,7 +15,8 @@ it, never a normalised copy; the argv the shell will build from it, never a gues
 an expansion; the whole request, never the part the hook had to trim; and a read-back
 said whole, never cut. Each of those was once a way to approve one thing by hearing
 another. A question (`QUESTION_TOOLS`) is held to less, because nothing runs on its answer:
-it may be trimmed or shortened, so long as the label Claude is sent is the whole one.
+it may be trimmed or shortened, so long as the label Claude is sent is the whole one, and
+the denylist looks only at what is read out.
 
 Nothing here reads a file or touches the network: it is pure, so the tests are the spec.
 """
@@ -76,8 +77,9 @@ BASH_FIELDS = frozenset(
 SILENT_MODES = frozenset({"bypassPermissions"})
 
 #: Substrings that make a request permanently ineligible, matched case-insensitively
-#: against every value in the tool input. Deliberately blunt: a false positive costs them
-#: nothing (the prompt waits on screen), a false negative costs them a key.
+#: against every value in the tool input — for a question, only what is read out. Deliberately
+#: blunt: a false positive costs them nothing (the prompt waits on screen), a false negative
+#: costs them a key.
 DENY_SUBSTRINGS = (
     ".env",
     "secrets.toml",
@@ -235,9 +237,14 @@ def classify(event: dict, settings) -> dict | None:
         return None
 
     try:
-        _refuse_denied(tool, tool_input)
+        if tool not in QUESTION_TOOLS:
+            _refuse_denied(tool, tool_input)
         kind, asked = _describe(tool, tool_input, event, settings)
-        (summary, options), *later = [(_read_back(kind, text), menu) for text, menu in asked]
+        aloud = [(_read_back(kind, text), menu) for text, menu in asked]
+        if tool in QUESTION_TOOLS:
+            # Nothing runs on the answer, so only what goes down the line has to be clean.
+            _refuse_denied(tool, {"aloud": aloud})
+        (summary, options), *later = aloud
     except Ineligible as reason:
         log.info("not escalating a %s prompt: %s", tool or "?", reason)
         return None
