@@ -71,6 +71,28 @@ def test_a_request_the_hook_had_to_trim_is_never_eligible(settings, tmp_path):
     assert classify(event, settings) is None
 
 
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Write", {"file_path": "notes.md", "content": "x"}),
+        ("Edit", {"file_path": "notes.md", "old_string": "a", "new_string": "b"}),
+        ("NotebookEdit", {"notebook_path": "notes.ipynb", "new_source": "x"}),
+        ("mcp__x__AskUserQuestion", {"questions": [{"question": "a?", "options": []}]}),
+    ],
+)
+def test_only_the_question_tools_may_ring_about_a_trimmed_request(
+    settings, tmp_path, tool, tool_input
+):
+    """Lifted for a question alone: nothing runs on its answer. Everything else is refused
+    as before, and each of these is eligible, or unknown, for no other reason."""
+    project = tmp_path / "roots" / "myproject"
+    for field in ("file_path", "notebook_path"):
+        if field in tool_input:
+            tool_input = {**tool_input, field: str(project / tool_input[field])}
+    assert (classify(request(tool, tool_input), settings) is None) is tool.startswith("mcp__")
+    assert classify(request(tool, tool_input, truncated=True), settings) is None
+
+
 def test_a_hook_that_does_not_say_whether_it_trimmed_is_never_eligible(
     settings, tmp_path, caplog
 ):
@@ -499,16 +521,54 @@ def test_a_question_becomes_its_options(settings):
     assert "Tabs or spaces?" in described["summary"]
 
 
-def test_two_questions_at_once_have_no_keypad_shape(settings):
+def test_several_questions_are_asked_one_at_a_time(settings):
+    """The CLI allows four in one prompt. Each keeps its own options and says where it is."""
     event = request(
         "AskUserQuestion",
-        {"questions": [{"question": "a?", "options": [{"label": "x"}]}] * 2},
+        {
+            "questions": [
+                {"question": "Which database?", "options": [{"label": "Postgres"}]},
+                {"question": "Which port?", "options": [{"label": "8080"}, {"label": "9090"}]},
+            ]
+        },
+    )
+    described = classify(event, settings)
+    assert described["kind"] is Kind.QUESTION
+    assert described["summary"] == "Question 1 of 2 from Claude: Which database?"
+    assert described["options"] == ["Postgres"]
+    assert described["later"] == [("Question 2 of 2 from Claude: Which port?", ["8080", "9090"])]
+
+
+def test_more_questions_than_the_cli_allows_are_not_eligible(settings):
+    """Fifty is also where the hook cuts a list, so a cut one never rings as if whole."""
+    event = request(
+        "AskUserQuestion",
+        {"questions": [{"question": "a?", "options": [{"label": "x"}]}] * 5},
     )
     assert classify(event, settings) is None
 
 
-def test_a_question_with_no_options_is_not_eligible(settings):
-    event = request("AskUserQuestion", {"questions": [{"question": "a?", "options": []}]})
+def test_one_question_that_cannot_be_asked_stops_the_whole_prompt(settings):
+    """They go back together, so a prompt with one unanswerable question has no answer."""
+    good = {"question": "a?", "options": [{"label": "x"}]}
+    for bad in ({"question": "", "options": [{"label": "x"}]}, "not a question"):
+        event = request("AskUserQuestion", {"questions": [good, bad]})
+        assert classify(event, settings) is None
+
+
+def test_a_question_with_no_options_is_answered_in_their_own_words(settings):
+    """The CLI's open-ended kind (`"kind": "text"`, seen in 2.1.330) carries none."""
+    event = request("AskUserQuestion", {"questions": [{"question": "What name?", "kind": "text"}]})
+    described = classify(event, settings)
+    assert described["summary"] == "Claude is asking: What name?"
+    assert described["options"] == []
+
+
+def test_options_that_cannot_be_read_are_not_an_open_question(settings):
+    """They would be asked an open question while the screen offers a choice."""
+    event = request(
+        "AskUserQuestion", {"questions": [{"question": "a?", "options": [{"text": "x"}]}]}
+    )
     assert classify(event, settings) is None
 
 
@@ -522,6 +582,35 @@ def test_exit_plan_mode_is_a_question(settings):
     described = classify(request("ExitPlanMode", {"plan": "1. do the thing"}), settings)
     assert described["kind"] is Kind.QUESTION
     assert described["options"] == ["go ahead"]
+
+
+SENSITIVE = ("read process.env.PORT", "loop over config.keys()", "an Authorization: header")
+
+
+@pytest.mark.parametrize("words", SENSITIVE)
+def test_a_plan_rings_whatever_the_part_not_read_out_mentions(settings, words):
+    """Nothing runs on the answer, and nobody hears the rest of it."""
+    plan = "Add a settings page. " * 12 + words
+    described = classify(request("ExitPlanMode", {"plan": plan}), settings)
+    assert described is not None and words not in described["summary"]
+
+
+def test_a_question_rings_whatever_its_unread_fields_mention(settings):
+    option = {"label": "A settings file", "description": "not .env", "preview": "PORT=1 # .env"}
+    event = request("AskUserQuestion", {"questions": [{"question": "a?", "options": [option]}]})
+    assert classify(event, settings) is not None
+
+
+def test_what_is_read_out_is_still_held_to_the_denylist(settings):
+    """It goes down a phone line and into the audit log."""
+    plan = request("ExitPlanMode", {"plan": "1. use the key sk-ant-abc123"})
+    fine = {"question": "Which one?", "options": [{"label": "The first"}]}
+    label = {"question": "Which token?", "options": [{"label": "ghp_abc123"}]}
+    asked = {"question": "Is sk-ant-abc123 the key?", "options": [{"label": "yes"}]}
+    assert classify(plan, settings) is None
+    for second in (label, asked):
+        event = request("AskUserQuestion", {"questions": [fine, second]})
+        assert classify(event, settings) is None
 
 
 # --- matching the PostToolUse that resolves it (issue #56) -------------------
@@ -584,8 +673,29 @@ def test_a_file_name_too_long_to_read_out_whole_is_not_eligible(settings, tmp_pa
     assert classify(request("Write", {"file_path": str(target), "content": ""}), settings) is None
 
 
-def test_an_option_too_long_for_the_menu_is_not_eligible(settings):
-    """The label they pick is the answer Claude is sent; a cut one is not what they chose."""
-    options = [{"label": "Yes, and delete the old branches on the remote too"}, {"label": "No"}]
+def test_a_long_option_rings_and_keeps_its_whole_label(settings):
+    """The label they pick is the answer Claude is sent, so it is never the cut one."""
+    label = "Yes, and delete the old branches on the remote too " + "really " * 40
+    options = [{"label": label}, {"label": "No"}]
     event = request("AskUserQuestion", {"questions": [{"question": "a?", "options": options}]})
+    assert classify(event, settings)["options"] == [label.strip(), "No"]
+
+
+def test_a_question_or_a_plan_the_hook_had_to_trim_still_rings(settings):
+    """A plan over 4096 characters, or an option's long preview: nothing runs on the answer."""
+    plan = request("ExitPlanMode", {"plan": "step " * 819 + "…"}, truncated=True)
+    assert classify(plan, settings)["options"] == ["go ahead"]
+    options = [{"label": "Grid", "preview": "x" * 4096 + "…"}, {"label": "List"}]
+    question = request(
+        "AskUserQuestion", {"questions": [{"question": "a?", "options": options}]}, truncated=True
+    )
+    assert classify(question, settings)["options"] == ["Grid", "List"]
+
+
+def test_an_option_the_hook_had_to_trim_is_not_eligible(settings):
+    """Its whole label never got here, so it cannot be the answer that is sent."""
+    options = [{"label": "x" * 4096 + "…"}, {"label": "No"}]
+    event = request(
+        "AskUserQuestion", {"questions": [{"question": "a?", "options": options}]}, truncated=True
+    )
     assert classify(event, settings) is None

@@ -2,11 +2,11 @@
 hanging up.
 
 `answer_approval` is the one to read carefully, and what matters is what it *cannot* do.
-It cannot answer anything. The most it does is read the pending question out and put the
-keypad menu in the model's mouth; `ApprovalBroker.digit` is the only thing in Keryx that
-can approve a tool call, it is reachable only after the PIN, and an unrecognised key
-re-asks rather than agreeing. The keypad decides, never the transcription — a television in
-the background cannot press a key.
+It cannot approve anything. It puts the menu in the model's mouth, and it passes on what
+they said out loud: the answer to a question, or a "no" to a tool call. `ApprovalBroker.digit`
+is the only thing in Keryx that can approve one, and an unrecognised key re-asks rather than
+agreeing. Only the keypad approves, never the transcription — a television in the background
+cannot press a key.
 
 `submit_pin` hands whatever the caller said straight to the session, which is the only
 thing that ever compares a PIN; the digits are neither logged nor kept here. What it adds
@@ -19,6 +19,7 @@ fact; the messages say what not to say as firmly as what to say.
 import asyncio
 
 from keryx.approvals.broker import ApprovalBroker
+from keryx.approvals.models import Kind
 from keryx.config import Settings
 from keryx.config.permissions import SERVICE, writable_keys
 from keryx.config.store import ConfigError, ConfigStore
@@ -26,6 +27,9 @@ from keryx.tools.builtin_common import (
     APPROVAL_KEYPAD_MESSAGE,
     APPROVAL_NONE_MESSAGE,
     APPROVAL_PHONE_ONLY_MESSAGE,
+    APPROVAL_POUND_FIRST_MESSAGE,
+    APPROVAL_QUESTION_MESSAGE,
+    APPROVAL_SEVERAL_MESSAGE,
     CONFIG_REFUSED_MESSAGE,
     CONFIG_SET_MESSAGE,
     ENDING_MESSAGE,
@@ -36,6 +40,7 @@ from keryx.tools.builtin_common import (
     PIN_NOT_CONFIGURED_MESSAGE,
     PIN_OK_MESSAGE,
     _small_int,
+    _text,
     pin_gate,
     possession_gate,
 )
@@ -78,15 +83,16 @@ def register_session_tools(
         return {"status": "waiting", "requests": waiting}
 
     async def answer_approval(ctx: ToolContext, arguments: dict) -> dict:
-        """Offer the keypad menu for one pending prompt. It answers nothing by itself.
+        """Offer the menu for one pending prompt, or pass on what they said to it.
 
         Two gates before the menu is even read out. Possession, because a call Keryx
         placed to the owner's own number is the call this feature exists to make, and
         `approvals/policy.py`'s allowlist is already the "routine and reversible" filter
         on what a keypad may ever run — the denylist still wins over it, and `--disable`
         wins over everything. And the phone, because the keypad is where the answer has
-        to come from. No keypress ack: the answer *is* a keypress, and an answering
-        machine that cannot press one cannot approve anything either.
+        to come from. The menu needs no keypress ack: the answer to it *is* a keypress.
+        What they *say* needs one only when Twilio thinks voicemail picked up, and it can
+        never approve (`ApprovalBroker.spoken`).
         """
         assert approvals is not None  # only registered when there is one
         refusal = possession_gate(ctx, settings, keypress=False)
@@ -97,9 +103,27 @@ def register_session_tools(
         request_id = _small_int(arguments.get("request_id"))
         if request_id is None:
             return {"error": "request_id must be a request number, for example 1"}
+        other = _text(arguments, "other")
+        if other or arguments.get("option") is not None:
+            unproven = possession_gate(ctx, settings, keypress=ctx.session.maybe_voicemail)
+            if unproven is not None:
+                return {**unproven, "message": APPROVAL_POUND_FIRST_MESSAGE}
+            option = _small_int(arguments.get("option"))
+            if option is None and not other:
+                return {"error": "option must be a number from the menu, for example 1"}
+            return approvals.spoken(
+                request_id,
+                ctx.session.session_id,
+                option=option,
+                other=other,
+                question=_small_int(arguments.get("question")),
+            )
         answer = approvals.arm(request_id, ctx.session.session_id)
         if answer.get("status") == "awaiting_keypad":
-            answer["message"] = APPROVAL_KEYPAD_MESSAGE
+            question = answer.pop("kind", None) == Kind.QUESTION
+            answer["message"] = APPROVAL_QUESTION_MESSAGE if question else APPROVAL_KEYPAD_MESSAGE
+            if "questions" in answer:
+                answer["message"] += APPROVAL_SEVERAL_MESSAGE.format(**answer)
         return answer
 
     if approvals is not None:
@@ -112,11 +136,12 @@ def register_session_tools(
         )
         registry.register(
             "answer_approval",
-            "Start answering one prompt Claude Code is waiting on. It does not answer "
-            "anything: it hands you back the keypad menu for that request, which you read "
-            "out, and they decide by pressing a key. Never tell them it is done until the "
-            "machine says so — a spoken yes is not an answer, and you must never choose "
-            "for them. Needs a phone call, and the PIN unless you rang them.",
+            "Answer one prompt Claude Code is waiting on. Call it first with the request "
+            "number alone: it answers nothing, and hands you back the menu to read out and "
+            "how they may answer. If they then answer out loud, call it again with what they "
+            "said, as option or other. It can never approve a command or an edit: only their "
+            "keypress does. Never tell them it is done until the machine says so, and never "
+            "choose for them. Needs a phone call, and the PIN unless you rang them.",
             {
                 "type": "object",
                 "properties": {
@@ -124,7 +149,23 @@ def register_session_tools(
                         "type": "integer",
                         "description": "The request number, from the call's opening "
                         "context or list_pending_approvals.",
-                    }
+                    },
+                    "option": {
+                        "type": "integer",
+                        "description": "The menu number of the option they said out loud. "
+                        "Only once they have said it.",
+                    },
+                    "other": {
+                        "type": "string",
+                        "description": "What they said instead, in their own words, when it is "
+                        "none of the options or adds something to one. Complete enough to "
+                        "act on by itself.",
+                    },
+                    "question": {
+                        "type": "integer",
+                        "description": "Which question that answers, when the request asks "
+                        "several: the number you were given with it. Leave it out otherwise.",
+                    },
                 },
                 "required": ["request_id"],
             },

@@ -133,6 +133,16 @@ async def test_place_call_only_sends_a_status_callback_when_one_is_given(out, cl
     assert client.calls.created[0]["status_callback"] == "https://h/twilio/status"
 
 
+async def test_a_call_keryx_can_hear_back_about_is_checked_for_voicemail(out, client):
+    """In the background: blocking, the owner would pick up to seconds of silence."""
+    await out.place_call(TO, twiml="<Response/>", status_callback="https://h/twilio/status")
+
+    created = client.calls.created[0]
+    assert created["machine_detection"] == "Enable"
+    assert created["async_amd"] == "true"
+    assert created["async_amd_status_callback"] == "https://h/twilio/status"
+
+
 # --- TwiML -----------------------------------------------------------------
 
 

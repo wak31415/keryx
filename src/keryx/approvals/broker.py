@@ -14,14 +14,17 @@ Four rules hold the whole design up:
   `state_dir/approvals.sock`, mode 0600, is unreachable through the tunnel by construction,
   and filesystem permissions are the right authorization for a thing whose only legitimate
   client is a process already running as them.
-- **Failure is always "do nothing".** Every path that is not an explicit, keypad-confirmed
-  answer from a call that has proved something ends with the waiting hook being told
-  nothing — which leaves the ordinary on-screen prompt exactly as it is today. Broker
-  down, socket missing, Twilio broken, call unanswered, wrong digit, timeout: all the same
-  outcome.
-- **The keypad decides, never the transcription.** `arm()` only offers the menu; `digit()`
-  is the one thing in this file that can approve anything. A television in the background
-  cannot press a key, and neither can a mis-heard "yeah, sure".
+- **Failure is always "do nothing".** Every path that is not an explicit answer from a call
+  that has proved something ends with the waiting hook being told nothing — which leaves the
+  ordinary on-screen prompt exactly as it is today. Broker down, socket missing, Twilio
+  broken, call unanswered, wrong digit, timeout: all the same outcome.
+- **Only the keypad approves, never the transcription.** `arm()` only offers the menu, and
+  `digit()` is the one thing in this file that can let a tool call run. A television in the
+  background cannot press a key, and neither can a mis-heard "yeah, sure". `spoken()` takes
+  an answer said out loud, and all it can ever send is a denial carrying words: that is
+  what answers a question, and it is a "no" to a tool call. A prompt that asks several
+  questions takes them one at a time, by key or by voice, and sends one denial with every
+  answer once the last is in (`_apply`).
 - **Pending is a fact to be re-checked, never assumed.** The hook is *not* killed when they
   answer at the keyboard, so without the `resolve` path the broker would ring them about
   prompts they dealt with five minutes ago. Settling a request cancels its escalation
@@ -39,12 +42,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from keryx.approvals.models import (
+    MAX_OPTION_CHARS,
     RESOLUTION_FIELDS,
     ApprovalRequest,
     Kind,
     Outcome,
     Verdict,
     resolution_digest,
+    shorten,
 )
 from keryx.approvals.policy import classify
 from keryx.config import Settings, secure_dir, secure_file
@@ -78,8 +83,14 @@ CLIENT_READ_TIMEOUT_S = 10.0
 #: Twilio has to ring and be answered inside this, same as the Notifier's call-back.
 CALL_TOKEN_TTL_S = 120.0
 #: How long an armed keypad confirmation stays armed. Long enough to read a menu out and
-#: have them find the key; short enough that a digit pressed later cannot land on it.
+#: have them find the key; short enough that a digit pressed later cannot land on it. Each
+#: question of a prompt that asks several gets one of its own.
 ARM_TTL_S = 90.0
+#: No key counts for a prompt's next question until it can have been read out: this long to
+#: get going, plus the question at more characters a second than anyone speaks. Anything
+#: sooner is a second press of the key before, on a question they have not heard.
+NEXT_QUESTION_LEAD_S = 2.0
+SPOKEN_CHARS_PER_S = 25.0
 
 #: Hook events that mean "that prompt is not waiting any more".
 RESOLVING_EVENTS = frozenset({"PostToolUse", "PermissionDenied", "Stop", "SessionEnd"})
@@ -91,11 +102,23 @@ APPROVED_MESSAGE = (
     "approval covers this one tool call and nothing else."
 )
 REJECTED_MESSAGE = (
-    "Rejected by the user by phone (Keryx, keypad confirmation). Do not retry it; ask them "
+    "Rejected by the user by phone (Keryx, {how}). Do not retry it; ask them "
     "for another approach."
 )
-ANSWERED_MESSAGE = (
-    "Answered by the user over the phone (Keryx, keypad confirmation): {answer}."
+ANSWERED_MESSAGE = "Answered by the user over the phone (Keryx, {how}): {answer}."
+#: `{answer}` is what the voice model heard, so it says that a word of it may be wrong.
+OTHER_MESSAGE = (
+    "Answered by the user over the phone (Keryx, said out loud): none of the options. In "
+    "their own words, which a phone line may have misheard: {answer}"
+)
+#: The same for a question that offered no options to be none of.
+OPEN_MESSAGE = (
+    "Answered by the user over the phone (Keryx, said out loud), in their own words, which a "
+    "phone line may have misheard: {answer}"
+)
+REJECTED_OTHER_MESSAGE = (
+    "Rejected by the user by phone (Keryx, said out loud). Do not retry it. What they want "
+    "instead, in their own words, which a phone line may have misheard: {answer}"
 )
 
 #: Read to them at the top of the escalation call. It has to carry the whole protocol: the
@@ -107,21 +130,25 @@ CALL_CONTEXT = (
     "Greet them in a few words, say Claude is waiting on them, and read the request back once, "
     "as it is written above — do not paraphrase it and do not embellish it. Do not ask for the "
     "PIN: this call needs none to answer it. Call answer_approval with the request number: it "
-    "hands you back a keypad menu, which you read out. They decide with the keypad "
-    "and only with the keypad — if they say yes out loud, thank them and still ask them to press "
-    "the digit. Never guess which option they mean, never press one on their behalf, and if they "
+    "hands you back the menu, which you read out, and tells you how they may answer that one. "
+    "Only the keypad ever approves a command or an edit, never a spoken yes. "
+    "Never guess which option they mean, never choose on their behalf, and if they "
     "would rather leave it, say so and end the call: it stays on their screen either way."
 )
 REQUEST_LINE = "Request {id}: {summary}. The options are: {menu}."
 ANNOUNCE_TEXT = (
     "Claude Code has been waiting about {waited} for an answer on their screen. {line} Tell them "
     "that, read the request back once as written, and if they want to deal with it now call "
-    "answer_approval with the request number and read out the keypad menu it gives you."
+    "answer_approval with the request number and read out the menu it gives you."
 )
 
 DIGIT_LEFT = (
     "[system] They pressed zero: request {id} is being left alone. It is still on their screen. "
     "Say so in a few words and move on."
+)
+#: Added to it when some of a prompt's questions already had an answer.
+DIGIT_LEFT_ANSWERS = (
+    " None of their answers to its earlier questions were sent, so say all of it is still there."
 )
 DIGIT_APPLIED = (
     "[system] They pressed a key: request {id} is {outcome} and Claude has been told. Say so in "
@@ -131,9 +158,41 @@ DIGIT_UNKNOWN = (
     "[system] That was not one of the options for request {id}. Read the menu out again: "
     "{menu}. Do not decide for them."
 )
+DIGIT_POUND = (
+    "[system] They pressed pound, so what they say about request {id} counts now. If they have "
+    "already told you their answer, send it with answer_approval; if not, say \"go ahead\" and "
+    "listen."
+)
 DIGIT_GONE = (
     "[system] Request {id} is not waiting any more — it was dealt with at the keyboard or the "
     "session ended. Tell them there is nothing to answer and move on."
+)
+
+
+GONE = {"status": "gone", "message": "That request is not waiting any more."}
+SPOKEN_APPLIED = (
+    "Claude has been told: {outcome}. Confirm it in a few words and move on; do not repeat "
+    "the request."
+)
+#: The hand-over between two questions of one prompt, after a key or a spoken answer alike.
+NEXT_QUESTION = (
+    "That question has its answer, and request {id} has another. Claude hears nothing until "
+    "the last one is answered, so do not say it has been told, and do not repeat what they "
+    "chose. Say a word or two at most, then read this one out once, as written, with its "
+    "options, and wait: {summary}. The options are: {menu}. They may press the key or just "
+    "tell you; if they tell you, call answer_approval with their answer and question {number}."
+)
+#: A spoken answer to a question that is not the one being asked, or that does not say: the
+#: model repeating a call, most likely, and that answer must not land on the next question.
+WRONG_QUESTION = (
+    "Not recorded: request {id} is on question {number} of {total}, and an answer has to say "
+    "which one it is for. If you were repeating an earlier answer, it already counts: say "
+    "nothing about it and do not send it again. If they have answered question {number}, call "
+    "this tool again with question {number}; if not, wait for them."
+)
+SPOKEN_NOT_AN_APPROVAL = (
+    "A spoken yes cannot approve this one. Ask them, in one short sentence, to press the key "
+    "for it."
 )
 
 
@@ -520,22 +579,129 @@ class ApprovalBroker:
         ]
 
     def arm(self, request_id: object, session_id: str) -> dict:
-        """Offer the keypad menu for one request. This does **not** answer anything.
-
-        The split is the whole safety story: the model may only ever get as far as reading
-        a menu out, and the digit that follows is the one thing that can approve.
-        """
-        request = self._pending.get(request_id) if isinstance(request_id, int) else None
-        if request is None or not request.pending:
-            return {"status": "gone", "message": "That request is not waiting any more."}
+        """Offer the keypad menu for one request. This does **not** answer anything."""
+        request = self._waiting(request_id)
+        if request is None:
+            return dict(GONE)
         self._armed[session_id] = (request.id, self._now() + ARM_TTL_S)
         self._audit("armed", request, session=session_id)
-        return {
+        offer = {
             "status": "awaiting_keypad",
             "request_id": request.id,
+            "kind": str(request.kind),
             "summary": request.summary,
             "options": request.menu(),
         }
+        if request.questions > 1:
+            offer.update(question=request.question, questions=request.questions)
+        return offer
+
+    def _waiting(self, request_id: object) -> ApprovalRequest | None:
+        request = self._pending.get(request_id) if isinstance(request_id, int) else None
+        return request if request is not None and request.pending else None
+
+    def spoken(
+        self,
+        request_id: object,
+        session_id: str,
+        *,
+        option: int | None = None,
+        other: str = "",
+        question: int | None = None,
+    ) -> dict:
+        """Apply an answer said out loud: an option by its number, or `other` in their words.
+
+        The model and the transcription both sit between them and this, so it can never let
+        a tool call run: a verdict that would is refused here, whatever the prompt says.
+        `question` is which one it answers, and it has to be right when a prompt asks several.
+        """
+        request = self._waiting(request_id)
+        if request is None:
+            return dict(GONE)
+        if request.questions > 1 and question != request.question:
+            return {
+                "status": "wrong_question",
+                "message": WRONG_QUESTION.format(
+                    id=request.id, number=request.question, total=request.questions
+                ),
+            }
+        if other:
+            asked = request.kind is Kind.QUESTION
+            template = OTHER_MESSAGE if request.options else OPEN_MESSAGE
+            verdict = Verdict(
+                "deny", (template if asked else REJECTED_OTHER_MESSAGE).format(answer=other)
+            )
+            outcome_word = "answered in their own words" if asked else "rejected, and why"
+            choice = "other"  # the audit file has no use for their words
+        elif option is not None and 1 <= option <= len(request.options):
+            choice = request.options[option - 1]
+            verdict, outcome_word = _verdict_for(request, option - 1, choice, how="said out loud")
+        else:
+            return {"error": f"option must be one of the menu's numbers: {request.menu()}"}
+        if verdict.behavior != "deny":
+            self._audit("spoken_approval_refused", request, session=session_id)
+            return {"status": "keypad_only", "message": SPOKEN_NOT_AN_APPROVAL}
+        following, outcome_word = self._apply(
+            request, session_id, verdict, outcome_word, choice, via="spoken"
+        )
+        if following is not None:
+            return {
+                "status": "next_question",
+                "question": request.question,
+                "message": following,
+            }
+        return {"status": "answered", "message": SPOKEN_APPLIED.format(outcome=outcome_word)}
+
+    def _apply(
+        self,
+        request: ApprovalRequest,
+        session_id: str,
+        verdict: Verdict,
+        outcome: str,
+        choice: str,
+        *,
+        via: str,
+    ) -> tuple[str | None, str]:
+        """Send Claude this answer, or keep it and open the prompt's next question.
+
+        The hook takes one verdict, so several questions go back in one, each beside its
+        answer, once the last is in. Until then nothing is sent, and a call that drops leaves
+        them all on the screen. Returns the note that hands over the next question, or None
+        once it is settled, and what it came to.
+        """
+        answer = shorten(choice, MAX_OPTION_CHARS)
+        if request.questions == 1:
+            self._settle(request, Outcome.ANSWERED, verdict, via=via, answer=answer)
+            return None, outcome
+        self._audit("question_answered", request, via=via, answer=answer)
+        request.answers.append(f"{request.summary} {verdict.message}")
+        if not request.later:
+            every = f"all {len(request.answers)} questions"
+            together = Verdict("deny", "\n".join(request.answers))
+            self._settle(request, Outcome.ANSWERED, together, via=via, answer=every)
+            return None, f"answered, {every}"
+
+        request.summary, request.options = request.later.pop(0)
+        # Armed at once, though no key counts yet: on a call without the PIN a digit nobody is
+        # waiting for starts a PIN, and the real answer after it would be read as the rest.
+        self._disarm(request)
+        self._armed[session_id] = (request.id, self._now() + ARM_TTL_S)
+        request.keys_from = (
+            self._now() + NEXT_QUESTION_LEAD_S + len(request.summary) / SPOKEN_CHARS_PER_S
+        )
+        following = NEXT_QUESTION.format(
+            id=request.id,
+            summary=request.summary,
+            menu=request.menu(),
+            number=request.question,
+        )
+        return following, outcome
+
+    def _disarm(self, request: ApprovalRequest) -> None:
+        """Take back the menu for this request from every call that has it."""
+        for session_id, (armed_id, _) in list(self._armed.items()):
+            if armed_id == request.id:
+                self._armed.pop(session_id, None)
 
     def armed(self, session_id: str) -> bool:
         """True while this call has a menu read out and is waiting for the key.
@@ -551,7 +717,8 @@ class ApprovalBroker:
         """Apply a keypad digit to whatever this call armed. None means "not for us".
 
         Anything that is not a digit on the menu leaves the request exactly where it was and
-        asks them again — an unrecognised key must never be read as agreement.
+        asks them again — an unrecognised key must never be read as agreement. A key pressed
+        before the next question can have been heard is dropped (`keys_from`).
         """
         armed = self._armed.get(session_id)
         if armed is None:
@@ -565,10 +732,16 @@ class ApprovalBroker:
             self._armed.pop(session_id, None)
             return DIGIT_GONE.format(id=request_id)
 
+        if self._now() < request.keys_from:
+            self._audit("keypad_too_soon", request, session=session_id)
+            return None
         if key == "0":
             self._armed.pop(session_id, None)
             self._settle(request, Outcome.LEFT, None, via="keypad", answer="left")
-            return DIGIT_LEFT.format(id=request.id)
+            note = DIGIT_LEFT.format(id=request.id)
+            return note + DIGIT_LEFT_ANSWERS if request.answers else note
+        if key == "#":
+            return DIGIT_POUND.format(id=request.id)
         if not (key.isdigit() and 1 <= int(key) <= len(request.options)):
             self._audit("keypad_unrecognised", request, session=session_id)
             return DIGIT_UNKNOWN.format(id=request.id, menu=request.menu())
@@ -576,7 +749,11 @@ class ApprovalBroker:
         choice = request.options[int(key) - 1]
         self._armed.pop(session_id, None)
         verdict, outcome_word = _verdict_for(request, int(key) - 1, choice)
-        self._settle(request, Outcome.ANSWERED, verdict, via="keypad", answer=choice)
+        following, outcome_word = self._apply(
+            request, session_id, verdict, outcome_word, choice, via="keypad"
+        )
+        if following is not None:
+            return f"[system] They pressed a key. {following}"
         return DIGIT_APPLIED.format(id=request.id, outcome=outcome_word)
 
     # --- bookkeeping -------------------------------------------------------
@@ -604,9 +781,7 @@ class ApprovalBroker:
         cancelled = timer is not None and not timer.done()
         if cancelled:
             timer.cancel()
-        for session_id, (armed_id, _) in list(self._armed.items()):
-            if armed_id == request.id:
-                self._armed.pop(session_id, None)
+        self._disarm(request)
         waiter = self._waiters.get(request.id)
         if waiter is not None and not waiter.done():
             waiter.set_result(verdict)
@@ -676,7 +851,9 @@ class ApprovalBroker:
         return task
 
 
-def _verdict_for(request: ApprovalRequest, index: int, choice: str) -> tuple[Verdict, str]:
+def _verdict_for(
+    request: ApprovalRequest, index: int, choice: str, *, how: str = "keypad confirmation"
+) -> tuple[Verdict, str]:
     """The verdict a chosen option comes to, and the word for it in the spoken note.
 
     A question is answered by a *denial* carrying the answer: a plain `allow` on a tool that
@@ -684,10 +861,11 @@ def _verdict_for(request: ApprovalRequest, index: int, choice: str) -> tuple[Ver
     ride back as feedback (measured; see the report).
     """
     if request.kind is Kind.QUESTION:
-        return Verdict("deny", ANSWERED_MESSAGE.format(answer=choice)), f"answered {choice}"
+        message = ANSWERED_MESSAGE.format(answer=choice, how=how)
+        return Verdict("deny", message), f"answered {shorten(choice, MAX_OPTION_CHARS)}"
     if index == 0:
         return Verdict("allow", APPROVED_MESSAGE), "approved"
-    return Verdict("deny", REJECTED_MESSAGE), "rejected"
+    return Verdict("deny", REJECTED_MESSAGE.format(how=how)), "rejected"
 
 
 def _minutes(text: str) -> int:

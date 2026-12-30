@@ -441,6 +441,13 @@ Four rulings, and `SECURITY.md` is the threat model:
   machine, which will listen to a result and say something machine-shaped back. Listening is
   unchanged; *acting* on speech at `POSSESSION` wants one DTMF press earlier in the same call
   (`VoiceSession.keypressed`). A keypad approval is already a press and asks for nothing more.
+  The owner's exception is an answer to the approval bridge *said out loud*, which wants the
+  press only once Twilio thinks a machine picked up (`VoiceSession.maybe_voicemail`), and
+  then asks for `#`, since a digit would pick an option. `TwilioOut.place_call` asks for the
+  detection on every call with a status callback, always asynchronously (blocking, the owner
+  picks up to silence), and the verdict arrives on `/twilio/status` as `AnsweredBy`. Only
+  `machine*` and `fax` count: `unknown`, or no verdict, is a person. Never hang up on a
+  verdict in code — Twilio takes a long hello for a greeting — tell the model, which can hear.
   Two things can want that keypad, so `Keypad.armed` hands it a digit only while a menu is
   actually waiting on one, and `PIN_ENTRY_KEY` (`*`, which is neither part of a PIN nor a menu
   option) toggles it back to the PIN when one is. Both halves are needed: the first for the
@@ -1461,9 +1468,21 @@ Four rulings hold it up, and none of them is a preference:
   `classify` calls eligible is what a keypad digit can run. It is an allowlist, it starts
   small, and the denylist wins over it. Do not widen it without saying why in the commit.
   It decides on exactly what runs: the raw command's argv (never a normalised copy, never
-  a request the hook had to trim), read back whole or not at all.
-- **The keypad decides, never the transcription.** `answer_approval` cannot answer
-  anything; the most it does is put a menu in the model's mouth. `ApprovalBroker.digit` is
+  a request the hook had to trim), read back whole or not at all. The two question tools
+  (`QUESTION_TOOLS`) are held to less, because nothing runs on the answer: a trimmed plan or
+  a shortened question still rings, but the label Claude is sent is always the whole one. The
+  denylist looks only at what is read out of them, because it is blunt: `process.env`
+  anywhere in a long plan used to keep the whole plan from ringing.
+- **Only the keypad approves, never the transcription.** A *question* may be answered out
+  loud — an option by its number, or anything else as `other`, in their own words — because
+  nothing runs on the answer: it rides back to Claude Code as a denial with a message. A tool
+  call may be turned down the same way and never approved: `ApprovalBroker.spoken` refuses
+  any verdict that is not a `deny`, whatever the model passed it. Several questions in one
+  prompt are asked one at a time and answered in one verdict after the last, so a dropped
+  call sends nothing. No answer may land on a question they have not heard: a key pressed
+  before the next one can have been read out is dropped (`keys_from`, with the menu kept
+  armed so the digit does not start a PIN), and a spoken one must name the question it is
+  for. `ApprovalBroker.digit` is
   the only thing in Keryx that can approve a tool call, it is reachable only from a call
   that has proved something — `FULL`, or the `POSSESSION` of a call Keryx placed to the
   owner's own number, which is what the escalation call itself is (`VoiceSession._on_dtmf`

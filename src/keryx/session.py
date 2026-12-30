@@ -36,6 +36,7 @@ import hmac
 import logging
 import secrets
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from datetime import datetime
 from enum import StrEnum
@@ -105,6 +106,14 @@ HEARD_BEFORE_PIN_MESSAGE = (
     "[system] They already heard what finished earlier on this call, before the PIN: do "
     "not tell them again. Call mark_reported with task_ids [{ids}] in your next turn, along "
     "with whatever else you do, and say nothing about it."
+)
+
+#: What the model is told when Twilio thinks an answering machine picked up. Twilio takes a
+#: long hello for a greeting now and then, so whether to hang up is left to who can hear.
+VOICEMAIL_MESSAGE = (
+    "[system] An answering machine may have picked up this call. If you are hearing a "
+    "recorded greeting or a beep, leave no message, mark nothing as reported, and call "
+    "end_session now. If somebody is really there, carry on and do not mention this."
 )
 
 # What the model is told about a PIN typed on the keypad. Never the digits themselves.
@@ -367,6 +376,14 @@ class VoiceSession:
         return self._keypressed
 
     @property
+    def maybe_voicemail(self) -> bool:
+        """True when Twilio thinks an answering machine picked this call up.
+
+        Asked of the registry each time, because the verdict can beat the session onto it.
+        """
+        return self._registry is not None and self.call_sid in self._registry.machine_calls
+
+    @property
     def reportable_task_ids(self) -> frozenset[int]:
         """The tasks this call may stamp reported without the PIN: the ones it named.
 
@@ -514,6 +531,11 @@ class VoiceSession:
         self._state = SessionState.ENDING
         self._cancel_silence_timer()
         self._finish_now.set()
+
+    def machine_answered(self) -> None:
+        """Tell the model it may be talking to voicemail, unless somebody has pressed a key."""
+        if self.is_live and not self._keypressed:
+            self._spawn_task(self._tell_model(VOICEMAIL_MESSAGE), name="voicemail")
 
     def authorize(self) -> None:
         """Mark the caller as authorized for destructive work (PIN accepted)."""
@@ -1245,6 +1267,8 @@ class SessionRegistry:
 
     def __init__(self) -> None:
         self._sessions: list[VoiceSession] = []
+        #: The latest calls Twilio said a machine picked up (`machine_answered`).
+        self.machine_calls: deque[str] = deque(maxlen=16)
 
     def add(self, session: VoiceSession) -> None:
         if session not in self._sessions:
@@ -1280,6 +1304,14 @@ class SessionRegistry:
         if not call_sid:
             return None
         return next((s for s in self._sessions if s.call_sid == call_sid), None)
+
+    def machine_answered(self, call_sid: str) -> None:
+        """Twilio thinks an answering machine picked `call_sid` up; its session may still be
+        connecting, so the call is remembered as well as told."""
+        self.machine_calls.append(call_sid)
+        session = self.for_call(call_sid)
+        if session is not None:
+            session.machine_answered()
 
 
 def _dispatch_agents(schemas: list[dict]) -> list[str]:

@@ -10,8 +10,8 @@ What it does, in one sentence per event:
 - **`PermissionRequest`** — a prompt is about to go on the owner's screen. Hand it to Keryx and
   block. Keryx draws nothing, changes nothing and, if they answer at the keyboard within
   five minutes, says nothing back; the prompt behaves exactly as it does today. Only if they
-  do not does Keryx ring them, and only a PIN-verified keypad digit ever produces a
-  decision here.
+  do not does Keryx ring them, and only a keypad digit ever produces an `allow` here; what
+  they say out loud can only come back as a `deny` carrying their answer.
 - **`PostToolUse` / `PermissionDenied` / `Stop` / `SessionEnd`** — that prompt is not
   waiting any more. Tell Keryx so it does not ring them about something they have dealt with.
   This runs on *every* tool call, so its first act is one `stat`: no pending marker, no
@@ -45,7 +45,8 @@ KEEP_FIELDS = (
 #: `Write` carries whole file contents. The hash Keryx matches a resolution on is taken
 #: *after* this trim, and the trim is the same on both events, so the two still agree.
 #: Anything the trim shortens is reported as `truncated`: the CLI runs the original, not
-#: what Keryx was shown, so Keryx refuses to escalate a request it has only seen part of.
+#: what Keryx was shown, so Keryx refuses to escalate a tool call it has only seen part of.
+#: A question or a plan still rings, because nothing runs on its answer.
 MAX_STRING = 4096
 MAX_LIST = 50
 MAX_DEPTH = 6

@@ -1,10 +1,10 @@
 """The two voice tools, and the one thing they are not allowed to do.
 
-`answer_approval` never answers anything. The most it can do is hand the model a menu to
-read out; the digit that follows is the only thing in Keryx that can approve a tool call,
-and it does not come through here. Both gates in front of the menu — the trust level and
-the phone — are asserted below, because a spoken "yes" reaching an `allow` is the failure
-this whole design exists to make impossible.
+`answer_approval` hands the model a menu to read out, or passes on what they said out loud:
+an answer to a question, or a "no" to a tool call. It can never approve one. The digit is
+the only thing in Keryx that can, and it does not come through here. The gates — the trust
+level, the phone, and one keypress before speech counts — are asserted below, because a
+spoken "yes" reaching an `allow` is the failure this whole design exists to make impossible.
 """
 
 from dataclasses import dataclass, field
@@ -29,6 +29,7 @@ class StubSession:
     authorized: bool = True
     possession: bool = False
     keypressed: bool = False
+    maybe_voicemail: bool = False
     channel: str = "phone"
     caller: str | None = "+15557000000"
     session_id: str = "call1"
@@ -46,6 +47,8 @@ class StubBroker:
 
     waiting: list[dict] = field(default_factory=list)
     armed: list[tuple[int, str]] = field(default_factory=list)
+    said: list[tuple] = field(default_factory=list)
+    questions: list[int | None] = field(default_factory=list)
     answer: dict | None = None
 
     def pending_requests(self):
@@ -61,6 +64,11 @@ class StubBroker:
             "summary": "Claude wants to run: git push, in keryx",
             "options": "press 1 for approve, press 2 for reject, or 0 to leave it on screen",
         }
+
+    def spoken(self, request_id, session_id, *, option=None, other="", question=None):
+        self.said.append((request_id, session_id, option, other))
+        self.questions.append(question)
+        return {"status": "answered", "message": "Claude has it."}
 
 
 @pytest.fixture
@@ -200,3 +208,85 @@ async def test_a_call_keryx_placed_may_hear_what_is_waiting(registry, broker):
         "list_pending_approvals", {}, context(authorized=False, possession=True)
     )
     assert answer["requests"] == broker.waiting
+
+
+# --- an answer said out loud -----------------------------------------------
+
+
+async def test_a_spoken_option_is_passed_on(registry, broker):
+    answer = await registry.call("answer_approval", {"request_id": 1, "option": 2}, context())
+    assert answer["status"] == "answered"
+    assert broker.said == [(1, "call1", 2, "")]
+    assert broker.armed == []
+
+
+async def test_their_own_words_are_passed_on(registry, broker):
+    await registry.call(
+        "answer_approval", {"request_id": 1, "other": " neither, ask me later "}, context()
+    )
+    assert broker.said == [(1, "call1", None, "neither, ask me later")]
+
+
+async def test_an_option_that_is_not_a_number_never_becomes_a_menu(registry, broker):
+    answer = await registry.call(
+        "answer_approval", {"request_id": 1, "option": "the first"}, context()
+    )
+    assert "error" in answer
+    assert broker.said == [] and broker.armed == []
+
+
+async def test_a_call_keryx_placed_may_be_answered_out_loud(registry, broker):
+    call = context(authorized=False, possession=True)
+    menu = await registry.call("answer_approval", {"request_id": 1}, call)
+    assert "pound" not in menu["message"]
+    await registry.call("answer_approval", {"request_id": 1, "other": "hello"}, call)
+    assert broker.said == [(1, "call1", None, "hello")]
+
+
+async def test_speech_on_what_may_be_voicemail_wants_a_key_first(registry, broker):
+    """Twilio thinks a machine picked up. It can be wrong, so a person can still prove it."""
+    call = context(authorized=False, possession=True, maybe_voicemail=True)
+    answer = await registry.call("answer_approval", {"request_id": 1, "other": "hello"}, call)
+    assert answer["status"] == "keypress_required"
+    # A digit would pick an option while the menu is up, so "any key" would be a trap.
+    assert "pound" in answer["message"] and "any key" not in answer["message"]
+    assert broker.said == []
+    call.session.keypressed = True
+    await registry.call("answer_approval", {"request_id": 1, "other": "hello"}, call)
+    assert broker.said == [(1, "call1", None, "hello")]
+
+
+async def test_a_caller_who_has_proved_nothing_cannot_speak_an_answer(registry, broker):
+    answer = await registry.call(
+        "answer_approval", {"request_id": 1, "other": "yes"}, context(authorized=False)
+    )
+    assert answer["status"] == "pin_required"
+    assert broker.said == []
+
+
+async def test_a_question_may_be_answered_out_loud_and_an_approval_may_not(registry, broker):
+    menu = {"status": "awaiting_keypad", "request_id": 1, "options": "press 1 for Tabs"}
+    broker.answer = {**menu, "kind": "question"}
+    question = await registry.call("answer_approval", {"request_id": 1}, context())
+    broker.answer = {**menu, "kind": "approval"}
+    approval = await registry.call("answer_approval", {"request_id": 1}, context())
+    assert "just tell you" in question["message"]
+    assert "Only the keypad approves" in approval["message"]
+
+
+async def test_the_menu_of_one_question_among_several_says_so(registry, broker):
+    """And only then: a prompt with one question is worded as it always was."""
+    menu = {"status": "awaiting_keypad", "request_id": 1, "kind": "question", "options": "press 1"}
+    broker.answer = dict(menu)
+    alone = await registry.call("answer_approval", {"request_id": 1}, context())
+    broker.answer = {**menu, "question": 1, "questions": 3}
+    several = await registry.call("answer_approval", {"request_id": 1}, context())
+    assert several["message"].startswith(alone["message"])
+    assert "question 1 of 3" in several["message"]
+    assert "question 1" not in alone["message"]
+
+
+async def test_a_spoken_answer_carries_the_question_it_is_for(registry, broker):
+    await registry.call("answer_approval", {"request_id": 1, "option": 2, "question": 3}, context())
+    await registry.call("answer_approval", {"request_id": 1, "other": "neither"}, context())
+    assert broker.questions == [3, None]

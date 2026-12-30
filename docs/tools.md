@@ -28,7 +28,7 @@ if you want them, and anything else is [a tool of your own](#your-own-tools).
 | Approval tool | What it does | Why it is a tool and not a task |
 |---|---|---|
 | `list_pending_approvals` | what a Claude Code session on the desktop is waiting on | you are being asked, not asking |
-| `answer_approval` | read that prompt out and offer the keypad — it cannot approve anything itself | the keypad decides, never the transcription |
+| `answer_approval` | read that prompt out, then take your answer: a key, or for a question your own words; several questions in one prompt come one at a time and go back together | only the keypad approves a command or an edit, never the transcription |
 <!-- tools:end -->
 
 `web_search`, `submit_pin` and `end_session` are the only built-in tools an inbound caller

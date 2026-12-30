@@ -16,6 +16,16 @@ import json
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+#: How much of an option's label is read out. Only the menu is ever cut: what Claude is
+#: sent is the whole label they picked.
+MAX_OPTION_CHARS = 120
+
+
+def shorten(text: object, limit: int) -> str:
+    """`text` on one line, cut to `limit` characters with an ellipsis."""
+    flat = " ".join(str(text).split())
+    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
 
 class Kind(StrEnum):
     """What answering this request means."""
@@ -68,9 +78,11 @@ class ApprovalRequest:
     cwd: str
     tool_name: str
     kind: Kind
-    #: One sentence, safe to say out loud: no file contents, no credentials.
+    #: One sentence, safe to say out loud: no file contents, no credentials. When the prompt
+    #: asks several questions this and `options` are the one being asked now.
     summary: str
-    #: The keypad menu, in order. Digit 1 is `options[0]`; `0` always means "leave it".
+    #: The keypad menu, in order. Digit 1 is `options[0]`; `0` always means "leave it". Empty
+    #: is an open question, answered in their own words.
     options: list[str]
     input_sha: str
     raised_at: float
@@ -84,11 +96,29 @@ class ApprovalRequest:
     answered_at: float | None = None
     #: The option they chose, for the audit line — never the digit they pressed.
     answer: str | None = None
+    #: The same prompt's questions still to come, each as (summary, options).
+    later: list[tuple[str, list[str]]] = field(default_factory=list)
+    #: What they said to the ones before this, each with its question, in words for Claude.
+    #: Kept here and sent to nobody until the last one is in.
+    answers: list[str] = field(default_factory=list)
+    #: No key pressed before this can be meant for the current question: it has not been read
+    #: out yet (`ApprovalBroker.digit`).
+    keys_from: float = 0.0
     extra: dict = field(default_factory=dict)
 
     @property
     def pending(self) -> bool:
         return self.outcome is Outcome.PENDING
+
+    @property
+    def question(self) -> int:
+        """Which of the prompt's questions is being asked now, from 1."""
+        return len(self.answers) + 1
+
+    @property
+    def questions(self) -> int:
+        """How many questions the prompt asks in all."""
+        return self.question + len(self.later)
 
     @property
     def match_sha(self) -> str:
@@ -97,7 +127,12 @@ class ApprovalRequest:
 
     def menu(self) -> str:
         """The options as a spoken sentence: "press 1 to approve, 2 to reject…"."""
-        parts = [f"press {index} for {label}" for index, label in enumerate(self.options, 1)]
+        if not self.options:
+            return "say your answer in your own words, or press 0 to leave it on screen"
+        parts = [
+            f"press {index} for {shorten(label, MAX_OPTION_CHARS)}"
+            for index, label in enumerate(self.options, 1)
+        ]
         parts.append("or 0 to leave it on screen")
         return ", ".join(parts)
 

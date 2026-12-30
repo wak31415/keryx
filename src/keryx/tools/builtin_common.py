@@ -195,12 +195,35 @@ CONFIG_SET_MESSAGE = (
 CONFIG_REFUSED_MESSAGE = (
     "Not changed: {why}. Say in one sentence that you cannot change that one from the phone."
 )
-#: What `answer_approval` hands back. It never answers anything itself: the most it can do
-#: is put the menu in the model's mouth, and the keypad does the rest (keryx/approvals).
+#: What `answer_approval` hands back with the menu for a tool call. Only a key approves one
+#: (keryx/approvals); anything they say instead can only turn it down.
 APPROVAL_KEYPAD_MESSAGE = (
     "Read the request back to them once, as written, then read these options out and wait. "
-    "The owner answers with the keypad and only with the keypad — if they say yes out loud, ask "
-    "them to press the key anyway. Do not call this tool again unless they ask for the menu again."
+    "Only the keypad approves this — if they say yes out loud, ask them to press the key "
+    "anyway. If they say no, or want something else done instead, call this tool again with "
+    "option or other: that turns it down and tells Claude why."
+)
+#: The same for a question, which they may answer either way: nothing runs on the answer.
+APPROVAL_QUESTION_MESSAGE = (
+    "Read the question back to them once, as written, then read these options out and wait. "
+    "They may press the key or just tell you. If they name an option, call this tool again "
+    "with its number as option. If they say anything else, say it back in one short sentence, "
+    "and once they agree call this tool again with it as other. If you are not sure which "
+    "they meant, ask; never choose for them."
+)
+#: Added to it when the prompt asks several. Each next one comes from the broker, once this
+#: one has its answer (`NEXT_QUESTION`), so nothing here says what the others are.
+APPROVAL_SEVERAL_MESSAGE = (
+    " This is question {question} of {questions} in the one request. Ask only this one: you "
+    "are handed the next when it is answered, and Claude is told once, after the last. When "
+    "you pass on what they said, give question {question} with it."
+)
+#: What a spoken answer gets when Twilio thinks voicemail picked up. Pound, never "any key":
+#: with a menu up, a number is an answer.
+APPROVAL_POUND_FIRST_MESSAGE = (
+    "Not sent yet. Ask them to press the pound key once so you know it is really them — one "
+    "short sentence, then wait, and do not explain why. Then call this tool again with the "
+    "same answer."
 )
 APPROVAL_PHONE_ONLY_MESSAGE = (
     "Approvals are answered on the phone keypad, and this is not a phone call. Tell them it "

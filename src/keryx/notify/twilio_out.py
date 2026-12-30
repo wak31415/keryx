@@ -111,10 +111,20 @@ class TwilioOut:
         return message.sid
 
     async def place_call(self, to: str, *, twiml: str, status_callback: str | None = None) -> str:
-        """Call `to` and answer it with `twiml`; returns the call sid."""
+        """Call `to` and answer it with `twiml`; returns the call sid.
+
+        A call with a `status_callback` also has Twilio listen for an answering machine and
+        say so there (`AnsweredBy`). In the background: the blocking kind has the owner pick
+        up to seconds of silence. The watchdog's alert has no callback, and nobody to hear one.
+        """
         kwargs: dict[str, Any] = {"from_": self._settings.twilio_number, "twiml": twiml}
         if status_callback:
-            kwargs["status_callback"] = status_callback
+            kwargs.update(
+                status_callback=status_callback,
+                machine_detection="Enable",
+                async_amd="true",
+                async_amd_status_callback=status_callback,
+            )
         call = await self._create(self.client.calls.create, to, **kwargs)
         log.info("calling %s (call %s)", mask_number(to), call.sid)
         return call.sid

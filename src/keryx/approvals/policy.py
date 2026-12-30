@@ -14,7 +14,9 @@ And it decides on exactly what will run, or not at all. The command as the shell
 it, never a normalised copy; the argv the shell will build from it, never a guess about
 an expansion; the whole request, never the part the hook had to trim; and a read-back
 said whole, never cut. Each of those was once a way to approve one thing by hearing
-another.
+another. A question (`QUESTION_TOOLS`) is held to less, because nothing runs on its answer:
+it may be trimmed or shortened, so long as the label Claude is sent is the whole one, and
+the denylist looks only at what is read out.
 
 Nothing here reads a file or touches the network: it is pure, so the tests are the spec.
 """
@@ -27,17 +29,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from keryx.approvals.models import Kind, input_digest, resolution_digest
+from keryx.approvals.models import Kind, input_digest, resolution_digest, shorten
 
 log = logging.getLogger("keryx.approvals.policy")
 
 #: How much of a request may be said out loud in one go. An approval that does not fit is
 #: not shortened, it is refused: what they hear has to be the whole of what runs.
 MAX_SUMMARY_CHARS = 180
-#: How long a question's option label may be. The label is the answer Claude is sent, so
-#: one that does not fit is refused rather than cut.
-MAX_OPTION_CHARS = 40
-#: How many options a question may have and still be answerable on a keypad (1-9).
+#: How many questions one prompt may ask: as many as the CLI's own schema allows.
+MAX_QUESTIONS = 4
+#: How many options a question may have and still be answerable on a keypad (1-9). The
+#: CLI's own schema stops at four.
 MAX_OPTIONS = 9
 
 #: Tools that carry a question rather than a permission request. Answering them is a
@@ -75,8 +77,9 @@ BASH_FIELDS = frozenset(
 SILENT_MODES = frozenset({"bypassPermissions"})
 
 #: Substrings that make a request permanently ineligible, matched case-insensitively
-#: against every value in the tool input. Deliberately blunt: a false positive costs them
-#: nothing (the prompt waits on screen), a false negative costs them a key.
+#: against every value in the tool input — for a question, only what is read out. Deliberately
+#: blunt: a false positive costs them nothing (the prompt waits on screen), a false negative
+#: costs them a key.
 DENY_SUBSTRINGS = (
     ".env",
     "secrets.toml",
@@ -164,13 +167,6 @@ def _flatten(value: object) -> str:
     return str(value).lower()
 
 
-def _shorten(text: str, limit: int) -> str:
-    flat = _WHITESPACE.sub(" ", str(text)).strip()
-    if len(flat) <= limit:
-        return flat
-    return flat[: limit - 1].rstrip() + "…"
-
-
 def approval_roots(settings) -> list[Path]:
     """The directories a file may be written in and still be eligible.
 
@@ -215,7 +211,7 @@ def classify(event: dict, settings) -> dict | None:
     """What to escalate about `event`, or None if it may never be escalated.
 
     `event` is the raw `PermissionRequest` hook payload. The return is the keyword
-    arguments an `ApprovalRequest` is built from — `kind`, `summary`, `options`,
+    arguments an `ApprovalRequest` is built from — `kind`, `summary`, `options`, `later`,
     `input_sha`, `resolve_sha` — so the broker never has to look at `tool_input` itself.
     """
     if event.get("hook_event_name") != "PermissionRequest":
@@ -234,15 +230,21 @@ def classify(event: dict, settings) -> dict | None:
             tool or "?",
         )
         return None
-    if event["truncated"] is not False:
+    trimmed = event["truncated"] is not False
+    if trimmed and tool not in QUESTION_TOOLS:
         # The CLI runs the original, not the part of it the hook sent: nothing to decide on.
         log.info("not escalating a %s prompt: the hook had to trim it", tool or "?")
         return None
 
     try:
-        _refuse_denied(tool, tool_input)
-        kind, summary, options = _describe(tool, tool_input, event, settings)
-        summary = _read_back(kind, summary)
+        if tool not in QUESTION_TOOLS:
+            _refuse_denied(tool, tool_input)
+        kind, asked = _describe(tool, tool_input, event, settings)
+        aloud = [(_read_back(kind, text), menu) for text, menu in asked]
+        if tool in QUESTION_TOOLS:
+            # Nothing runs on the answer, so only what goes down the line has to be clean.
+            _refuse_denied(tool, {"aloud": aloud})
+        (summary, options), *later = aloud
     except Ineligible as reason:
         log.info("not escalating a %s prompt: %s", tool or "?", reason)
         return None
@@ -251,6 +253,7 @@ def classify(event: dict, settings) -> dict | None:
         "kind": kind,
         "summary": summary,
         "options": options,
+        "later": later,
         "input_sha": input_digest(tool_input),
         "resolve_sha": resolution_digest(tool, tool_input),
     }
@@ -267,7 +270,7 @@ def _read_back(kind: Kind, summary: str) -> str:
     flat = _WHITESPACE.sub(" ", summary).strip()
     if kind is Kind.APPROVAL and len(flat) > MAX_SUMMARY_CHARS:
         raise Ineligible(f"the read-back is {len(flat)} characters and cannot be said whole")
-    return _shorten(flat, MAX_SUMMARY_CHARS)
+    return shorten(flat, MAX_SUMMARY_CHARS)
 
 
 def _refuse_denied(tool: str, tool_input: dict) -> None:
@@ -284,47 +287,70 @@ def _refuse_denied(tool: str, tool_input: dict) -> None:
             raise Ineligible(f"the command contains {needle!r}")
 
 
-def _describe(tool: str, tool_input: dict, event: dict, settings) -> tuple[Kind, str, list[str]]:
-    """The kind, the spoken read-back and the keypad menu, or `Ineligible`."""
+def _describe(
+    tool: str, tool_input: dict, event: dict, settings
+) -> tuple[Kind, list[tuple[str, list[str]]]]:
+    """The kind, and each spoken read-back with its keypad menu, or `Ineligible`.
+
+    Only `AskUserQuestion` ever has more than one: a tool call is one yes or no.
+    """
     if tool == "AskUserQuestion":
-        return _describe_question(tool_input)
+        return Kind.QUESTION, _describe_questions(tool_input, event["truncated"] is not False)
     if tool == "ExitPlanMode":
-        plan = _shorten(tool_input.get("plan") or "", MAX_SUMMARY_CHARS)
+        plan = shorten(tool_input.get("plan") or "", MAX_SUMMARY_CHARS)
         summary = f"Claude wants to start on a plan it has written: {plan}"
-        return Kind.QUESTION, summary, ["go ahead"]
+        return Kind.QUESTION, [(summary, ["go ahead"])]
     if tool in EDIT_TOOLS:
-        return _describe_edit(tool, tool_input, settings)
-    if tool == "Bash":
-        return _describe_bash(tool_input, event, settings)
-    raise Ineligible(f"{tool or 'that tool'} is not on the escalation allowlist")
+        summary = _describe_edit(tool, tool_input, settings)
+    elif tool == "Bash":
+        summary = _describe_bash(tool_input, event, settings)
+    else:
+        raise Ineligible(f"{tool or 'that tool'} is not on the escalation allowlist")
+    return Kind.APPROVAL, [(summary, list(APPROVAL_OPTIONS))]
 
 
-def _describe_question(tool_input: dict) -> tuple[Kind, str, list[str]]:
+def _describe_questions(tool_input: dict, trimmed: bool) -> list[tuple[str, list[str]]]:
+    """Every question in the prompt, or `Ineligible` if any one of them cannot be asked:
+    they are answered together, so there is no answering the rest."""
     questions = tool_input.get("questions")
     if not isinstance(questions, list) or not questions:
         raise Ineligible("the question payload had no questions in it")
-    if len(questions) > 1:
-        # More than one question in one prompt has no keypad shape; they answer on screen.
-        raise Ineligible("it asks more than one question at once")
-    first = questions[0]
-    if not isinstance(first, dict):
-        raise Ineligible("the question payload was not the shape we know")
-    text = _shorten(first.get("question") or "", MAX_SUMMARY_CHARS)
-    if not text:
-        raise Ineligible("the question was empty")
+    if len(questions) > MAX_QUESTIONS:
+        raise Ineligible(f"it asks {len(questions)} questions at once")
+    asked = []
+    for number, question in enumerate(questions, 1):
+        if not isinstance(question, dict):
+            raise Ineligible("the question payload was not the shape we know")
+        text = shorten(question.get("question") or "", MAX_SUMMARY_CHARS)
+        if not text:
+            raise Ineligible("the question was empty")
+        lead = "Claude is asking"
+        if len(questions) > 1:
+            lead = f"Question {number} of {len(questions)} from Claude"
+        asked.append((f"{lead}: {text}", _option_labels(question.get("options") or [], trimmed)))
+    return asked
+
+
+def _option_labels(options: list, trimmed: bool) -> list[str]:
+    """A question's option labels, whole: the one they pick is the answer Claude is sent.
+
+    None at all is the CLI's open-ended question, which they answer in their own words.
+    """
     labels = [
         _WHITESPACE.sub(" ", str(option.get("label"))).strip()
-        for option in first.get("options") or []
+        for option in options
         if isinstance(option, dict) and option.get("label")
     ]
-    if not 1 <= len(labels) <= MAX_OPTIONS:
+    if options and not labels:
+        raise Ineligible("the options were not the shape we know")
+    if len(labels) > MAX_OPTIONS:
         raise Ineligible(f"it has {len(labels)} options, which does not fit a keypad")
-    if any(len(label) > MAX_OPTION_CHARS for label in labels):
-        raise Ineligible("an option is too long to read out as the answer it would send")
-    return Kind.QUESTION, f"Claude is asking: {text}", labels
+    if trimmed and any(label.endswith("…") for label in labels):
+        raise Ineligible("the hook had to cut an option, and its label is the answer to send")
+    return labels
 
 
-def _describe_edit(tool: str, tool_input: dict, settings) -> tuple[Kind, str, list[str]]:
+def _describe_edit(tool: str, tool_input: dict, settings) -> str:
     raw = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not raw:
         raise Ineligible("there is no file path in the request")
@@ -340,8 +366,7 @@ def _describe_edit(tool: str, tool_input: dict, settings) -> tuple[Kind, str, li
     # Where in the project, not just the name: the resolved path, so a symlink is read out
     # as the file it actually writes.
     inside = Path(*relative.parts[1:]).as_posix() if len(relative.parts) > 1 else target.name
-    summary = f"Claude wants to {verb} the file {inside}, in {where}"
-    return Kind.APPROVAL, summary, list(APPROVAL_OPTIONS)
+    return f"Claude wants to {verb} the file {inside}, in {where}"
 
 
 def _refuse_executed(relative: Path) -> None:
@@ -361,7 +386,7 @@ def _refuse_executed(relative: Path) -> None:
         raise Ineligible(f"it writes into {relative.parts[index]}, which git or the CLI acts on")
 
 
-def _describe_bash(tool_input: dict, event: dict, settings) -> tuple[Kind, str, list[str]]:
+def _describe_bash(tool_input: dict, event: dict, settings) -> str:
     unknown = set(tool_input) - BASH_FIELDS
     if unknown:
         raise Ineligible(f"it carries {', '.join(sorted(unknown))} as well as a command")
@@ -384,7 +409,7 @@ def _describe_bash(tool_input: dict, event: dict, settings) -> tuple[Kind, str, 
     if root is None:
         raise Ineligible("it would run outside every project root")
     where = _project_name(cwd.expanduser().resolve(), root)
-    return Kind.APPROVAL, f"Claude wants to run: {command}, in {where}", list(APPROVAL_OPTIONS)
+    return f"Claude wants to run: {command}, in {where}"
 
 
 def _refuse_unprintable(command: str) -> None:

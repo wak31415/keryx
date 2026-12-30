@@ -267,17 +267,33 @@ On such a call, beyond what any call may hear, you can:
 - mark any result as heard;
 - answer a waiting approval on the keypad. This is safe because the approval allowlist
   already limits what a key can run, its denylist still takes precedence, and
-  `keryx approvals --disable` overrides everything.
+  `keryx approvals --disable` overrides everything;
+- answer a waiting question, or turn an approval down, out loud. Speech can never approve a
+  command or an edit: whatever the voice model passes on, the code only ever sends Claude
+  Code a refusal carrying your words, which is also how a question is answered. That is why
+  Keryx rings about a question or a plan it was sent only part of, and never about a command
+  or an edit it could not see, or read to you, whole. It is also why the denylist covers
+  everything in a command or an edit, but only the part of a question or a plan that would
+  be read out over the phone.
 
 You cannot start new work, search your past calls, send to Slack, restart or upgrade Keryx,
 or call a number chosen during the call. Those need the PIN. This level still matters with
 `BRIEFING_BEFORE_PIN=false`: it is what lets a call-back read you the result it called about.
 
-**Voicemail is the remaining risk, and it is handled.** An answering machine can pick up an
-outbound call and hear a result read out. Before acting on anything *said* on such a call,
-the assistant asks for one keypress, which a machine cannot make. The keypad is still the
-only way to answer an approval. Detecting answering machines directly (Twilio's
-`machine_detection`) is tracked in issue #50 and not built.
+**Voicemail is the remaining risk.** An answering machine can pick up an outbound call, hear
+a result read out, and talk. Two things stand in the way of acting on what it says:
+
+- A follow-up or a call-back asked for out loud needs one keypress first, which a machine
+  cannot make.
+- A spoken answer to a waiting question needs none, unless Twilio thinks a machine picked up.
+  Every call Keryx places asks Twilio to listen for one in the background. If it finds one,
+  the assistant is told to hang up on a recorded greeting, and a spoken answer counts only
+  after `#` is pressed (not a digit, which would choose an option).
+
+**Accepted risk:** Twilio can take a short greeting for a person, needs a few seconds to
+decide, and may never answer, and all of those count as a person. The worst case is that
+Claude Code is sent your voicemail greeting as the answer to a question. It cannot approve
+anything: that still takes the keypad.
 
 **Entering the PIN on such a call.** Two things can want the keypad at once: an approval
 menu that has been read out, and the PIN, which would give the call full access. Press **`*`**
