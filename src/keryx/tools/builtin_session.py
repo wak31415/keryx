@@ -30,6 +30,7 @@ from keryx.tools.builtin_common import (
     APPROVAL_POUND_FIRST_MESSAGE,
     APPROVAL_POUND_MESSAGE,
     APPROVAL_QUESTION_MESSAGE,
+    APPROVAL_SEVERAL_MESSAGE,
     CONFIG_REFUSED_MESSAGE,
     CONFIG_SET_MESSAGE,
     ENDING_MESSAGE,
@@ -115,12 +116,18 @@ def register_session_tools(
             if option is None and not other:
                 return {"error": "option must be a number from the menu, for example 1"}
             return approvals.spoken(
-                request_id, ctx.session.session_id, option=option, other=other
+                request_id,
+                ctx.session.session_id,
+                option=option,
+                other=other,
+                question=_small_int(arguments.get("question")),
             )
         answer = approvals.arm(request_id, ctx.session.session_id)
         if answer.get("status") == "awaiting_keypad":
             question = answer.pop("kind", None) == Kind.QUESTION
             answer["message"] = APPROVAL_QUESTION_MESSAGE if question else APPROVAL_KEYPAD_MESSAGE
+            if "questions" in answer:
+                answer["message"] += APPROVAL_SEVERAL_MESSAGE.format(**answer)
             if unproven is not None:
                 answer["message"] += APPROVAL_POUND_MESSAGE
         return answer
@@ -159,6 +166,11 @@ def register_session_tools(
                         "description": "What they said instead, in their own words, when it is "
                         "none of the options or adds something to one. Complete enough to "
                         "act on by itself.",
+                    },
+                    "question": {
+                        "type": "integer",
+                        "description": "Which question that answers, when the request asks "
+                        "several: the number you were given with it. Leave it out otherwise.",
                     },
                 },
                 "required": ["request_id"],

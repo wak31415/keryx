@@ -45,7 +45,8 @@ KEEP_FIELDS = (
 #: `Write` carries whole file contents. The hash Keryx matches a resolution on is taken
 #: *after* this trim, and the trim is the same on both events, so the two still agree.
 #: Anything the trim shortens is reported as `truncated`: the CLI runs the original, not
-#: what Keryx was shown, so Keryx refuses to escalate a request it has only seen part of.
+#: what Keryx was shown, so Keryx refuses to escalate a tool call it has only seen part of.
+#: A question or a plan still rings, because nothing runs on its answer.
 MAX_STRING = 4096
 MAX_LIST = 50
 MAX_DEPTH = 6

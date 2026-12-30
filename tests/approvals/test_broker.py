@@ -16,10 +16,16 @@ import stat
 from dataclasses import dataclass, field
 
 import pytest
+from fakes import FakeProvider, FakeTransport, eventually
+from test_session import make_settings, running
 
-from keryx.approvals.broker import ApprovalBroker
+from keryx.approvals.broker import ARM_TTL_S, ApprovalBroker
 from keryx.config import Settings
+from keryx.events import EventBus
+from keryx.session import VoiceSession
 from keryx.stream_tokens import StreamTokenStore, confers_possession
+from keryx.tools import ToolRegistry
+from keryx.transports.base import Dtmf
 from keryx.trust import TrustLevel
 
 TIMEOUT = 3.0
@@ -763,6 +769,210 @@ async def test_the_audit_log_says_other_and_never_their_words(broker, tmp_path, 
     settled = json.loads(_audit(broker, "settled")[0])
     assert (settled["via"], settled["answer"]) == ("spoken", "other")
     assert "a private remark" not in (broker.state_dir / "audit.jsonl").read_text()
+
+
+# --- an open question, and a long option -----------------------------------
+
+
+async def test_an_open_question_is_answered_in_their_own_words(broker, tmp_path, hooks):
+    hook = await hooks.pending_one(
+        tmp_path, tool="AskUserQuestion", tool_input={"questions": [{"question": "What name?"}]}
+    )
+    menu = broker.arm(1, "call1")["options"]
+    assert "in your own words" in menu and "press 0" in menu and "press 1" not in menu
+    assert "not one of the options" in broker.digit("call1", "1")
+    assert "error" in broker.spoken(1, "call1", option=1)
+    broker.spoken(1, "call1", other="call it Hermes")
+    decision = (await hook.reply())["decision"]
+    assert decision["behavior"] == "deny"
+    assert "call it Hermes" in decision["message"]
+    assert "none of the options" not in decision["message"]  # it had none
+
+
+async def test_a_long_option_is_cut_in_the_menu_and_sent_whole(broker, tmp_path, hooks):
+    label = "Keep the old table " + "and copy the rows across " * 10 + "then drop it"
+    hook = await hooks.pending_one(
+        tmp_path,
+        tool="AskUserQuestion",
+        tool_input={
+            "questions": [{"question": "How?", "options": [{"label": label}, {"label": "No"}]}]
+        },
+    )
+    assert "then drop it" not in broker.arm(1, "call1")["options"]
+    assert "then drop it" not in broker.digit("call1", "1")  # nor in the note about the key
+    assert label in (await hook.reply())["decision"]["message"]
+
+
+# --- several questions in one prompt ---------------------------------------
+
+THREE = {
+    "questions": [
+        {"question": "Which database?", "options": [{"label": "Postgres"}, {"label": "SQLite"}]},
+        {"question": "Which port?", "options": [{"label": "8080"}, {"label": "9090"}]},
+        {"question": "Add a test?", "options": [{"label": "Sure"}, {"label": "Skip it"}]},
+    ]
+}
+#: Longer than it takes to read any question here out, far shorter than an armed menu lasts.
+READ_OUT = 15
+
+
+@pytest.fixture
+async def three(broker, tmp_path, hooks):
+    """The three questions, waiting, with the first one's menu read out on `call1`."""
+    hook = await hooks.pending_one(tmp_path, tool="AskUserQuestion", tool_input=THREE)
+    menu = broker.arm(1, "call1")
+    assert (menu["question"], menu["questions"]) == (1, 3)
+    assert "Which database?" in menu["summary"] and "Which port?" not in str(menu)
+    return hook
+
+
+async def test_questions_are_answered_one_key_at_a_time_and_sent_together(broker, clock, three):
+    note = broker.digit("call1", "1")
+    assert "Question 2 of 3" in note and "Which port?" in note and "press 2 for 9090" in note
+    assert "Add a test?" not in note  # one at a time
+    clock.value += READ_OUT
+    assert "Add a test?" in broker.digit("call1", "2")
+    assert not three.reader._buffer  # not a word to Claude until the last one is in
+    clock.value += READ_OUT
+    assert "answered" in broker.digit("call1", "1")
+
+    decision = (await three.reply())["decision"]
+    assert decision["behavior"] == "deny"
+    pairs = decision["message"].splitlines()
+    assert len(pairs) == 3
+    for pair, question, answer in zip(
+        pairs,
+        ("Which database?", "Which port?", "Add a test?"),
+        ("Postgres", "9090", "Sure"),
+        strict=True,
+    ):
+        assert question in pair and answer in pair
+
+
+async def test_keys_and_speech_can_be_mixed(broker, clock, three):
+    first = broker.spoken(1, "call1", option=2, question=1)
+    assert (first["status"], first["question"]) == ("next_question", 2)
+    assert "Which port?" in first["message"]
+    clock.value += READ_OUT
+    broker.digit("call1", "1")  # armed by the hand-over: nothing had to ask for the menu
+    last = broker.spoken(1, "call1", other="only for the parser", question=3)
+    assert last["status"] == "answered"
+
+    decision = (await three.reply())["decision"]
+    assert decision["behavior"] == "deny"
+    database, port, test = decision["message"].splitlines()
+    assert "SQLite" in database and "said out loud" in database
+    assert "8080" in port and "keypad" in port
+    assert "none of the options" in test and "only for the parser" in test
+
+
+async def test_a_second_press_does_not_answer_the_next_question(broker, clock, three):
+    """A bounce, or a thumb that pressed twice, on a question nobody has heard yet."""
+    broker.digit("call1", "1")
+    for key in "11#0":
+        assert broker.digit("call1", key) is None
+        assert broker.armed("call1")  # still ours: it must not start a PIN either
+    assert "Question 2 of 3" in broker.pending_requests()[0]["summary"]
+    broker.arm(1, "call1")  # asking for the menu again does not open it early
+    assert broker.digit("call1", "1") is None
+    clock.value += READ_OUT
+    assert "Question 3 of 3" in broker.digit("call1", "2")
+
+
+async def test_every_question_has_a_window_of_its_own(broker, clock, three):
+    for key in "11":
+        clock.value += ARM_TTL_S - 5
+        assert "from Claude" in broker.digit("call1", key)
+    clock.value += ARM_TTL_S - 5
+    assert "answered" in broker.digit("call1", "1")
+
+
+@pytest.mark.parametrize("question", [1, 3, None])
+async def test_a_spoken_answer_has_to_name_the_question_being_asked(broker, three, question):
+    """The model repeats a call: the first question's answer must not become the second's."""
+    broker.spoken(1, "call1", option=1, question=1)
+    again = broker.spoken(1, "call1", option=1, question=question)
+    assert again["status"] == "wrong_question"
+    assert "Question 2 of 3" in broker.pending_requests()[0]["summary"]
+
+
+async def test_leaving_one_question_leaves_them_all(broker, clock, three):
+    broker.digit("call1", "1")
+    clock.value += READ_OUT
+    note = broker.digit("call1", "0")
+    assert "left alone" in note and "None of their answers" in note
+    assert (await three.reply())["decision"] == "none"
+
+
+async def test_a_call_that_drops_half_way_sends_nothing(broker, three):
+    broker.digit("call1", "1")
+    assert (await three.reply())["decision"] == "none"  # the window runs out
+    assert _settled(broker)[-1]["outcome"] == "expired"
+
+
+async def test_another_call_carries_on_where_the_last_one_stopped(broker, clock, three):
+    broker.digit("call1", "1")
+    clock.value += READ_OUT
+    assert broker.arm(1, "call2")["question"] == 2
+    broker.digit("call2", "2")
+    clock.value += READ_OUT
+    broker.digit("call2", "2")
+    assert "Postgres" in (await three.reply())["decision"]["message"]
+
+
+async def test_a_menu_read_out_on_another_call_cannot_answer_the_next_question(
+    broker, clock, three
+):
+    broker.arm(1, "call2")
+    broker.digit("call1", "1")
+    clock.value += READ_OUT
+    assert broker.digit("call2", "1") is None
+    assert "Question 2 of 3" in broker.pending_requests()[0]["summary"]
+
+
+async def test_the_audit_log_has_a_line_for_each_answer_and_none_of_their_words(
+    broker, clock, three
+):
+    broker.digit("call1", "1")
+    broker.spoken(1, "call1", other="a private remark", question=2)
+    broker.spoken(1, "call1", option=1, question=3)
+    await three.reply()
+    answered = [json.loads(line) for line in _audit(broker, "question_answered")]
+    assert [(line["via"], line["answer"]) for line in answered] == [
+        ("keypad", "Postgres"),
+        ("spoken", "other"),
+        ("spoken", "Sure"),
+    ]
+    assert "a private remark" not in (broker.state_dir / "audit.jsonl").read_text()
+
+
+async def test_a_double_press_on_a_real_call_neither_answers_nor_starts_a_pin(
+    broker, clock, three, tmp_path
+):
+    """The call Keryx places has not given the PIN, so a digit nobody wants goes into the
+    PIN buffer, and the keys after it with it."""
+    phone = FakeTransport(channel="phone", caller="+15557000000", audio_format="audio/pcmu")
+    session = VoiceSession(
+        phone,
+        FakeProvider(),
+        make_settings(tmp_path, pin="424242"),
+        ToolRegistry(),
+        EventBus(),
+        authorized=False,
+        possession=True,
+        keypad=broker,
+    )
+    broker.arm(1, session.session_id)
+    async with running(session):
+        phone.feed(Dtmf("1"))
+        phone.feed(Dtmf("1"))
+        await eventually(lambda: _audit(broker, "keypad_too_soon"))
+        assert session._dtmf_buffer == ""
+        assert "Question 2 of 3" in broker.pending_requests()[0]["summary"]
+        clock.value += READ_OUT
+        phone.feed(Dtmf("2"))
+        await eventually(lambda: "Question 3 of 3" in broker.pending_requests()[0]["summary"])
+        assert session._dtmf_buffer == ""
 
 
 # --- the audit log ---------------------------------------------------------

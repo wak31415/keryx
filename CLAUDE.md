@@ -1463,12 +1463,19 @@ Four rulings hold it up, and none of them is a preference:
   `classify` calls eligible is what a keypad digit can run. It is an allowlist, it starts
   small, and the denylist wins over it. Do not widen it without saying why in the commit.
   It decides on exactly what runs: the raw command's argv (never a normalised copy, never
-  a request the hook had to trim), read back whole or not at all.
+  a request the hook had to trim), read back whole or not at all. The two question tools
+  (`QUESTION_TOOLS`) are held to less, because nothing runs on the answer: a trimmed plan or
+  a shortened question still rings, but the label Claude is sent is always the whole one.
 - **Only the keypad approves, never the transcription.** A *question* may be answered out
   loud — an option by its number, or anything else as `other`, in their own words — because
   nothing runs on the answer: it rides back to Claude Code as a denial with a message. A tool
   call may be turned down the same way and never approved: `ApprovalBroker.spoken` refuses
-  any verdict that is not a `deny`, whatever the model passed it. `ApprovalBroker.digit` is
+  any verdict that is not a `deny`, whatever the model passed it. Several questions in one
+  prompt are asked one at a time and answered in one verdict after the last, so a dropped
+  call sends nothing. No answer may land on a question they have not heard: a key pressed
+  before the next one can have been read out is dropped (`keys_from`, with the menu kept
+  armed so the digit does not start a PIN), and a spoken one must name the question it is
+  for. `ApprovalBroker.digit` is
   the only thing in Keryx that can approve a tool call, it is reachable only from a call
   that has proved something — `FULL`, or the `POSSESSION` of a call Keryx placed to the
   owner's own number, which is what the escalation call itself is (`VoiceSession._on_dtmf`

@@ -15,6 +15,12 @@ the version starts with 0.
   work. On a call where you have not given the PIN, press `#` once before you speak, so that
   your voicemail cannot answer for you. Approving a command or an edit still takes the
   keypad, but you can now turn one down out loud and say what you want instead.
+- **Keryx rings about more of Claude Code's questions.** It used to stay silent when a prompt
+  asked several questions, offered an option longer than 40 characters, offered no options at
+  all, or carried a plan too long to send whole. Now it calls. Several questions are asked
+  one at a time, by key or by voice, and Claude gets every answer together after the last. If
+  you leave one, or the call drops, nothing is sent and all of them stay on your screen. A
+  command or an edit still has to be short enough to be read to you whole.
 
 ## [0.3.1] - 2026-12-02
 

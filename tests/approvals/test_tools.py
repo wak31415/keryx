@@ -47,6 +47,7 @@ class StubBroker:
     waiting: list[dict] = field(default_factory=list)
     armed: list[tuple[int, str]] = field(default_factory=list)
     said: list[tuple] = field(default_factory=list)
+    questions: list[int | None] = field(default_factory=list)
     answer: dict | None = None
 
     def pending_requests(self):
@@ -63,8 +64,9 @@ class StubBroker:
             "options": "press 1 for approve, press 2 for reject, or 0 to leave it on screen",
         }
 
-    def spoken(self, request_id, session_id, *, option=None, other=""):
+    def spoken(self, request_id, session_id, *, option=None, other="", question=None):
         self.said.append((request_id, session_id, option, other))
+        self.questions.append(question)
         return {"status": "answered", "message": "Claude has it."}
 
 
@@ -271,3 +273,21 @@ async def test_a_question_may_be_answered_out_loud_and_an_approval_may_not(regis
     approval = await registry.call("answer_approval", {"request_id": 1}, context())
     assert "just tell you" in question["message"]
     assert "Only the keypad approves" in approval["message"]
+
+
+async def test_the_menu_of_one_question_among_several_says_so(registry, broker):
+    """And only then: a prompt with one question is worded as it always was."""
+    menu = {"status": "awaiting_keypad", "request_id": 1, "kind": "question", "options": "press 1"}
+    broker.answer = dict(menu)
+    alone = await registry.call("answer_approval", {"request_id": 1}, context())
+    broker.answer = {**menu, "question": 1, "questions": 3}
+    several = await registry.call("answer_approval", {"request_id": 1}, context())
+    assert several["message"].startswith(alone["message"])
+    assert "question 1 of 3" in several["message"]
+    assert "question 1" not in alone["message"]
+
+
+async def test_a_spoken_answer_carries_the_question_it_is_for(registry, broker):
+    await registry.call("answer_approval", {"request_id": 1, "option": 2, "question": 3}, context())
+    await registry.call("answer_approval", {"request_id": 1, "other": "neither"}, context())
+    assert broker.questions == [3, None]

@@ -270,7 +270,9 @@ On such a call, beyond what any call may hear, you can:
   `keryx approvals --disable` overrides everything;
 - answer a waiting question, or turn an approval down, out loud. Speech can never approve a
   command or an edit: whatever the voice model passes on, the code only ever sends Claude
-  Code a refusal carrying your words, which is also how a question is answered.
+  Code a refusal carrying your words, which is also how a question is answered. That is why
+  Keryx rings about a question or a plan it was sent only part of, and never about a command
+  or an edit it could not see, or read to you, whole.
 
 You cannot start new work, search your past calls, send to Slack, restart or upgrade Keryx,
 or call a number chosen during the call. Those need the PIN. This level still matters with

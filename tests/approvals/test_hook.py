@@ -275,3 +275,40 @@ async def test_a_command_longer_than_the_hook_sends_is_never_escalated(
     audit = (state_dir / "approvals" / "audit.jsonl").read_text().splitlines()
     assert [json.loads(line)["event"] for line in audit] == ["started"]
     assert twilio.calls == []
+
+
+async def test_a_plan_longer_than_the_hook_sends_still_rings(broker, tmp_path, state_dir, twilio):
+    """The whole loop, with the hook as it is installed today: nothing runs on the answer."""
+    event = permission_event(tmp_path, tool="ExitPlanMode", tool_input={"plan": "step\n" * 2000})
+    hook = asyncio.create_task(run_hook(state_dir, event))
+    await until(lambda: twilio.calls)
+    broker.arm(1, "call-session")
+    broker.digit("call-session", "1")
+    out, _ = await hook
+    decision = json.loads(out)["hookSpecificOutput"]["decision"]
+    assert decision["behavior"] == "deny" and "go ahead" in decision["message"]
+
+
+@pytest.mark.parametrize("tool", ["AskUserQuestion", "ExitPlanMode"])
+async def test_a_trimmed_question_answered_at_the_keyboard_is_still_recognised(
+    broker, tmp_path, state_dir, twilio, tool
+):
+    """The trim is the same on both events, so the two still hash alike: an exact match, not
+    the fallback that would clear every question that session has waiting."""
+    broker._settings.approval_escalate_seconds = 5
+    options = [{"label": "Grid", "preview": "x" * 9000}, {"label": "List"}]
+    question = {"questions": [{"question": "Which layout?", "options": options}]}
+    raised, answered = {
+        "AskUserQuestion": (question, {**question, "answers": {"Which layout?": "Grid"}}),
+        "ExitPlanMode": ({"plan": "step\n" * 2000}, {}),
+    }[tool]
+    event = permission_event(tmp_path, tool=tool, tool_input=raised)
+    hook = asyncio.create_task(run_hook(state_dir, event))
+    await until(lambda: broker.pending_requests())
+    await run_hook(
+        state_dir, {**event, "hook_event_name": "PostToolUse", "tool_input": answered}
+    )
+    assert await hook == ("", 0)
+    assert twilio.calls == []
+    audit = (state_dir / "approvals" / "audit.jsonl").read_text()
+    assert "resolved_elsewhere" in audit and "resolve_fallback" not in audit

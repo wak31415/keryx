@@ -211,6 +211,13 @@ APPROVAL_QUESTION_MESSAGE = (
     "and once they agree call this tool again with it as other. If you are not sure which "
     "they meant, ask; never choose for them."
 )
+#: Added to it when the prompt asks several. Each next one comes from the broker, once this
+#: one has its answer (`NEXT_QUESTION`), so nothing here says what the others are.
+APPROVAL_SEVERAL_MESSAGE = (
+    " This is question {question} of {questions} in the one request. Ask only this one: you "
+    "are handed the next when it is answered, and Claude is told once, after the last. When "
+    "you pass on what they said, give question {question} with it."
+)
 #: Added to either while speech does not count yet on this call (`possession_gate`). Pound,
 #: never "any key": with a menu up, a number is an answer.
 APPROVAL_POUND_MESSAGE = (
